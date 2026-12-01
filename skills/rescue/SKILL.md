@@ -1,6 +1,6 @@
 ---
 name: rescue
-description: Triage an outage, loss of stakeholder trust or a failing engagement direction. Use for urgent recovery; distinguish diagnosis from authorized production mitigation.
+description: Triage an outage, a trust slide or a wrong brief. Use when production is down, a stakeholder went quiet and confidence is slipping, or weeks into the build the brief proved wrong. Separate diagnosis from authorized production mitigation.
 ---
 
 # rescue

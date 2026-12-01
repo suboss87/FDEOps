@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Investigate a failure, regression or incorrect result in an integration or application, even before it can be reproduced. Use for diagnosis and repair; follow incident authority for live mitigation.
+description: Find and repair the cause of a failure or wrong output. Use when something just broke or regressed, a connector returns unexpected output, or a failure will not reproduce yet. Follow incident authority for live mitigation.
 ---
 
 # debug

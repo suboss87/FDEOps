@@ -1,6 +1,6 @@
 ---
 name: connect
-description: Configure or diagnose access to a requested source using available host tools. Use for source MCP setup; source configuration needs no engagement record and credentials stay with the host.
+description: Connect or diagnose access to a notes, chat or document source. Use when you ask to connect Granola, Slack or Notion, ask "what can you pull?", or an expected source cannot be read. Needs no engagement record; credentials stay with the host.
 ---
 
 # connect

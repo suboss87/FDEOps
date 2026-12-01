@@ -1,6 +1,6 @@
 ---
 name: score-use-cases
-description: Compare competing customer use cases by value, feasibility and evidence. Use when several problems compete for delivery capacity.
+description: Rank competing use cases by value, feasibility and evidence. Use when the customer says "we want to do everything", several problems compete for one team, or you must recommend which problem to solve first.
 ---
 
 # score-use-cases

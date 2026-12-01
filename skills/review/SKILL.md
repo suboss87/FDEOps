@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a proposed customer code change against its intended outcome and operational risks. Use for a diff or PR review; report evidence and actionable findings.
+description: Review a diff against what was agreed and its operational risk. Use when a pull request needs review, you ask "is it safe?" or "does it match what we agreed?", or the diff grew beyond its scope.
 ---
 
 # review

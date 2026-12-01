@@ -1,6 +1,6 @@
 ---
 name: build
-description: Implement a scoped software change for a customer and verify its behavior. Use for delivery work with an understood outcome, not incident response.
+description: Implement a scoped change and prove it through real entry points. Use when agreed behavior needs building in the customer's checkout, the first module or increment starts, or their tests must cover the change. Not for broken behavior or incidents.
 ---
 
 # build

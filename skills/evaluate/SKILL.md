@@ -1,6 +1,6 @@
 ---
 name: evaluate
-description: Evaluate an AI workflow against representative cases and its permitted actions. Use for model, retrieval or agent evaluation; tests do not grant release authority.
+description: Test an AI workflow against representative cases and allowed actions. Use when a model, retrieval step or agent will act or judge for the customer, someone asks for a golden set or eval pack, or an AI release is about to expand. Tests do not grant release authority.
 ---
 
 # evaluate

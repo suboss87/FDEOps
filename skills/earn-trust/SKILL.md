@@ -1,6 +1,6 @@
 ---
 name: earn-trust
-description: Plan how to earn customer trust and appropriate access. Use when credibility, permissions or AI policy constrain the engagement.
+description: Plan how to earn access, credibility and permission to use AI. Use when you lack repo or environment access, the customer said "let's start small", or they said "we don't trust AI-generated code".
 ---
 
 # earn-trust

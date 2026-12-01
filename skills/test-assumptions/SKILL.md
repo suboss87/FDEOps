@@ -1,6 +1,6 @@
 ---
 name: test-assumptions
-description: Challenge a proposed solution by identifying and testing consequential assumptions. Use when the brief feels too certain or discovery reveals contradictions.
+description: Find and test the assumptions a confident plan rests on. Use when the brief feels too neat, someone says "we just need..." about a complex system, or discovery contradicts what the codebase shows.
 ---
 
 # test-assumptions

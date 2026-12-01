@@ -1,6 +1,6 @@
 ---
 name: demo-prep
-description: Prepare a customer demo or executive walkthrough around an evidenced outcome. Use before show-and-tell to rehearse the journey and prepare a fallback.
+description: Prepare a demo around a proven outcome, with rehearsal and fallback. Use when a demo or show-and-tell is booked, or an exec walkthrough is coming.
 ---
 
 # demo-prep

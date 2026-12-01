@@ -1,6 +1,6 @@
 ---
 name: what-breaks
-description: Assess the impact of a proposed change on dependencies and shared infrastructure. Use before touching unfamiliar or consequential systems.
+description: Map the blast radius of a change before you touch it. Use when you ask "what could go wrong?", the change touches shared infrastructure such as auth, database or messaging, or the module is unfamiliar or high-churn.
 ---
 
 # what-breaks

@@ -1,6 +1,6 @@
 ---
 name: feedback
-description: Assess a field lesson for reuse or product feedback without exposing customer context. Use for recurring deployment lessons; distinguish a hypothesis from a validated pattern.
+description: Turn a field lesson into a reusable pattern without customer details. Use when a technique worked and will apply again, you do the same thing on a second engagement, or closing surfaced a pattern worth keeping. Separate a hypothesis from a validated pattern.
 ---
 
 # feedback

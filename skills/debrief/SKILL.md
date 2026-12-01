@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: Turn meeting notes or a transcript into sourced decisions, changes and next actions. Use after a customer conversation; review consequential record updates before saving.
+description: Turn meeting notes into sourced decisions, changes and next actions. Use when you just left a call, you paste raw notes, a transcript or "they said...", or workshop and interview notes need capturing. Review record updates before saving.
 ---
 
 # debrief

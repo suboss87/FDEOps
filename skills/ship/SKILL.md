@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Prepare or execute an authorized controlled release with verified checks, recovery and an operating owner. Use when a customer increment is ready for deployment.
+description: Release a verified increment within authority, with recovery and an owner. Use when an increment is ready to deploy, you are going live or widening a rollout, or you need a pre-flight check.
 ---
 
 # ship

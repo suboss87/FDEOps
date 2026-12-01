@@ -1,6 +1,6 @@
 ---
 name: integrate
-description: Build or change a customer-system integration with explicit data mapping, permissions, retries and reconciliation. Use for connectors, imports, write-back and upstream APIs.
+description: Build or change a customer-system integration and prove the boundary. Use when you connect a customer API, import or write back data, or an upstream service contract changes. Covers mapping, permissions, retries and reconciliation.
 ---
 
 # integrate

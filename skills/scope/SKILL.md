@@ -1,6 +1,6 @@
 ---
 name: scope
-description: Assess a new customer request against agreed scope, trade-offs and ownership. Use when an engagement expands or a custom feature needs a commitment decision.
+description: Decide a new ask against agreed scope, trade-offs and ownership. Use when you hear "also can you...", a stakeholder adds requirements without moving the timeline, or the ask no longer matches the agreed success criteria.
 ---
 
 # scope

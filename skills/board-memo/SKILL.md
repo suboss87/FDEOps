@@ -1,6 +1,6 @@
 ---
 name: board-memo
-description: Draft a board or executive summary of an engagement using outcomes, risks and investment decisions. Use when the sponsor needs to brief senior leadership.
+description: Brief the board or executives on outcomes, risks and investment decisions. Use when the sponsor's boss needs a summary, a board update mentions the engagement, or you must justify continued investment.
 ---
 
 # board-memo

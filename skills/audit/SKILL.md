@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Audit an inherited engagement or implementation against its evidence. Use when taking over work or joining mid-project; distinguish verified facts from inherited claims.
+description: Verify inherited claims before you build on them. Use when the previous consultant left, you are joining mid-project, or you inherit a half-done system. Separate verified facts from inherited claims; never route straight to build.
 ---
 
 # audit

@@ -1,6 +1,6 @@
 ---
 name: rollback
-description: Prepare and rehearse a recovery path for an intended release. Use when rollback is assumed, untested or previously failed; follow the environment authority for any drill.
+description: Rehearse the recovery path before a release depends on it. Use when someone says "we can always revert", a deploy is due within 48 hours, or a previous rollback failed or took too long. Follow the environment authority for any drill.
 ---
 
 # rollback

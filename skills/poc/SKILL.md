@@ -1,6 +1,6 @@
 ---
 name: poc
-description: Run a bounded customer proof of concept to test a consequential uncertainty. Use for a spike or pilot with a question and decision deadline, not a full rollout.
+description: Run a bounded proof of concept that answers one killer question. Use when a direction needs validating before real build time, someone asks for a spike or prototype, or you must pick between use cases. Not a full rollout.
 ---
 
 # poc

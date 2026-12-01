@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Exercise the delivered customer journey using real runtime or browser evidence. Use for functional acceptance testing after implementation, including failure paths.
+description: Exercise the delivered customer journey through the real interface. Use when a feature or fix was just built, when the customer needs browser or API acceptance evidence, or when failure paths are still untested.
 ---
 
 # qa

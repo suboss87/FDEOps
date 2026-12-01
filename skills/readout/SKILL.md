@@ -1,6 +1,6 @@
 ---
 name: readout
-description: Prepare a sponsor update separating promised outcomes, measured results and customer acceptance. Use for progress readouts or defending a delivery claim.
+description: Write a sponsor update that separates promised, measured and accepted. Use when the weekly update is due, an exec asks "where are we?", or you need to send the sponsor something.
 ---
 
 # readout

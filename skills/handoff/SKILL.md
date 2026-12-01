@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Transfer operation of a customer deployment with ownership, evidence and a tested support path. Use for handoff or an engineer rotation, not merely code delivery.
+description: Transfer a deployment's operation with owners and a tested support path. Use when you are wrapping up, rotating off the engagement, or making yourself replaceable. Not merely code delivery.
 ---
 
 # handoff

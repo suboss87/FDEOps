@@ -65,6 +65,18 @@ test('every coordinator task and evaluation method has exactly one public catalo
     assert.ok(groups.has(item.group), item.name)
     assert.ok(item.result.length > 15, item.name)
     assert.ok(['context', 'records', 'source', 'record-write'].includes(item.inputMode), item.name)
+    assert.ok(['human', 'agent'].includes(item.invocation), `${item.name} needs invocation human or agent`)
+  }
+})
+
+test('task descriptions lead with the job, then name the field moments', () => {
+  for (const item of catalog) {
+    const [lead, moments] = item.description.split('. Use when ')
+    assert.ok(moments, `${item.name} description needs "Use when" moments after its lead`)
+    assert.ok(lead.split(/\s+/).length < 12, `${item.name} lead is 12 words or more: ${lead}`)
+    assert.ok(item.description.length <= 400, `${item.name} description exceeds 400 characters`)
+    // Unquoted YAML frontmatter: a colon-space or space-hash would change the parse.
+    assert.doesNotMatch(item.description, /: | #|^["'\[{>|*&!%@`]/, item.name)
   }
 })
 

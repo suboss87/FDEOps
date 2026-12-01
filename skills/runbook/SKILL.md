@@ -1,6 +1,6 @@
 ---
 name: runbook
-description: Write an operating runbook from the delivered system and verified procedures. Use when the customer team or a successor needs to operate without the original engineer.
+description: Write an operating runbook from the delivered system and verified procedures. Use when the engagement is ending, the customer team must operate without you, or a successor needs to diagnose and recover the system.
 ---
 
 # runbook

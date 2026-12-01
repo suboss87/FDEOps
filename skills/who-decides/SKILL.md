@@ -1,6 +1,6 @@
 ---
 name: who-decides
-description: Map stakeholders, decision rights, influence and blockers from supplied evidence. Use when ownership is unclear or the stakeholder landscape changes.
+description: Map who decides, who influences and who quietly blocks. Use when nobody can say who signs off, ownership is disputed, or a stakeholder changed or went quiet before a consequential decision.
 ---
 
 # who-decides

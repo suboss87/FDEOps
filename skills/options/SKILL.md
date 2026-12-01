@@ -1,6 +1,6 @@
 ---
 name: options
-description: Compare feasible approaches to a customer problem and recommend a path with costs, constraints and evidence. Use for an architecture or delivery decision, not implementation.
+description: Compare real approaches and recommend one with costs and evidence. Use when someone asks "what should we do?", the team is stuck between approaches, or a fork needs the sponsor's decision. Not for implementation.
 ---
 
 # options

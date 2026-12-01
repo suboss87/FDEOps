@@ -1,6 +1,6 @@
 ---
 name: dashboard
-description: Review the portfolio across existing engagement records. Use for status across customers; requires accessible permitted records and does not create missing client histories.
+description: Show status and needed attention across your customer records. Use when you run several customers and ask "where am I across everything?" or want the portfolio view. Needs existing permitted records; does not create missing client histories.
 ---
 
 # dashboard

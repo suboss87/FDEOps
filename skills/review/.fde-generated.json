@@ -2,7 +2,7 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "82836bf1ef6ce269446f7d1ff5f5913df38da5fc4d1d07fb3cbc82b8f742b193",
+    "SKILL.md": "868465bdefabb471430b1ab6cfdd5841dca1d6ae9516de0879df95f0acdea341",
     "agents/openai.yaml": "d928b571b9ebbb29ea8acd2e38769087288e2500f0ce9ab7f20f3f57a0e3d8d2",
     "references/build.md": "6eb35b2b6caba04c415c34b2dcfe4195596a73b571711adbceec183ff35eb307",
     "references/debug.md": "8b1c2ed334f1d661f0b28707202fe6cb67416a8b07d32ac1117c4c7e460bb990",

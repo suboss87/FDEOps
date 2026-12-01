@@ -1,6 +1,6 @@
 ---
 name: business-case
-description: Develop a business case for an initiative using costs, benefits, risks and evidence. Use when a sponsor needs budget or timeline justification.
+description: Build an evidence-backed business case with explicit assumptions. Use when the sponsor needs justification for the next phase, you must defend budget or timeline, or a proof of concept produced a direction that needs funding.
 ---
 
 # business-case

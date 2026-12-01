@@ -1,6 +1,6 @@
 ---
 name: ingest
-description: Fetch requested source material and prepare sourced engagement updates. Use to catch up from external notes or messages; applying updates requires a bound record and confirmation.
+description: Pull external sources into sourced, reviewable engagement updates. Use when you say "make sure this customer is up to date", want today's meeting notes and the sponsor's last email pulled, or a transcript is too big to paste. Applying updates needs a bound record and confirmation.
 ---
 
 # ingest

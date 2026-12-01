@@ -1,6 +1,6 @@
 ---
 name: prioritize
-description: Choose up to three immediate priorities from competing initiatives. Use when everything is urgent and the customer needs a defensible order with explicit deferrals.
+description: Pick at most three priorities now and defer the rest. Use when twenty things are "urgent", the roadmap has more items than weeks, or competing teams want different things first.
 ---
 
 # prioritize

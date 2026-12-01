@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Sequence an understood outcome into verifiable delivery slices with dependencies, ownership and acceptance checks. Use for delivery planning, estimation or migration strategy.
+description: Sequence an understood outcome into verifiable delivery slices. Use when scope is clear and the work needs breaking down, the sponsor asks how long or how much, or the engagement is a move from one platform to another.
 ---
 
 # plan

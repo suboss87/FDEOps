@@ -1,6 +1,6 @@
 ---
 name: red-team
-description: Stress-test a plan, brief or delivery claim against evidence and plausible failure modes. Use when the user asks for a red team or preparation for a consequential decision.
+description: Stress-test a plan, brief or claim before a high-stakes moment. Use when you say "red-team this", "poke holes" or "what am I missing", or before a sponsor meeting, handoff or go-live.
 ---
 
 # red-team

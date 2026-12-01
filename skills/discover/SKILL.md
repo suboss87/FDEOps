@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Trace a customer workflow and identify the problem, baseline and evidence gaps. Use for discovery or an unclear customer brief, before choosing a solution.
+description: Find the real problem behind the customer's request. Use when the brief feels wrong or unclear, the asked-for solution may miss the problem, or a change exposed an unmapped workflow, shadow process or unready data. Use before choosing a solution.
 ---
 
 # discover

@@ -1,6 +1,6 @@
 ---
 name: brief
-description: Clarify a new customer brief, desired outcome, constraints and evidence gaps. Use for kickoff or a first meeting; do not repeat discovery already supplied.
+description: Interrogate a new customer brief into outcome, constraints and open questions. Use when you just got the brief, a kickoff or first meeting is coming, or an old or closed project is reopening. Do not repeat discovery already supplied.
 ---
 
 # brief

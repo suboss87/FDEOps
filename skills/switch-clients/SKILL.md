@@ -1,6 +1,6 @@
 ---
 name: switch-clients
-description: Switch between existing customer engagements and triage competing needs. Use when context switching causes confusion; requires engagement records and preserves one client per write.
+description: Switch customers without losing the next action or leaking context. Use when you juggle two or more customers, lose track while context-switching, or must decide which customer needs you next. Needs engagement records; one customer per write.
 ---
 
 # switch-clients
