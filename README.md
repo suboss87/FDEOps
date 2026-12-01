@@ -10,25 +10,19 @@
 
 <a name="why-use-it"></a>
 
-FDEOps helps you turn a customer problem into a working system: clarify the goal, choose an architecture, build and integrate, then verify the result and prepare for rollout.
+Your AI coding agent will build what the customer asked for. These skills make it check what the customer needs, who accepts the result, and against which number.
 
-Use a task skill on its own, or let `fde` coordinate work across strategy, architecture and engineering. Customer memory keeps decisions, evidence and next steps available between sessions.
-
-I turned my field approach into these skills: understand the people who do the work, question assumptions, and check how a change affects the whole system.
+They come from my own field work. Use one skill for one task, or let `fde` coordinate a whole customer project and keep its record between sessions.
 
 [Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md)
 
 ## Quick start
-
-### Let `fde` coordinate a customer project
 
 Install in the terminal where your AI coding agent runs, then select your agent:
 
 ```bash
 npx skills add suboss87/fdeops --skill fde
 ```
-
-Claude Code, Codex CLI and GitHub Copilot CLI can install FDEOps as a plugin instead: [commands for each agent](docs/install.md#install-by-agent).
 
 Select `fde` in your agent, or use `@fde` where supported:
 
@@ -39,32 +33,6 @@ Help me prepare for the first meeting. Here is the brief: ...
 ```
 
 The coordinator selects the relevant method as the work changes. Customer context guides the plan, code changes and verification; the record carries it between sessions. You do not need to learn CLI commands.
-
-### Use one skill for one task
-
-```bash
-npx skills add suboss87/fdeops --skill build
-```
-
-Then ask your agent:
-
-```text
-Use FDEOps build to add a manual-review fallback to this routing service.
-Here are the agreed behavior, repository and checks: ...
-```
-
-Each task skill includes the instructions it needs. Use `build` with supplied project context without creating a customer record or installing the coordinator.
-
-Use only the methods the work needs, whether the engagement lasts three days, three weeks or several months. A clear, bounded task can go straight to implementation. Uncertain requirements, dependent teams or production risk may need more discovery and coordination. Reuse the customer’s existing tools and approvals; the skill catalog is not a sequence to complete.
-
-<details>
-<summary>Installation requirements and alternatives</summary>
-
-These installation commands use Node.js and Git; the optional record CLI requires Node.js 18+. See [installation and upgrades](docs/install.md) for host-specific invocation, the full pack and alternatives. Installing `fde` includes all underlying instructions, but does not add the 35 separate task names to your agent's menu.
-
-</details>
-
-**See it in action:** `npx fdeops demo` turns fictional meeting notes into a review and a fieldbook, a browser view of the customer record. No AI model is called. The demo uses Node.js 18+ and Git; `npx` may download the package. It creates or resets its separate `.demo` workspace. [Five-minute walkthrough](docs/USAGE.md#new-here-5-minutes).
 
 <a name="three-things-it-helps-with"></a>
 
@@ -110,6 +78,36 @@ Between these, [options](skills/options/SKILL.md) and [plan](skills/plan/SKILL.m
 <a name="how-skills-work"></a>
 
 For ongoing work, a local Markdown record at `~/fde-engagements/<customer>/.fde/` carries decisions, evidence and next steps between sessions. The coordinator retrieves relevant context and prepares consequential updates for your review. Use [debrief](skills/debrief/SKILL.md) after meetings and [switch-clients](skills/switch-clients/SKILL.md) when changing customers. [How records work](docs/USAGE.md).
+
+## Other ways in
+
+Claude Code, Codex CLI and GitHub Copilot CLI can install FDEOps as a plugin instead: [commands for each agent](docs/install.md#install-by-agent).
+
+### Use one skill for one task
+
+```bash
+npx skills add suboss87/fdeops --skill build
+```
+
+Then ask your agent:
+
+```text
+Use FDEOps build to add a manual-review fallback to this routing service.
+Here are the agreed behavior, repository and checks: ...
+```
+
+Each task skill includes the instructions it needs. Use `build` with supplied project context without creating a customer record or installing the coordinator.
+
+Use only the methods the work needs, whether the engagement lasts three days, three weeks or several months. A clear, bounded task can go straight to implementation. Uncertain requirements, dependent teams or production risk may need more discovery and coordination. Reuse the customer’s existing tools and approvals; the skill catalog is not a sequence to complete.
+
+<details>
+<summary>Installation requirements and alternatives</summary>
+
+These installation commands use Node.js and Git; the optional record CLI requires Node.js 18+. See [installation and upgrades](docs/install.md) for host-specific invocation, the full pack and alternatives. Installing `fde` includes all underlying instructions, but does not add the 35 separate task names to your agent's menu.
+
+</details>
+
+**See it in action:** `npx fdeops demo` turns fictional meeting notes into a review and a fieldbook, a browser view of the customer record. No AI model is called. The demo uses Node.js 18+ and Git; `npx` may download the package. It creates or resets its separate `.demo` workspace. [Five-minute walkthrough](docs/USAGE.md#new-here-5-minutes).
 
 ## Choose a skill
 
