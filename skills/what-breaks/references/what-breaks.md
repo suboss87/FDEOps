@@ -59,6 +59,8 @@ Time to detect: <5 minutes via error rate alert
 | SYSTEMIC | Full test suite + team review + staged rollout + incident playbook |
 | IRREVERSIBLE | All of the above + sponsor approval + tested rollback of the rollback + go/no-go checkpoint |
 
+When you assess from supplied notes alone, mark the classification as your reading. Offer the checks in this table as your proposal; they are not facts about the customer's process.
+
 **5. The invisible integration.** The most dangerous blast radius is the one you can't see in the code:
 
 - A webhook endpoint that an external system calls - not in your repo's imports

@@ -46,7 +46,7 @@ Preserve the existing `## Signal history` section and its dated `[signal:...]` e
 
 ## Checkpoint
 
-State the decision that can proceed under confirmed authority and any dependent action still blocked by an unknown or disputed right. Include material observed changes and the next evidence or conversation needed. If nothing relevant changed, reuse the map; no calendar interval alone requires a new review.
+State the decision that can proceed under confirmed authority and any dependent action still blocked by an unknown or disputed right. Name who accepts the result of the work that proceeds, or state that the acceptance owner is unknown. Mark a signal that rests on one event as a single observation. Include material observed changes and the next evidence or conversation needed. If nothing relevant changed, reuse the map; no calendar interval alone requires a new review.
 
 ## Worked example
 
