@@ -18,6 +18,24 @@
 **Sacred / untouchable in ops:**
 **Previous attempt residue:**
 
+## Domain map
+
+<!-- The customer's entities, identifiers and owners. Fill in discover; integrate reads it before mapping fields.
+     Status: confirmed / reading / conflict. Write "not stated" for a missing value. Cite a source in every row. -->
+
+| Entity (customer's term) | Meaning | Identifier and origin | System of record | Related to | Who may create / change | Evidence | Status |
+|---|---|---|---|---|---|---|---|
+
+**Terms that mean different things:**
+
+| Term | Team or system | Meaning there | Evidence |
+|---|---|---|---|
+
+**Open conflicts:**
+
+| Conflict | Sources that disagree | Who decides | Next check | Status (open / settled) |
+|---|---|---|---|---|
+
 ## Intelligence placement (when AI is in play)
 
 | Step | Deterministic | Model judgement | Human approve |

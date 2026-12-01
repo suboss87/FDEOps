@@ -10,6 +10,8 @@ Follow [task context](task-context.md); `.fde/` is optional. Use the customer's 
 
 Map producer, consumer, owner, direction, and side effects. Inspect the installed version and local implementation; check uncertain behavior against current official documentation. Identify schemas, authentication scopes, network boundaries, and the permitted test environment. Before changing an untested boundary, characterize mappings, ordering, and other behavior its callers depend on.
 
+Before you map fields, read the [domain map](domain-map.md) for each entity that crosses the boundary: its identifier, system of record and who may change it. If an entity has no row, or its row is a `reading` or `conflict`, record the gap and get the owner's confirmation before a write depends on it.
+
 Write a real input and expected downstream result, plus a rejection or failure example. Keep configuration validity, authentication, connectivity, contract compatibility, and end-to-end behavior separate: evidence for one does not prove the next.
 
 Inspect credentials by presence and scope without printing values; use existing secret storage. Check classification and retention before moving data. Never load raw `<private>` blocks into a model. Prefer sanitized or synthetic cases approved for the target environment.
