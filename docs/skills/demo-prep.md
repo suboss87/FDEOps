@@ -4,38 +4,36 @@ Plans a customer demo around one outcome and one number, with a fallback for eve
 
 ## Reach for it when
 
-- A demo, show-and-tell or executive walkthrough is on the calendar.
-- A skeptical stakeholder will be in the room.
-- The live path has failed in rehearsal.
+- Dana says "bring it to the ops leads on Thursday, you get ten minutes", and the retry flow has run clean on staging once.
+- The ops leads complain about duplicate shipments, and your draft demo opens with the architecture.
+- The staging data you planned to show contains real carrier rates.
 
 ## Say this
 
 ```text
-Demo for Northstar ops leads on Thursday, ten minutes. The import retry works on staging. Dana cares about duplicate shipments. Prepare the demo.
+Northstar demo, Thursday 10:00, ten minutes, ops leads and Dana. delivery.md: duplicate shipments 31 last month, 0 in two weeks on staging. Retry flow is live on staging. Prepare the arc, the fallback and the hard questions.
 ```
 
 ## What you get
 
-- The one outcome the room cares about.
 - A five-beat arc: the problem in their words, before, after (live), the one number, what is next.
 - A live or recorded decision for each beat.
-- Five hard questions this room will ask, with one-line answers and evidence.
-- A failure plan: the recorded fallback and the sentence that keeps the room.
-- A sweep that keeps private customer data off the screen.
+- Five hard questions with answers.
+- A recorded fallback and the sentence that keeps the room.
 
 In a bound engagement the plan goes to `delivery.md`.
 
 ## It's working if
 
-- The opening line is about their problem, not your work.
-- The one number lands in the first three minutes.
-- The riskiest beat has a recorded fallback.
+- The plan names one number and its source in `delivery.md`, or flags that no number exists.
+- Each beat is marked live or recorded, and each live beat carries "ran clean twice today" as a check.
+- The hard-question sheet has five questions with one-line answers and evidence, including the one you fear.
 
 ## Limits
 
 - If the delivery evidence holds no number, it reports the gap. It does not invent one.
 - "Live" means it ran clean twice that day. You run those checks.
-- It plans the demo. You rehearse it, once, timed.
+- You rehearse it once, timed.
 
 ## Works with
 

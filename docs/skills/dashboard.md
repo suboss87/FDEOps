@@ -4,14 +4,14 @@ Shows status across your saved customer records and says which engagement needs 
 
 ## Reach for it when
 
-- You run several customers and it is Monday morning.
-- You want the fieldbook page for one customer or for all of them.
-- You need to decide which customer gets tomorrow morning.
+- It is Monday 8:00, you run Acme, Garvey and Kesterman, and you cannot say which one needs you first.
+- Garvey's sponsor has not replied in nine days and you want to know whether the record supports the worry.
+- Your manager wants status on all three customers by noon.
 
 ## Say this
 
 ```text
-Where am I across all my customers? Which one gets tomorrow morning, and why?
+Monday status across Acme, Garvey and Kesterman. Which one gets tomorrow morning, and why? Then open the fieldbook.
 ```
 
 ## What you get
@@ -22,9 +22,9 @@ Where am I across all my customers? Which one gets tomorrow morning, and why?
 
 ## It's working if
 
-- The order is red trust first, then overdue risks, then stalled delivery.
-- An engagement with no dated signal shows `new`. Empty is not green.
-- Empty fields stay empty. Nothing is padded.
+- Each customer shows a trust signal, and one with no dated `[signal:]` entry reads `new`.
+- The top item names the customer, the reason from its record and what ignoring it costs this week.
+- The reply names the generated file, such as `fieldbook.html` for all customers, and empty fields stay empty.
 
 ## Limits
 

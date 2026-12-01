@@ -4,31 +4,29 @@ Builds a one-page investment case with visible arithmetic, starting from what th
 
 ## Reach for it when
 
-- The sponsor must justify the next phase to their boss.
-- You need to defend the budget or the timeline.
-- A POC worked and now needs funding.
-- The sponsor asks how the work should be priced.
+- Priya says "finance won't fund phase 2 without a number", and all you have is "two bad mornings since March".
+- The CFO asks for payback, and the saving is staff hours, not cash that leaves the budget.
+- The POC passed and the sponsor must defend the budget at the 30 June planning round.
 
 ## Say this
 
 ```text
-Priya needs to fund phase 2 at Acme. There have been two silent reconciliation failures since March, each a day of manual work for finance. Build the business case.
+Acme phase 2. Two silent reconciliation failures since March, each a day of manual work for finance (Marco's sheet, reality.md). Phase 2 is six weeks of my time. Build the business case; Priya's CFO reads it.
 ```
 
 ## What you get
 
-- One page: what the problem costs, the investment, the return, payback, sensitivity, risks and a recommendation to proceed, proceed with conditions or defer.
-- A driver chain the sponsor can trace, with units, sources and ranges.
+- One page: cost of the problem, investment, return, payback, sensitivity, risks and a recommendation.
+- A driver chain the sponsor can trace, with units and sources.
 - The one or two drivers that swing the result, with thresholds.
-- Framing notes for the audience: finance, engineering, the chief executive or product.
 
-In a bound engagement it lives in `business-case.md`, and the sponsor's response goes to `decisions.md`.
+In a bound engagement it lives in `business-case.md`.
 
 ## It's working if
 
-- It opens with the cost of doing nothing.
-- Capacity value and cash savings are separate. Payback uses realizable cash or reads "not established".
-- It names its own weak point and the condition that makes the case hold.
+- The first line is the cost of doing nothing, with its source, such as `reality.md`.
+- Each driver shows a unit and a source, and capacity value and cash savings are on separate lines.
+- Payback is a number of months from cash benefit, or reads "not established".
 
 ## Limits
 

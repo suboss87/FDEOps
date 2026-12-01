@@ -4,14 +4,14 @@ Sets up or diagnoses read access to a notes, chat or document source, using the 
 
 ## Reach for it when
 
-- You want the agent to read meeting notes, a chat thread or a document page.
-- A source you expected to work cannot be read.
-- You ask "what can you pull right now?".
+- You ask for yesterday's Kesterman call and the agent says it has no notes tool.
+- The chat connector is in your config, but every read of the #kesterman-pilot channel comes back empty.
+- Before a pull, you want to know which of your notes, chat and document tools the agent can read today.
 
 ## Say this
 
 ```text
-Connect my meeting notes tool so you can read yesterday's Kesterman call. What can you pull right now?
+I need the Kesterman pilot call from 4 March in my notes tool and the #kesterman-pilot thread from that day. Can you read them? If not, set up what is missing or tell me what to export.
 ```
 
 ## What you get
@@ -19,19 +19,18 @@ Connect my meeting notes tool so you can read yesterday's Kesterman call. What c
 - What is connected and which read was verified.
 - Any access gap, stated specifically.
 - A file or paste alternative when access is blocked.
-- How to ask for the next pull.
 
 No customer record is needed for setup.
 
 ## It's working if
 
-- Setup, connectivity and successful retrieval are reported separately.
-- It tests with the smallest read you asked for. It does not widen to a whole inbox or workspace.
-- It says which source is not connected.
+- Each source is listed on its own as connected, read verified or not connected.
+- A verified read names the item it fetched, such as the meeting title and date or the channel and date range.
+- A blocked source comes with the specific gap and a file or paste alternative.
 
 ## Limits
 
-- FDEOps does not bundle source authentication and does not install a connector silently. The connectors are yours.
+- FDEOps bundles no source login and installs no connector silently.
 - Credentials stay in the host's secret storage. They never go into a prompt or a customer record.
 - It does not write customer records, sync in the background or post back to the source.
 

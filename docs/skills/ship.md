@@ -4,36 +4,35 @@ Takes a verified increment through a release gate and an authorized rollout, and
 
 ## Reach for it when
 
-- An increment is implemented, reviewed and ready to deploy.
-- The customer's decision-maker needs to replay the acceptance check on staging.
-- A pilot is about to widen to more users.
-- Someone else will deploy and needs a release candidate with exact instructions.
+- Northstar's retry fix passed review and QA on staging, and Dana asks "can it go out Thursday?"
+- Dana must replay the acceptance check herself before she signs.
+- The pilot worked for one depot and the sponsor wants all twelve next week.
 
 ## Say this
 
 ```text
-Northstar's export retry fix is reviewed and passes on staging. Their pipeline has a staged release. Prepare the release and tell me what is missing before go-live.
+Northstar export retry fix, commit a41c9e2. Review and QA receipts in delivery.md. Their pipeline does staged releases. Rollback drill ran 3 March. Dana accepts. Prepare Thursday's release and list what is missing.
 ```
 
 ## What you get
 
-- The delivery contract: outcome, acceptance check, target environment, recovery and who may accept and release.
-- A release gate across candidate, target and access, acceptance, data and policy, recovery, operations and AI where it applies.
-- A rollout with advance and abort thresholds, through the customer's pipeline.
-- A receipt that keeps implemented, verified, deployed, measured and accepted apart.
+- The release contract: the outcome, the acceptance check, the target environment, the recovery path, and who accepts and who releases.
+- A release gate. Each line says whether evidence exists: the candidate, access, acceptance, data and policy, recovery, operations, and AI where it applies.
+- A rollout through the customer's pipeline, with a stop threshold set before it starts.
+- A receipt with five separate claims: implemented, verified, deployed, measured and accepted.
 
 In a bound engagement the receipt goes to `delivery.md`.
 
 ## It's working if
 
 - The receipt names the exact revision and the target environment.
-- Recovery evidence is a tested drill, not a plan.
-- Acceptance has a named source and scope, or reads pending.
+- Recovery cites a tested drill with its date, or the gate shows recovery as missing.
+- Acceptance names a person and scope with a source, or reads pending.
 
 ## Limits
 
-- It deploys only when your workflow authorizes that target. Otherwise it leaves a candidate, instructions and the open authorization.
-- The `fde` CLI does not deploy. Release uses the customer's tools.
+- It deploys only when your workflow authorizes that target. Otherwise it leaves a candidate and instructions.
+- The `fde` CLI does not deploy.
 - A missing critical item blocks the step that depends on it. It is not averaged into a score.
 
 ## Works with

@@ -4,23 +4,20 @@ Drafts an executive summary of the engagement, conclusion first, in four lengths
 
 ## Reach for it when
 
-- The sponsor's boss needs a summary.
-- A quarterly review or steering committee is coming.
-- You need to justify continued investment.
-- A board update will mention the engagement.
+- Priya says "the CFO wants one page on whether phase 2 is worth it", and the quarterly review is in nine days.
+- The sponsor's boss stops you in a corridor with "what did we get for the money?" and you have no 30-second answer.
+- The renewal discussion opens next month and the delivery record has results but no story.
 
 ## Say this
 
 ```text
-Priya has ten minutes at Acme's quarterly review to justify phase 2. Draft the board memo from the delivery record.
+Acme quarterly review on 12 June. Priya has 10 minutes to ask for phase 2 funding. Use delivery.md (detection 4h to 12 min over two incidents), business-case.md and risks.md. Draft the board memo.
 ```
 
 ## What you get
 
-- One governing thought with three supports: what was done, what it changed and what is next, each with evidence.
+- One conclusion with three supports: what was done, what it changed and what is next.
 - Four versions: 30 seconds, 2 minutes, 10 minutes and 60 minutes.
-- An opening in Situation, Complication, Question, Answer.
-- Technical results translated into the customer's units.
 - Five hard questions with one-line answers.
 - The one number for the first 30 seconds.
 
@@ -28,9 +25,9 @@ In a bound engagement it is appended to `delivery.md`.
 
 ## It's working if
 
-- The conclusion is the first sentence.
-- Each support points to evidence in the record.
-- It contains an ask, and the hardest question has an answer.
+- The first sentence is the conclusion and carries the one number with its source file.
+- Each of the three supports cites an entry in `delivery.md`, `business-case.md` or `decisions.md`.
+- A result with no named acceptance owner is not described as accepted.
 
 ## Limits
 

@@ -4,35 +4,34 @@ Attacks your plan or position the way a skeptical senior would, one challenge at
 
 ## Reach for it when
 
-- You are about to walk into a sponsor meeting with a claim to defend.
-- You are about to go live, hand off or mark work complete.
-- You decided to say no to something the sponsor asked for personally.
-- A day-one brief reads like a solution, not a problem.
+- Tomorrow you tell Denise, Garvey's COO, that the handoff is ready for Friday, and nobody on her team has run the runbook.
+- You plan to say no to the reporting module Denise asked for personally.
+- Go-live is Thursday, and the honest answer to "it fails at 2am, who fixes it?" is you, on a flight.
 
 ## Say this
 
 ```text
-Red-team this: I plan to tell Denise at Garvey that the handoff is ready for next Friday.
+Red-team this: on Thursday I tell Denise (Garvey COO) the handoff is ready for Friday 14 March. Use decisions.md, risks.md and stakeholders.md. Robert Tanaka has not signed the compliance scope change.
 ```
 
 ## What you get
 
-- Your claim stated back, why it matters and the strongest counter to it.
+- Your claim, why it matters and the strongest counter.
 - Challenges from five angles: evidence, stakeholder, timeline, dependency and second-order effects.
-- A score for each defense you give: SOLID, THIN or EXPOSED.
-- A closing kill list of three: the thing that will embarrass you, the question you cannot answer yet, and the assumption you treat as fact.
+- A score for each defense: SOLID, THIN or EXPOSED.
+- A kill list of three to close.
 
-In a bound engagement the key finding is logged as one line in `decisions.md`.
+In a bound engagement one line goes to `decisions.md`.
 
 ## It's working if
 
-- Each challenge uses names, dates and facts from your record or your notes.
-- It gives one challenge, then waits for your answer.
-- It ends with the kill list, not with reassurance.
+- The opening block reads CLAIM, WHY IT MATTERS, CHALLENGE, and the challenge names a person or date from your files.
+- Each answer you give gets a written score: SOLID, THIN or EXPOSED.
+- The last block lists three items: the embarrassment, the unanswered question and the unvalidated assumption.
 
 ## Limits
 
-- It does not reassure you or confirm good work. That is deliberate.
+- It does not reassure you. That is deliberate.
 - It uses only people named in the record or by you. Thin input gives generic challenges.
 - It finds gaps. You decide what to do about them.
 

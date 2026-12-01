@@ -4,37 +4,35 @@ Runs a small, time-boxed experiment against the one belief that kills the projec
 
 ## Reach for it when
 
-- The sponsor wants to see something before funding the build.
-- A direction needs a check before you commit real build time.
-- An AI idea depends on data quality, latency or whether external model calls are allowed.
+- Dana at Kesterman says "show me it works on our tickets before I fund the build", and the meeting is Friday.
+- The agent idea depends on one belief nobody has checked: that past tickets are labelled well enough to route on.
+- Nobody has asked whether Kesterman's security policy allows external model calls.
 
 ## Say this
 
 ```text
-Kesterman wants an agent to triage support tickets. The belief that could kill it: their ticket history is clean enough to route on. Set up a POC I can show Dana this week.
+Kesterman POC, decision with Dana on Friday 7 March. Killer belief: the last 500 tickets in tickets-q4.csv are labelled well enough to route on. Write pass and fail first, then build the smallest test.
 ```
 
 ## What you get
 
 - The killer assumption, named with you.
-- Three lines written before any build: what you will do, the result that kills the option, the result that keeps it alive.
-- The minimum build that tests it, shortcuts labelled.
-- A verdict with evidence: proceed, pivot, stop or inconclusive.
-- If you proceed, a three-sentence case for the person who can say yes or no.
+- Pass and fail lines written before the build.
+- A verdict with evidence, and a three-sentence case if you proceed.
 
 In a bound engagement these land in `prototype-log.md` and `business-case.md`.
 
 ## It's working if
 
-- The pass and fail lines exist before the code does.
-- For a claim about people, an affected user tried the task. A sponsor who liked the demo is not counted as evidence.
-- A killed prototype is logged with what it taught.
+- `prototype-log.md` has three lines written before the build: what you will do, the result that kills it and the result that keeps it.
+- The verdict reads proceed, pivot, stop or inconclusive, and cites the observed result against the kill line.
+- Simulated inputs are labelled, and a claim about users cites an observed task attempt, not the sponsor's reaction.
 
 ## Limits
 
 - A green check on synthetic data is not a validated solution.
 - A working demo does not establish production readiness or customer acceptance.
-- If a data source it needs is blocked, it stops and sends you to discovery.
+- A blocked data source sends you back to discovery.
 
 ## Works with
 
