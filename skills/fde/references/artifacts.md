@@ -225,6 +225,38 @@ Date: [date] | Audience: [who needs this]
 [What could go wrong with the chosen path]
 ```
 
+### 8. Diagram
+
+**Source:** `terrain.md`, `reality.md`, `decisions.md`, the discovery operating map
+**When:** the user asks for a diagram, or a document above describes a system, a data flow or a sequence of steps that a reader would follow faster as a picture
+
+Ask before you draw. Offer one diagram and name its view, for example: "Do you want a system map of the order flow for this assessment?" Do not add a diagram the user declined.
+
+Pick one view per diagram:
+- **System map:** the customer's systems, who owns each, and the links between them.
+- **Data flow:** where one record starts, which systems change it, and where it ends.
+- **Sequence:** the order of steps and hand-offs in one workflow or incident.
+- **Decision path:** the options, the checks between them, and who decides.
+
+Draw it as a Mermaid block in the markdown. The user's own tools render it (GitHub, Notion, Confluence, most editors), so fdeops needs no drawing tool. If the user already uses a diagram tool, write in that tool's text format instead.
+
+~~~markdown
+## System map - [scope] (sources: terrain.md, reality.md)
+```mermaid
+flowchart LR
+  A["Order portal (owner: Web team)"] --> B["Order service"]
+  B -.->|"reading: nightly export"| C["Finance ledger"]
+```
+Legend: solid line = confirmed in the record; dashed line = reading, not confirmed.
+~~~
+
+Rules for diagrams:
+- Every box and line comes from the record. Do not add a system, a link or an owner to complete the picture.
+- Draw an unconfirmed link as a dashed line labelled "reading", and keep it in the legend.
+- Use the customer's own names for systems and teams.
+- Keep one diagram to about 12 boxes. Split a larger picture into views.
+- Put the source files under the diagram heading, as for every other artifact.
+
 ## Generation rules
 
 1. **Always cite the source file.** Every section header should note which `.fde/` file it draws from.
