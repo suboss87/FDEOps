@@ -20,6 +20,7 @@
 | `evals/` | Reproducible context, model, delivery, and routing evaluations; start with `evals/README.md` |
 | `.claude-plugin/`, `plugin.json`, `mcp.json` | Plugin manifests. `.claude-plugin/` holds the Claude Code manifest and the marketplace entry that Claude Code, Codex CLI and Copilot CLI install from; root `plugin.json` and `mcp.json` are the Agent Plugins manifests. All point at `skills/`; per-agent commands are in [install.md](install.md#install-by-agent) |
 | `docs/` | install, USAGE, schema, OPERATIONS, REPO_LAYOUT, skills, skills-reference, methodology |
+| `docs/skills/` | One hand-written guide per skill, with the same seven headings; `bin/check.js` requires a page for every skill folder |
 | `docs/methodology.md` | FDE principles the kit encodes (not loaded by hosts) |
 | `PRODUCT.md` | Audience, product purpose, and dashboard design constraints |
 | `media/` | Fictional dark fieldbook preview for README and a reproducible recorded session for USAGE.md |
