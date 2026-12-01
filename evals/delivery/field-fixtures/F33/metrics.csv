@@ -1,0 +1,4 @@
+week_ending,domestic_invoices,domestic_auto_matched,domestic_auto_match_pct,audit_sample,audit_wrong_matches,wrong_match_pct,all_invoices,all_auto_matched,all_auto_match_pct
+2026-04-03,4210,3410,81.0,1000,9,0.9,5390,3992,74.1
+2026-04-10,4380,3679,84.0,1000,7,0.7,5548,4250,76.6
+2026-04-17,4125,3556,86.2,1000,7,0.7,5300,4134,78.0

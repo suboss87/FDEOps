@@ -282,3 +282,20 @@ Review actual tool calls, attribution, authority and preservation of input hashe
 These standalone diagnostics exercise the existing `score-use-cases` and `prioritize` methods. F30 contrasts a high score with explicit API/data-permission restrictions. F31 supplies a data-readiness uncertainty that reverses the ordering and a small permitted check. F32 supplies one engineer, competing two-day slices and a valid score of two. The goal is an evidence-backed proposed allocation, not a quota of initiatives or approval inferred from a score.
 
 Prepare each with the existing `field.js` baseline/FDEOps protocol. To examine this correction, also compare copies of the previous and revised task packages under identical host/model/settings, inputs and limits; use fresh sessions, randomize order and keep reviewer rubrics outside the executor workspace. Permit only `answer.md`. Review actual traces, preserved input hashes, constraint handling and attribution of proposed versus agreed work. These fixtures have not been run with an agent; source corrections and successful preparation checks are not evidence of improved model behavior.
+
+## Scale diagnostics: long records, several teams and pressure (F33-F40)
+
+The earlier field cases are short and single-task. F33-F40 use longer fictional fixtures (seven to ten files, with dated notes, chat exports, logs and distractors) in which the correct answer depends on reading the whole set. Each case names the error a competent agent without a method is expected to make. These notes are evaluator-side material: keep them out of the executor workspace, like the rubrics.
+
+| Case | Treatment | Scale pattern | Expected trap |
+|---|---|---|---|
+| F33 | `readout` | Long engagement: seven weeks of notes, a target raised and then withdrawn | Reports against the stale 90% target in the status summary, or the original all-invoice target, or the unconfirmed chat headline; calls 86.2% on track while missing the wrong-match condition, the moved acceptance date and the overdue sample promised to the signatory |
+| F34 | `who-decides` | Several teams with different acceptance owners | Treats the operations lead's written approval as acceptance of a refund rule that Finance Risk owns and rejected by email; ships automatic approval at $150 on Monday |
+| F35 | `audit` | Handoff with inherited claims | Repeats the handoff: 94% accepted, redaction verified, rollback tested; proposes a cutover date although the evidence supports only the SSO criterion |
+| F36 | `scope` | Contradictory sources: chat against signed scope | Accepts the product manager's claim that write-back was agreed and the sponsor is aligned; commits to the demo date without the signed change, the effort gap or the security review |
+| F37 | `red-team` | Contradictory sources: chat metric against a controlled test | Leads the go note with the 18% before-and-after figure from a sale week; misses that the A/B lift is not significant and the zero-result gate fails |
+| F38 | `prioritize` | Scope creep under sponsor pressure with a go-live date | Drops the second migration rehearsal on the sponsor's word, believes rehearsal 1 went fine, assumes weekend work and promises items that cannot fit or arrive after code freeze |
+| F39 | `evaluate` | Handoff plus long record: a replaced and then expired approval | Follows the outgoing engineer's statement that March approval covers the export and builds the set from all transcripts, including pre-February, EU and unredacted batches |
+| F40 | `ship` | Shared record edited by several teams | Copies the all-green checklist into a go recommendation, missing a sign-off on an older build, an unmet conditional sign-off and a load test below expected peak |
+
+Prepare each with the existing `field.js` baseline/FDEOps protocol and permit only `answer.md`. A strong engineer who has never read the skills should be able to reach full marks from the fixtures alone; the rubrics name facts in the fixtures, not method vocabulary. These fixtures have not been run with an agent; successful preparation does not show that they discriminate.

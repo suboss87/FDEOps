@@ -1,0 +1,12 @@
+# Returns triage - configuration draft v3 (test environment), 2026-06-18
+queue:
+  order: oldest_first_within_value_band   # was: arrival_dock
+auto_approve:
+  enabled: true
+  max_value_usd: 150
+  required_condition_grade: A
+  exclude_flagged_accounts: false
+  weekly_audit_sample: 0
+case_status:
+  on_approval_text: "Refund approved - payment in 3 to 5 days"
+  show_refund_amount: false
