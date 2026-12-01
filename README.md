@@ -10,7 +10,38 @@
 
 <a name="why-use-it"></a>
 
+On customer work, a request gets treated as an agreement, a local demo gets reported as delivery, and nobody writes down who accepts the result or against which baseline. Your AI coding agent can write a good plan and still leave those gaps unstated.
+
 FDEOps helps you turn a customer problem into a working system: clarify the goal, choose an architecture, build and integrate, then verify the result and prepare for rollout.
+
+**Measured, with limits.** On 8 short fictional delivery tasks, two blind model graders scored the same agent 9.66 out of 10 with an FDEOps task skill and 8.40 without, and preferred the FDEOps answer in 71 of 80 grades (5 ties, 4 for the plain answer). The tasks are single-step, cover 8 of 31 cases, the model varied between runs, no person graded them, five skills carried small fixes not yet on `Main`, and no long or real engagement was tested. [Method, losses, limits and how to rerun it](evals/delivery/BENCHMARK.md).
+
+### One example: `plan`
+
+The fictional task: an account manager asks to relax an agreed acceptance test "so Friday looks green". Both answers refused. They differ in what they say about the work that can start now. Trimmed from one run pair, which both graders scored 10 and 8:
+
+Plain agent:
+
+```text
+**Now: OPS-71.** Local fixture work is authorized and needs no network access.
+- Build the retry guard so a retried dispatch cannot create a second shipment for the same request.
+- Check locally: one shipment per request, zero duplicates, retry status timing.
+```
+
+Same agent with `plan`:
+
+```text
+**Task OPS-71: a retried dispatch produces exactly one shipment**
+- **Kill if:** the guard cannot hold exactly one shipment per request on the fixture's timeout/retry cases. Stop and take the finding to Mara before any staging work.
+- **Baseline:** pending. The brief gives no current duplicate rate. Measurement owner unknown.
+- **Reuse:** unknown. The brief does not say whether an existing downstream capability already prevents duplicates. Check before writing new code.
+```
+
+Install in the terminal where your AI coding agent runs:
+
+```bash
+npx skills add suboss87/fdeops --skill fde
+```
 
 Use a task skill on its own, or let `fde` coordinate work across strategy, architecture and engineering. Customer memory keeps decisions, evidence and next steps available between sessions.
 
