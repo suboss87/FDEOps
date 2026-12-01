@@ -53,7 +53,15 @@ for (const dir of fs.readdirSync(path.join(root, 'skills'))) {
   if (!fs.existsSync(skill)) continue
   const body = fs.readFileSync(skill, 'utf8')
   if (!body.includes('## Purpose')) fail(`${dir}/SKILL.md missing ## Purpose`)
-  if (!body.includes('## Principles')) fail(`${dir}/SKILL.md missing ## Principles`)
+  if (dir === 'fde') {
+    if (!body.includes('## Principles')) fail(`${dir}/SKILL.md missing ## Principles`)
+    continue
+  }
+  // Task skills replace the shared Principles block with a short preamble that keeps
+  // the evidence, privacy and authority rules reachable from every package.
+  if (!/^## Before you start$/m.test(body)) fail(`${dir}/SKILL.md missing ## Before you start`)
+  if (!body.includes('`<private>`')) fail(`${dir}/SKILL.md must state the <private> boundary`)
+  if (!body.includes('](references/task-context.md)')) fail(`${dir}/SKILL.md must link references/task-context.md`)
 }
 ok('skills structure')
 

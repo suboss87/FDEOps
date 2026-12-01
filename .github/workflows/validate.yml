@@ -58,6 +58,10 @@ jobs:
           failed=0
           for file in skills/*/SKILL.md; do
             grep -q "^## Purpose" "$file" || { echo "FAIL: $file missing ## Purpose"; failed=1; }
-            grep -q "^## Principles" "$file" || { echo "FAIL: $file missing ## Principles"; failed=1; }
+            if [ "$file" = "skills/fde/SKILL.md" ]; then
+              grep -q "^## Principles" "$file" || { echo "FAIL: $file missing ## Principles"; failed=1; }
+            else
+              grep -q "^## Before you start" "$file" || { echo "FAIL: $file missing ## Before you start"; failed=1; }
+            fi
           done
           [ "$failed" -eq 0 ] || exit 1

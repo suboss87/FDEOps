@@ -390,3 +390,26 @@ test('a file blocking the agents directory is preserved before any writes', t =>
     assert.deepEqual(snapshot(f.root), before)
   }
 })
+
+test('task entry files carry the method, a short preamble and links to the rest', () => {
+  const { ENTRY_MAX_BYTES, methodEntry } = require('../bin/generate-skills')
+  for (const item of catalog) {
+    const entry = expectedFiles(item).get('SKILL.md')
+    assert.ok(Buffer.byteLength(entry) <= ENTRY_MAX_BYTES, item.name)
+    const preamble = entry.split('## Before you start\n\n')[1].split('\n\n')[0].split('\n')
+    assert.ok(preamble.length <= 6 && preamble.every(line => line.startsWith('- ')), `${item.name} preamble`)
+    assert.match(entry, /`<private>`/)
+    assert.match(entry, /\]\(references\/task-context\.md\)/)
+    assert.match(entry, new RegExp(`\\]\\(references/${item.method}\\.md\\)`))
+    // The method's own opening (when to enter, what to read first) is inlined, not just linked.
+    const { body, linked, abridged } = methodEntry(item.method)
+    assert.ok(entry.includes(body), item.name)
+    assert.ok(Buffer.byteLength(body) > 1200, `${item.name} inlines too little of its method`)
+    for (const heading of [...linked, ...abridged]) assert.ok(entry.includes(heading), `${item.name} names ${heading}`)
+  }
+  // Inlined text is copied from the canonical reference, never authored in the generator.
+  const discover = expectedFiles(catalog.find(item => item.name === 'discover')).get('SKILL.md')
+  const canonical = fs.readFileSync(path.join(source, 'discover.md'), 'utf8')
+  const enter = canonical.split('\n').find(line => line.startsWith('**Enter when:**'))
+  assert.ok(discover.includes(enter))
+})
