@@ -28,7 +28,7 @@ One register table: assumption, kind, blast radius (CRITICAL, LOAD-BEARING or CO
 
 - All assumptions may hold. It does not invent a contradiction to look skeptical.
 - An open critical assumption blocks the commitments that depend on it. It does not block a provisional plan.
-- You present it: evidence first, then the question.
+- You present it: evidence, then the question.
 
 ## Works with
 
