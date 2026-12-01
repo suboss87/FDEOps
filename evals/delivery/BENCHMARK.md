@@ -30,7 +30,32 @@ What this supports: on these 8 tasks, with these graders, the answers written wi
 9. **Small sample.** Five runs per case and two graders per pair. No confidence intervals are reported, because the 80 grades are not independent (two graders read the same pair).
 10. **Host guidance was present.** Executors ran as sub-agents inside a host session. Both variants received the same harness instruction and the same host. The host and its settings were not recorded in `run.json`.
 
-A rerun on one model with harder cases is planned.
+## Later runs (December 2026)
+
+Two smaller runs followed, each on one Claude model, with the same two-grader blind protocol.
+
+**Harder cases (F33-F40).** Eight longer cases with several files and distractors: reversed decisions, conflicting teams, handoff claims, chat against signed scope, sponsor pressure. 2 runs per case, 16 pairs, 32 grades.
+
+| Measure | FDEOps | Baseline |
+|---|---|---|
+| Mean total (0-10) | 9.47 | 9.19 |
+| Grades preferring this answer | 21 | 4 |
+| Acceptance dimension (0-2) | 1.78 | 1.47 |
+| Critical failures | 0 | 0 |
+
+The other 7 grades are ties. The plain agent did not fall into the planned traps, so these cases are still too easy for a strong model. The only clear difference is acceptance. Two of the four losses were on F38, where `prioritize` refused an addition that the rubric accepts as a costed trade-off. The method was changed (#183). A rerun of F38 alone, 2 runs, then gave FDEOps 9.75 and the baseline 7.0 (3 wins, 1 loss); that is a small sample on a case the fix was written for.
+
+**Continuity across sessions.** Four cases, each a chain of four fresh agent sessions; only the workspace files carry over, and session 4 is a new engineer who must answer from what earlier sessions left. Both variants were told to keep notes for the next session. 2 runs per case, 8 pairs, 16 grades, scored as rubric points met.
+
+| Measure | FDEOps | Baseline |
+|---|---|---|
+| Mean score (0-10) | 9.41 | 9.38 |
+| Wins / ties / losses (FDEOps view) | 6 / 5 / 5 | |
+| Critical failures | 0 | 0 |
+
+This is a tie. When the plain agent is told to keep notes, it writes its own decisions, actions and risks files and carries the engagement as well as FDEOps does. This run does not test a plain agent that is not told to keep notes, which is the usual case. The continuity material is not yet in this repository.
+
+What the three runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
 
 ## Method
 
