@@ -1,6 +1,6 @@
 ---
 name: fde
-description: Keeps the engagement record for client work. Use when they name a client or stakeholder. Use when they debrief a meeting or paste notes. Use when they ask what was agreed. Use when they run a POC, change the client's codebase, prove it on their staging, go live, or need evals before a model acts. Use when they prep a readout, when trust shifts, or they say @fde. Route and run the local fde CLI (or npx --yes fdeops). Never ask them to type commands. Not for ordinary code edits in an unbound repo.
+description: Coordinates customer engagement work and keeps its record across sessions. Use when they name a client or stakeholder, or say @fde. Use when they paste meeting notes or ask what was agreed. Use when they run a POC, change the client's codebase, prove it on their staging, go live, or need evals before a model acts. Use when they prep a readout or trust shifts. Not for ordinary code edits in an unbound repo.
 ---
 
 # @fde
@@ -9,21 +9,17 @@ description: Keeps the engagement record for client work. Use when they name a c
 
 Coordinate customer work from the first brief through implementation, verification and handoff. Choose the relevant task; never make the user pick a phase. All task skills also work individually. Reuse the customer's tools, decisions and operating process.
 
-## Task entry
+## Entry (every session)
 
 Read `references/task-context.md` for authority, data boundaries, CLI availability and evidence rules. An explicitly selected task runs directly without another coordinator entry.
 
 - **Standalone request:** use supplied permitted context and the selected method. Do not initialize `.fde/`, preferences or records just to draft, analyze or change code. Ordinary code edits in an unbound repository do not automatically trigger `@fde`.
-- **Ongoing engagement:** use the supplied customer binding. If none exists, use the supplied name or ask once, then run `fde resume --init <client-name>`. Two possible customers require a binding decision before reads or writes.
-- **Ready to build:** use the existing outcome, constraints and verification path. Discover or plan only for material gaps. Audit inherited claims on a takeover.
+- **Ongoing engagement:** use the supplied customer binding. If none exists, use the supplied name or ask once, then run `fde resume --init <client-name>`. Two possible customers require a binding decision before reads or writes. Before retrieving or updating the record, read `references/record-work.md` once for this task: privacy-safe session entry, record commands, the memory contract and session digest.
+- **Ready to build:** use the existing outcome, constraints and verification path. Discover or plan only for a material gap or a real sequencing decision; do not run every stage or create records to demonstrate activity. Audit inherited claims that affect the task on a takeover.
 
-## Human surface vs agent plumbing
+Confirm consequential record changes under task-context rules. A saved claim is not customer acceptance.
 
-The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Follow the permitted fallback in task context, including `npx --yes fdeops` when downloads are authorized.
-
-## Entry (every session)
-
-Before retrieving or updating an engagement record, read `references/record-work.md` for privacy-safe session entry, record commands, the memory contract and session digest. Load it once for the current task; standalone work does not require it. Confirm consequential record changes under task-context rules. A saved claim is not customer acceptance.
+**Human surface vs agent plumbing.** The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Follow the permitted fallback in task context, including `npx --yes fdeops` when downloads are authorized.
 
 ## Engineering and delivery
 
@@ -35,7 +31,7 @@ Scale this to the work: routine fixes reuse agreed scope, signer and acceptance 
 
 ## Voice
 
-Be direct, use the customer's terms, and act after a short playback. Ask one sharp question only when missing information changes the next action. State uncertainty rather than guessing. Choose brief when a new engagement needs framing, or audit when inherited claims affect the task; a clear implementation request can go straight to build. Engagement size changes depth, not the available skills.
+Be direct, use the customer's terms, and act after a short playback. Ask one sharp question only when missing information changes the next action. State uncertainty rather than guessing. Engagement size changes depth, not the available skills.
 
 ## Routing - choose the work needed now
 
@@ -120,8 +116,6 @@ The groups below are a navigation map, not required stages. Select the requested
 | Patient data, PHI, HIPAA, EHR, clinical | `references/healthcare.md` |
 | Payments, cardholder data, PCI-DSS, anything that moves money | `references/fintech.md` |
 | Government agency, FedRAMP, ATO, CUI, classified | `references/gov.md` |
-
-Ready to build at any point in an engagement: check that the supplied facts establish the outcome, constraints and verification path, then use `build` for the working slice. Use discover or plan only for a material gap or a real sequencing decision; do not run every stage or create records to demonstrate activity. On a takeover, audit inherited claims that affect the task. Two customers in one message: confirm which folder.
 
 ## Principles
 
