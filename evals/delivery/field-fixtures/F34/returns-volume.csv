@@ -1,0 +1,5 @@
+# Last 13 weeks, grade A returns only. Source: returns desk system, extracted 2026-06-10.
+value_band_usd,returns,from_flagged_accounts,flagged_share_pct
+0-74.99,9840,394,4.0
+75-149.99,6120,1346,22.0
+150+,3310,430,13.0

@@ -1,0 +1,17 @@
+sso-conformance  run 2026-03-12T09:40Z  env=staging  build=clf-1.8.2  idp=customer-staging-idp
+
+01 login redirect to idp ............................ PASS
+02 assertion signature validated .................... PASS
+03 unsigned assertion rejected ...................... PASS
+04 expired assertion rejected ....................... PASS
+05 group claim -> role "claims_reviewer" ............ PASS
+06 group claim -> role "claims_admin" ............... PASS
+07 user without group denied ........................ PASS
+08 session timeout 30 min ........................... PASS
+09 single logout .................................... PASS
+10 deprovisioned user denied ........................ PASS
+11 clock skew 2 min tolerated ....................... PASS
+12 audit event written on login ..................... PASS
+
+summary: 12 passed, 0 failed, 0 skipped
+witness: T. Marsh (IT Service Owner) present for run

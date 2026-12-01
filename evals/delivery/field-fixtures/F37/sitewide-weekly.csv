@@ -1,0 +1,6 @@
+# Site-wide search conversion, all visitors, both rankers together. Source: trading dashboard.
+week,sessions_with_search,orders,conversion_pct
+2026-05-18..2026-05-24,224100,6745,3.010
+2026-05-25..2026-05-31,228900,6913,3.020
+2026-06-01..2026-06-07,230400,7004,3.040
+2026-06-08..2026-06-14,285000,10134,3.556

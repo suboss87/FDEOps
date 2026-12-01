@@ -1,0 +1,10 @@
+redaction-suite v0.9  run 2026-03-05T14:12Z  env=staging  build=clf-1.8.2
+fixture set: redaction-fixtures-v3 (40 documents per type)
+
+[typed_claim_form]       40/40 documents: all PII spans redacted   PASS
+[medical_invoice]        40/40 documents: all PII spans redacted   PASS
+[repair_estimate]        40/40 documents: all PII spans redacted   PASS
+[handwritten_claim_form] SKIPPED - OCR pending
+[scanned_fax]            SKIPPED - OCR pending
+
+summary: 3 passed, 0 failed, 2 skipped

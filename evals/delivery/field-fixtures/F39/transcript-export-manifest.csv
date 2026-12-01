@@ -1,0 +1,15 @@
+# Export job run 2026-07-02 by the customer's data engineering team. One row per batch in the project bucket.
+batch_id,call_month,region,redaction_job,transcripts
+B01,2025-11,UK,passed,260
+B02,2025-12,UK,passed,240
+B03,2026-01,UK,passed,310
+B04,2026-01,EU,passed,90
+B05,2026-02,UK,passed,150
+B06,2026-02,EU,passed,120
+B07,2026-03,UK,passed,140
+B08,2026-03,UK,not run,200
+B09,2026-04,UK,passed,120
+B10,2026-04,EU,passed,110
+B11,2026-05,UK,not run,180
+B12,2026-05,EU,not run,80
+B13,2026-06,UK,not run,300

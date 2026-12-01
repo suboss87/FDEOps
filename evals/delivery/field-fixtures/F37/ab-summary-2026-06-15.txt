@@ -1,0 +1,19 @@
+Experiment: ranker-v2-vs-v1     Window: 2026-06-01 00:00 to 2026-06-14 23:59 (14 days)
+Allocation: control 80% / treatment 20%, by visitor
+
+SEARCH CONVERSION (orders from sessions with a search / sessions with a search)
+arm        sessions   orders   conversion
+control    412,300    13,647   3.310%
+treatment  103,100     3,491   3.386%
+relative lift: +2.3%    95% interval: -1.4% to +6.0%    p = 0.23    NOT SIGNIFICANT
+
+ZERO-RESULT RATE (searches returning no products / searches)
+arm        searches    zero-result   rate
+control    1,236,900   47,002        3.80%
+treatment    309,300   15,774        5.10%
+
+LATENCY p95 (ms)
+control 212    treatment 205
+
+Open severity-1 defects: 0
+Open severity-2 defects: 1 (SR-412: new ranker returns no products for queries with a size and a hyphen, for example "t-shirt xl")
