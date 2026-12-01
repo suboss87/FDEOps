@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.3.0 - 2026-12-01
+
+- New domain map in discover, integrate and handoff: the customer's own terms, each record's identifier and system of record, who may change it, and open conflicts, kept in `terrain.md`. Integrate reads it before mapping fields.
+- The artifacts overlay can now draw a diagram: it asks first, offers one view (system map, data flow, sequence, decision path), and writes Mermaid from the record. Unconfirmed links are dashed.
+- Prioritize now offers an addition that fits at a cost as a trade-off for the owner to decide, and refuses only what the facts rule out.
+- Drafts give only the values the source gives; assessments from notes are marked as a reading; checkpoints name who accepts the result.
+- New public benchmark page (`evals/delivery/BENCHMARK.md`) with results, losses, limits and steps to rerun, plus eight harder delivery cases (F33-F40).
+- README first screen now leads with the problem and the measured result.
+
 ## 5.2.4 - 2026-11-20
 
 - The close method now includes removing your own access: a table of each key, token, integration and scheduled job you hold, who revokes it, and the check that proves it is gone, plus a decision on local `.fde/` records.
