@@ -91,7 +91,7 @@ For a bound engagement, propose updates to the existing records after the discov
 - `terrain.md`: relevant steps, system behavior, data dependencies and unknowns. Preserve the `## Operating map (exception-led)` section and its columns when recording observed breaks. Add entities, terms and conflicts under `## Domain map`.
 - `assumptions.md`: new or changed assumptions, verification owners and checkpoints.
 
-An operating-map row uses: `Exception / break | Who notices first | What they do today | System of record then | Blast | Evidence`. Preserve the existing schema. Name the system of record as the domain map names it; if the two disagree, record a conflict. If no break has been observed, report that gap; do not fabricate a row to satisfy a readiness check.
+An operating-map row uses: `Exception / break | Who notices first | What they do today | System of record then | Blast | Evidence`. Preserve the existing schema. `System of record then` is the system people trust during the exception; name it as the domain map does. An agreed fallback is not a conflict. Record a conflict only when sources disagree about authority under the same conditions. If no break has been observed, report that gap; do not fabricate a row to satisfy a readiness check.
 
 For standalone work, return the same findings in the conversation or requested document. No `.fde/` write or initialization is needed.
 
