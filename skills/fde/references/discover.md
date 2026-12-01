@@ -45,6 +45,10 @@ When the material holds counts, do the arithmetic and show it. Compare groups as
 
 For the first step you propose, name the one measure that will show it worked, its current value from the evidence, and who owns the check. Write unknown where the evidence gives none.
 
+Recount each figure you state from the source data before you write it down, and show the count.
+
+Before anyone buys, orders or builds, propose the cheapest trial of the change inside today's process: what changes, for how long, who runs it, and which result decides the next step.
+
 Use concrete questions when the supplied material leaves a gap: “Show me the last request that waited a day. What had to happen before someone could take it?” Ask about spreadsheets, manual transfers or other workarounds when there is evidence of them, without assuming they exist.
 
 When a workaround looks surprising, use the targeted history check in [audit](audit.md#before-changing-an-unfamiliar-workaround). History supplies clues, not proof that an old requirement still applies.
