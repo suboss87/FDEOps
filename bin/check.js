@@ -698,4 +698,61 @@ if (!fs.existsSync(path.join(root, '.github', 'ISSUE_TEMPLATE', 'question.md')))
   }
 }
 
+// Plugin channels. Claude Code, Codex CLI and Copilot CLI all install from the
+// same root: the marketplace entry gives the install id (fdeops@fdeops) and the
+// manifests give the version each client compares to detect a release.
+{
+  const mkt = JSON.parse(read('.claude-plugin/marketplace.json'))
+  const entry = (mkt.plugins || [])[0] || {}
+  const names = [entry.name, plugin.name, apManifest.name]
+  if (names.some(n => n !== 'fdeops')) {
+    fail(`plugin name must be fdeops in marketplace.json, .claude-plugin/plugin.json and plugin.json (found ${names.join(', ')})`)
+  } else if ('version' in entry) {
+    fail('marketplace.json plugin entry must not carry a version - plugin.json is the one a release bumps, and a second copy drifts')
+  } else if ('category' in plugin || 'tags' in plugin) {
+    fail('.claude-plugin/plugin.json: category and tags belong in the marketplace.json entry (claude plugin validate warns otherwise)')
+  } else ok('plugin channels share one name and one version source')
+
+  // A manifest for another client must carry the release version. A file added
+  // later is checked from the day it lands, so a release cannot forget it.
+  const optionalManifests = [
+    'gemini-extension.json',
+    '.codex-plugin/plugin.json',
+    '.plugin/plugin.json',
+    '.github/plugin/plugin.json',
+  ]
+  for (const rel of optionalManifests) {
+    if (!fs.existsSync(path.join(root, rel))) continue
+    const manifest = JSON.parse(read(rel))
+    if (manifest.name !== 'fdeops') fail(`${rel} name must be fdeops`)
+    if (manifest.version !== pkg.version) {
+      fail(`version mismatch package.json ${pkg.version} vs ${rel} ${manifest.version}`)
+    } else ok(`${rel} version aligned`)
+  }
+  // A Gemini extension at the root would load hooks/hooks.json, which is written
+  // for Claude Code (CLAUDE_PLUGIN_ROOT, PreCompact). Move or guard the hooks first.
+  if (fs.existsSync(path.join(root, 'gemini-extension.json')) && /CLAUDE_PLUGIN_ROOT/.test(read('hooks/hooks.json'))) {
+    fail('gemini-extension.json at the root would load the Claude Code hooks in hooks/hooks.json')
+  }
+
+  // docs/install.md is where each agent's native command lives. These are the
+  // commands verified against each vendor's CLI or documentation.
+  const installDoc = read('docs/install.md')
+  const channelCommands = [
+    '/plugin marketplace add suboss87/fdeops',
+    '/plugin install fdeops@fdeops',
+    'claude plugin update fdeops@fdeops',
+    'codex plugin marketplace add suboss87/fdeops',
+    'codex plugin add fdeops@fdeops',
+    'codex plugin marketplace upgrade fdeops',
+    'copilot plugin install suboss87/fdeops',
+    'copilot plugin update fdeops',
+    'gemini skills install https://github.com/suboss87/fdeops.git --path skills/fde',
+    'npx skills add suboss87/fdeops --skill fde',
+  ]
+  const missing = channelCommands.filter(cmd => !installDoc.includes(cmd))
+  if (missing.length) fail(`docs/install.md is missing install command(s): ${missing.join(' | ')}`)
+  else ok(`install commands for each agent (${channelCommands.length})`)
+}
+
 process.exit(failed)

@@ -2,10 +2,6 @@
   "name": "fdeops",
   "description": "Skills for forward deployed engineers across strategy, architecture and engineering. Use individual tasks or @fde coordination; local customer memory supports continuity.",
   "version": "5.3.0",
-  "category": "productivity",
-  "tags": [
-    "community-managed"
-  ],
   "author": {
     "name": "Subash Natarajan",
     "url": "https://github.com/suboss87"

@@ -50,6 +50,7 @@ Type `@fde` in the AI chat and start working.
 | Situation | Install |
 |-----------|---------|
 | Claude Code | `/plugin install fdeops@fdeops`  - skill, slash commands, hooks. CLI via `npx fdeops …`. `node bin/install.js` only if you want a disk copy under `~/.claude/` |
+| Codex CLI, Copilot CLI, VS Code, Gemini CLI | The native command in [Install by agent](#install-by-agent) |
 | Cursor / other agents | `npx skills add suboss87/fdeops --skill fde`, then `npx fdeops adapters <client-workspace>` |
 | Offline machine | Transfer an existing checkout, enter its directory, then run `node bin/install.js`; Node.js and Git must already be available |
 | Bind (any host, after the skill exists) | Chat: `@fde this is client01`. Terminal fallback: `npx fdeops resume --init <name>` |
@@ -57,20 +58,135 @@ Type `@fde` in the AI chat and start working.
 
 ---
 
-## Claude Code (recommended)
+## Install by agent
+
+One repository serves every agent: the plugin manifests and the `skills/` folder at its root. Each block gives the install command and how that agent picks up a new release. Bind a client afterwards with `@fde this is client01`.
+
+<details open>
+<summary><strong>Claude Code</strong> - plugin: all skills, engagement shortcuts, session hooks</summary>
+
+In a session:
 
 ```text
 /plugin marketplace add suboss87/fdeops
 /plugin install fdeops@fdeops
 ```
 
-Copy skills and hooks to disk:
+Or one shell command (Claude Code 2.1.275 or later):
+
+```bash
+claude plugin install fdeops --marketplace suboss87/fdeops
+```
+
+**Updates.** Automatic once you turn it on: open `/plugin`, choose **Marketplaces**, select `fdeops`, and enable auto-update. Claude Code then refreshes the plugin in the background after a session starts. It is off by default for every marketplace a user adds. Manual:
+
+```bash
+claude plugin marketplace update fdeops
+claude plugin update fdeops@fdeops
+```
+
+Restart the session to load the new version. Invoke skills as `/fdeops:fde` or `/fdeops:integrate`.
+
+Prefer a disk copy under `~/.claude/` instead of the plugin:
 
 ```bash
 git clone https://github.com/suboss87/fdeops.git
 cd fdeops
 node bin/install.js
 ```
+
+</details>
+
+<details>
+<summary><strong>OpenAI Codex CLI</strong> - plugin: all skills and the ingest MCP sink</summary>
+
+```bash
+codex plugin marketplace add suboss87/fdeops
+codex plugin add fdeops@fdeops
+```
+
+Start a new Codex session after the install. `/plugins` in a session opens the plugin browser.
+
+**Updates.** Manual, one command. It refreshes the marketplace and replaces the installed plugin with the new release:
+
+```bash
+codex plugin marketplace upgrade fdeops
+```
+
+`codex plugin list` shows the installed version. Codex lists the bundled session hooks under `/hooks` and does not run them until you review and trust them. They are verified on Claude Code only; leave them untrusted unless you have tested them in your setup. The Codex IDE extension does not load plugins.
+
+</details>
+
+<details>
+<summary><strong>GitHub Copilot CLI</strong> - plugin: all skills</summary>
+
+```bash
+copilot plugin install suboss87/fdeops
+```
+
+**Updates.** Manual:
+
+```bash
+copilot plugin update fdeops
+```
+
+In an interactive session, `/plugin` flags an available update and offers to apply it. Session hooks are not registered in Copilot CLI; use `@fde` on demand.
+
+</details>
+
+<details>
+<summary><strong>VS Code (Copilot agent plugins)</strong> - plugin: all skills</summary>
+
+Run **Chat: Install Plugin from Source** from the Command Palette and enter:
+
+```text
+https://github.com/suboss87/fdeops
+```
+
+Agent plugins need the `chat.plugins.enabled` setting.
+
+**Updates.** Automatic when the `extensions.autoUpdate` setting is on. Manual: run **Chat: Update Plugins**.
+
+</details>
+
+<details>
+<summary><strong>Gemini CLI</strong> - coordinator skill</summary>
+
+```bash
+gemini skills install https://github.com/suboss87/fdeops.git --path skills/fde
+```
+
+This installs the `fde` coordinator with its references as a user skill. Repeat with another `--path skills/<task>` for a separate task entry.
+
+**Updates.** Gemini CLI has no update command for an installed skill. Replace it:
+
+```bash
+gemini skills uninstall fde
+gemini skills install https://github.com/suboss87/fdeops.git --path skills/fde
+```
+
+FDEOps does not ship a Gemini extension: an extension at the repository root would also load the Claude Code session hooks, which are not written for Gemini CLI.
+
+</details>
+
+<details>
+<summary><strong>Cursor and any other agent</strong> - skills installer</summary>
+
+```bash
+npx skills add suboss87/fdeops --skill fde
+```
+
+Substitute a task name from the [catalog](../README.md#task-skills), or run the installer without `--skill` and select entries. Then add the workspace pointer files described under [Other AI tools](#other-ai-tools-cursor-codex-gemini-cli-copilot).
+
+**Updates.**
+
+```bash
+npx skills update
+```
+
+</details>
+
+A plugin or skill install does not put `fde` on your shell PATH; the agent runs `npx --yes fdeops` when it needs the CLI. Session hooks run automatically in Claude Code only.
 
 ---
 
@@ -130,7 +246,7 @@ Existing `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` files are never clobbered - an 
 
 fdeops is packaged as an [Agent Plugins 1.0.0](https://agent-plugins.org/specification) plugin: the repository root is the plugin root, with `plugin.json`, the `fde` coordinator and task skills under `skills/`, and the ingest MCP sink declared in `mcp.json`. A client that supports the format loads all three from a checkout or the npm tarball with no per-client wiring and no absolute paths.
 
-The format covers packaging only - it defines no install mechanism, permissions, or trust model, so nothing above changes. Claude Code keeps using `.claude-plugin/` and the hooks; other tools keep using the adapters.
+The format covers packaging only - it defines no install mechanism, permissions, or trust model. Each client's own install and update commands are in [Install by agent](#install-by-agent). Claude Code keeps using `.claude-plugin/` and the hooks; Codex CLI and Copilot CLI read the root `plugin.json`, and find the plugin through `.claude-plugin/marketplace.json` when it is added as a marketplace. No per-client copy of a skill exists.
 
 ---
 
@@ -182,6 +298,8 @@ The session hooks (`session-start`, `session-stop`, `pre-compact`) honor the sam
 ---
 
 ## Update
+
+For a plugin or skill install, use the update command for your agent in [Install by agent](#install-by-agent). For a disk install from a checkout:
 
 ```bash
 cd fdeops && git pull && node bin/install.js
