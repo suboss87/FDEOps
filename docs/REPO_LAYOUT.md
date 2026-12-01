@@ -18,7 +18,7 @@
 | `hooks/` | session-start (read), session-stop (write), pre-compact - registry-aware |
 | `test/` | CLI regression suite |
 | `evals/` | Reproducible context, model, delivery, and routing evaluations; start with `evals/README.md` |
-| `.claude-plugin/` | Claude Code marketplace metadata |
+| `.claude-plugin/`, `plugin.json`, `mcp.json` | Plugin manifests. `.claude-plugin/` holds the Claude Code manifest and the marketplace entry that Claude Code, Codex CLI and Copilot CLI install from; root `plugin.json` and `mcp.json` are the Agent Plugins manifests. All point at `skills/`; per-agent commands are in [install.md](install.md#install-by-agent) |
 | `docs/` | install, USAGE, schema, OPERATIONS, REPO_LAYOUT, skills, skills-reference, methodology |
 | `docs/methodology.md` | FDE principles the kit encodes (not loaded by hosts) |
 | `PRODUCT.md` | Audience, product purpose, and dashboard design constraints |
