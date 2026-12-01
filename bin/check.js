@@ -643,6 +643,29 @@ const allowedSkills = expectedSkills.map(name => path.join('skills', name, 'SKIL
 if (JSON.stringify(skillFiles.sort()) !== JSON.stringify(allowedSkills)) fail('Unexpected SKILL.md outside public catalog')
 else ok('all skill entry points accounted for')
 
+// Every skill has a short guide a field user can scan before choosing it. The
+// pages are hand-written, so the gate holds their shape: one page per skill
+// folder, the same seven headings in the same order, and a link from the index.
+{
+  const guideHeadings = ['## Reach for it when', '## Say this', '## What you get', "## It's working if", '## Limits', '## Works with']
+  const guideIndex = fs.existsSync(path.join(root, 'docs', 'skills', 'README.md')) ? read('docs/skills/README.md') : ''
+  if (!guideIndex) fail('docs/skills/README.md missing - the skill guides need an index')
+  for (const name of expectedSkills) {
+    const rel = `docs/skills/${name}.md`
+    if (!fs.existsSync(path.join(root, rel))) { fail(`${rel} missing - every skill needs a guide page`); continue }
+    const lines = read(rel).split('\n')
+    const found = lines.filter(line => /^#{1,2} /.test(line))
+    if (JSON.stringify(found) !== JSON.stringify([`# ${name}`, ...guideHeadings])) {
+      fail(`${rel} must have exactly these headings in order: # ${name}, ${guideHeadings.join(', ')}`)
+    }
+    if (!guideIndex.includes(`](${name}.md)`)) fail(`docs/skills/README.md does not link ${name}.md`)
+  }
+  const strayGuides = fs.readdirSync(path.join(root, 'docs', 'skills'))
+    .filter(f => f.endsWith('.md') && f !== 'README.md' && !expectedSkills.includes(f.slice(0, -3)))
+  if (strayGuides.length) fail(`docs/skills/ has a guide with no skill: ${strayGuides.join(', ')}`)
+  ok(`skill guides (${expectedSkills.length} pages, seven headings each)`)
+}
+
 if (!fs.existsSync(path.join(root, '.github', 'ISSUE_TEMPLATE', 'bug_report.yml'))) {
   fail('GitHub issue template missing')
 } else ok('issue templates')
