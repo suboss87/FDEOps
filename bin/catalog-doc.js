@@ -9,17 +9,22 @@ const inputs = {
   source: 'Host source tools or setup documentation',
   'record-write': 'Notes or source tools; selected record for staging/saving',
 }
+const invokers = {
+  human: 'You',
+  agent: 'Agent, during other work',
+}
 const cell = value => value.replace(/\|/g, '\\|').replace(/\n/g, ' ')
 function renderCatalog(items = catalog) {
   const out = ['# FDEOps skills', '', `**${items.length} task skills + one coordinator, \`fde\` = ${items.length + 1} installable skills.**`, '',
     'Every task below can be installed and used directly. Ask `fde` to select the relevant skills when working across a customer project. The groups help you find a task; they are not required phases.', '',
+    '**Invoked by** says who usually starts the task. *You* means you ask for it by name or by the moment, such as a debrief after a call. *Agent* means a discipline the agent applies while doing other work, such as checking what breaks before a change; you can still ask for it directly.', '',
     'Install a task with `npx skills add suboss87/fdeops --skill <name>`, replacing `<name>` with its catalog name. See [installation](install.md#individual-skills-and-the-full-pack) for the full pack and host-specific invocation.', '',
     'Each skill has a short [guide](skills/README.md): when to reach for it, an example prompt, what you get and where it stops. The coordinator has one too: [fde](skills/fde.md).', '',
     'Customer records live at `~/fde-engagements/<customer>/.fde/`. A skill provides instructions, not customer credentials or infrastructure. Drafting from supplied notes does not need a customer record. Viewing records does; staging or saving requires the intended customer and applicable confirmation.', '']
   for (const group of [...new Set(items.map(item => item.group))]) {
-    out.push(`## ${group}`, '', '| Skill | Use it when | Result | Input needed |', '|---|---|---|---|')
+    out.push(`## ${group}`, '', '| Skill | Use it when | Invoked by | Result | Input needed |', '|---|---|---|---|---|')
     for (const item of items.filter(item => item.group === group)) {
-      out.push(`| [${item.name}](../skills/${item.name}/SKILL.md) · [guide](skills/${item.name}.md) | ${cell(item.description)} | ${cell(item.result)} | ${inputs[item.inputMode]} |`)
+      out.push(`| [${item.name}](../skills/${item.name}/SKILL.md) · [guide](skills/${item.name}.md) | ${cell(item.description)} | ${invokers[item.invocation]} | ${cell(item.result)} | ${inputs[item.inputMode]} |`)
     }
     out.push('')
   }
