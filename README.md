@@ -14,9 +14,9 @@ FDEOps helps you turn a customer problem into a working system: clarify the goal
 
 Use a task skill on its own, or let `fde` coordinate work across strategy, architecture and engineering. Customer memory keeps decisions, evidence and next steps available between sessions.
 
-I built FDEOps around design thinking, first-principles thinking and systems thinking: understand the people doing the work, question assumptions, and examine how a change affects the whole system. I turned my field approach and experience into skills that help your AI coding agent investigate, build and verify, with customer memory to carry the work forward.
+I turned my field approach into these skills: understand the people who do the work, question assumptions, and check how a change affects the whole system.
 
-[Get started](#quick-start) · [What it helps with](#three-things-it-helps-with) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md)
+[Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md)
 
 ## Quick start
 
@@ -27,6 +27,8 @@ Install in the terminal where your AI coding agent runs, then select your agent:
 ```bash
 npx skills add suboss87/fdeops --skill fde
 ```
+
+Claude Code, Codex CLI and GitHub Copilot CLI can install FDEOps as a plugin instead: [commands for each agent](docs/install.md#install-by-agent).
 
 Select `fde` in your agent, or use `@fde` where supported:
 
@@ -64,25 +66,45 @@ These installation commands use Node.js and Git; the optional record CLI require
 
 **See it in action:** `npx fdeops demo` turns fictional meeting notes into a review and a fieldbook, a browser view of the customer record. No AI model is called. The demo uses Node.js 18+ and Git; `npx` may download the package. It creates or resets its separate `.demo` workspace. [Five-minute walkthrough](docs/USAGE.md#new-here-5-minutes).
 
-## Three things it helps with
+<a name="three-things-it-helps-with"></a>
 
-### 1. Strategy: decide what is worth building
+## Where customer work goes wrong
 
-Turn the customer’s request into a problem to investigate, a measure of success and a bounded scope. Identify who decides and what evidence would change the plan. Map the customer's terms and which system owns each record.
+Each skill answers a failure I have seen on customer work. An AI coding agent makes the same mistakes when nothing tells it to check.
 
-Use [discover](skills/discover/SKILL.md), [who-decides](skills/who-decides/SKILL.md) and [scope](skills/scope/SKILL.md).
+### 1. You build what was asked, not what was needed
 
-### 2. Architecture: choose an approach that fits
+**The problem.** The customer asks for a chatbot, a dashboard or "AI approvals". The request names a solution. The delay, the cost or the error is often somewhere else, and the numbers in the request are often wrong.
 
-Inspect the existing system, compare options against customer constraints and plan a small slice that tests the design. Make dependencies, tradeoffs and failure paths explicit.
+**The fix.** [discover](skills/discover/SKILL.md) traces the work as people do it today, does the arithmetic on the evidence, and names one measure for the first step, its current value and who owns the check. Use it before every build. For a new customer, start with [brief](skills/brief/SKILL.md).
 
-Use [options](skills/options/SKILL.md), [plan](skills/plan/SKILL.md) and [integrate](skills/integrate/SKILL.md).
+### 2. A request gets treated as an agreement
 
-### 3. Engineering: build, verify and hand over
+**The problem.** Someone writes in chat that the sponsor agreed to extra work. The signed scope does not include it, and nobody asked the person who must accept the result.
 
-Implement the change, debug failures and test the agreed behavior. Report what passed on which revision and environment, what remains unproven and what the operating team needs before rollout.
+**The fix.** [who-decides](skills/who-decides/SKILL.md) maps who can approve, block and accept. [scope](skills/scope/SKILL.md) holds the agreed boundary and prices a change. [prioritize](skills/prioritize/SKILL.md) shows what an addition costs and leaves the choice to its owner.
 
-Use [build](skills/build/SKILL.md), [debug](skills/debug/SKILL.md), [review](skills/review/SKILL.md), [ship](skills/ship/SKILL.md) and [handoff](skills/handoff/SKILL.md). A passing local test does not establish deployment or customer acceptance. [Verification and its limits](docs/verification.md).
+### 3. A demo gets reported as delivery
+
+**The problem.** It ran on your laptop, so the status report says done. Nobody tested it in the customer’s environment, at their volume, against the agreed baseline.
+
+**The fix.** [ship](skills/ship/SKILL.md), [qa](skills/qa/SKILL.md) and [readout](skills/readout/SKILL.md) report what passed, on which revision and environment, and what is still unproven. A passing local test does not establish deployment or customer acceptance. [Verification and its limits](docs/verification.md).
+
+### 4. Your words are not the customer’s words
+
+**The problem.** "Account" means a billing account to finance and a login to the portal team. Two systems both claim the customer record. The integration maps the wrong identifier.
+
+**The fix.** [discover](skills/discover/SKILL.md) builds a domain map: the customer’s terms, the system that owns each record, who may change it, and open conflicts. [integrate](skills/integrate/SKILL.md) reads it before it maps a field.
+
+### 5. The engagement forgets
+
+**The problem.** The customer changed a decision in week three. The next engineer, or your agent in a new session, still works from the week-one version.
+
+**The fix.** [debrief](skills/debrief/SKILL.md) after every customer conversation turns notes into sourced decisions and next actions. [audit](skills/audit/SKILL.md) checks inherited claims against their evidence, and [handoff](skills/handoff/SKILL.md) transfers the work with its open questions.
+
+Between these, [options](skills/options/SKILL.md) and [plan](skills/plan/SKILL.md) choose and sequence an approach, and [build](skills/build/SKILL.md), [debug](skills/debug/SKILL.md) and [review](skills/review/SKILL.md) do the engineering.
+
+**Measured, with limits.** I tested the same agent with and without a skill on fictional cases, graded blind by AI models. With a skill it invented fewer figures and more often named the measure, the baseline and who accepts the result. If you already prompt a strong agent this way every time, expect about the same score. [Results, losses and how to rerun them](evals/delivery/BENCHMARK.md).
 
 <a name="keep-a-customer-record"></a>
 <a name="how-skills-work"></a>
