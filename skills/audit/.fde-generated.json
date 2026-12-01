@@ -5,7 +5,8 @@
     "SKILL.md": "a312c4f79beb5c84e6f27336bb167bae571263ba6e4834249c481a0466481c42",
     "agents/openai.yaml": "3b08e2e6a4149545da08238463955501bc60b7bf628cf4e344e893330590bbde",
     "references/audit.md": "ed32ea78cbccb100742dd838e8cf4cd4b6f33ad44b3de7424fc624670d571dbc",
-    "references/discover.md": "f65aa11a539b4dbbed70cfaa94ec2a35595aa9a2d0282790510b933ac9c721ce",
+    "references/discover.md": "4d803dfd6c017d37165db8581cc936ff728f673a85638ff821f10c41167c45ed",
+    "references/domain-map.md": "8f49b677774b355481c0f23edce6a084fb8b7c05acecbbf5dc3c4fd770a358c8",
     "references/task-context.md": "7885c38b6342920b91caf1682fd06e9edd59f15941e96575f168acb95ea4398d"
   }
 }

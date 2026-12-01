@@ -61,6 +61,8 @@ For each relevant source, establish where it lives, how fresh it is, who control
 |---|---|---|---|---|---|
 | Fill only relevant sources | | | Unknown if unconfirmed | | |
 
+When the work touches customer records, or teams use one word for different things, build a [domain map](domain-map.md) for the entities involved: the customer's term, identifier, system of record, who may change it, and open conflicts.
+
 Check mappings between systems, supported APIs, permissions and retry behavior where they affect feasibility. A promised export or integration is not yet an available dependency. Record its responsible owner, verification date and required evidence when known; propose missing commitments for confirmation.
 
 For AI work, identify which steps can use deterministic logic, which need model judgment, and which require a human decision. Keep that allocation provisional until the affected owners agree. Establish who would operate the resulting change and what access or training they would need.
@@ -86,10 +88,10 @@ Do not fill a quota of risks, exceptions or questions. If no system was inspecte
 For a bound engagement, propose updates to the existing records after the discovery result is reviewed:
 
 - `reality.md`: preserve `Working theory`, `Evidence` and `Differs from brief how`; add the decision frame and validation status.
-- `terrain.md`: relevant steps, system behavior, data dependencies and unknowns. Preserve the `## Operating map (exception-led)` section and its columns when recording observed breaks.
+- `terrain.md`: relevant steps, system behavior, data dependencies and unknowns. Preserve the `## Operating map (exception-led)` section and its columns when recording observed breaks. Add entities, terms and conflicts under `## Domain map`.
 - `assumptions.md`: new or changed assumptions, verification owners and checkpoints.
 
-An operating-map row uses: `Exception / break | Who notices first | What they do today | System of record then | Blast | Evidence`. Preserve the existing schema. If no break has been observed, report that gap; do not fabricate a row to satisfy a readiness check.
+An operating-map row uses: `Exception / break | Who notices first | What they do today | System of record then | Blast | Evidence`. Preserve the existing schema. `System of record then` is the system people trust during the exception; name it as the domain map does. An agreed fallback is not a conflict. Record a conflict only when sources disagree about authority under the same conditions. If no break has been observed, report that gap; do not fabricate a row to satisfy a readiness check.
 
 For standalone work, return the same findings in the conversation or requested document. No `.fde/` write or initialization is needed.
 
