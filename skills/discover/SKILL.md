@@ -22,15 +22,15 @@ A workflow diagnosis with baseline and evidence gaps. Run this when the FDE asks
 
 **Enter when:** the customer brief is unclear, the proposed solution may miss the real problem, or a change has exposed an unmapped part of the work.
 
-Apply [task context and evidence](references/task-context.md) first.
+Apply [task context and evidence](references/task-context.md) first. Supplied notes are enough to begin. In an existing engagement, use permitted summaries of `context.md`, `brief.md`, `reality.md` and relevant `terrain.md` sections; extend existing findings instead of restarting.
 
-## Choose the depth the task needs (core steps)
+## Choose the depth the task needs
 
-- **Notes or meeting preparation:** return the current steps, observations, hypotheses and a few questions that would change the next decision.
+- **Notes or meeting preparation:** return the current steps, observations, hypotheses and a few questions that would change the next decision. No repository scan, workshop or customer-record setup is required.
 - **A specific delivery problem:** follow the affected people, systems and data far enough to explain the break and identify what evidence is missing.
-- **A wider engagement:** map dependencies and decision owners across the involved teams.
+- **A wider engagement:** map dependencies and decision owners across the involved teams. Examine each candidate problem before choosing where to invest; do not make a full enterprise inventory a prerequisite for one useful finding.
 
-State what you are investigating and which decision it informs.
+State what you are investigating and which decision it informs. Reuse the user's stated goal. Ask only when a missing answer changes the next action; otherwise proceed with a clearly labelled provisional interpretation.
 
 ## Frame the decision (core steps)
 
@@ -56,6 +56,10 @@ When the material holds counts, do the arithmetic and show it.
 
 For the first step you propose, name the one measure that will show it worked, its current value from the evidence, and who owns the check.
 
+Recount each figure you state from the source data before you write it down, and show the count.
+
+Before anyone buys, orders or builds, propose the cheapest trial of the change inside today's process: what changes, for how long, who runs it, and which result decides the next step.
+
 Use concrete questions when the supplied material leaves a gap.
 
 When a workaround looks surprising, use the targeted history check in [audit](references/audit.md#before-changing-an-unfamiliar-workaround).
@@ -67,16 +71,6 @@ If the question depends on application behavior and code access is authorized, u
 Follow the actual path: entry point → validation → processing → storage or downstream action.
 
 Check existing capability before proposing new work.
-
-## Check the data and dependencies the proposed work needs (core steps)
-
-For each relevant source, establish where it lives, how fresh it is, who controls access, which fields the task needs, and what happens when it is unavailable.
-
-When the work touches customer records, or teams use one word for different things, build a [domain map](references/domain-map.md) for the entities involved: the customer's term, identifier, system of record, who may change it, and open conflicts.
-
-Check mappings between systems, supported APIs, permissions and retry behavior where they affect feasibility.
-
-For AI work, identify which steps can use deterministic logic, which need model judgment, and which require a human decision.
 
 ## Return a useful discovery result (core steps)
 
@@ -110,8 +104,8 @@ For standalone work, return the same findings in the conversation or requested d
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Choose the depth the task needs; Frame the decision; Trace the work; Inspect systems when relevant and permitted; Check the data and dependencies the proposed work needs; Return a useful discovery result. Read [the full method](references/discover.md) for their detail.
+Sections shown as core steps here: Frame the decision; Trace the work; Inspect systems when relevant and permitted; Return a useful discovery result. Read [the full method](references/discover.md) for their detail.
 
-Read [the full method](references/discover.md) for: Use a workshop only when it resolves a real disagreement; Worked example.
+Read [the full method](references/discover.md) for: Check the data and dependencies the proposed work needs; Use a workshop only when it resolves a real disagreement; Worked example.
 
 Supporting references, included in this skill; load one only when the task needs it: [audit](references/audit.md), [domain-map](references/domain-map.md).
