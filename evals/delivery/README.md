@@ -1,6 +1,6 @@
 # Customer delivery evaluation
 
-This pack tests the judgment between a customer request and a verified outcome. It complements `npm run test:skill-routing`: that command checks documented routes and runs real local CLI commands, **not** model judgment. The D1-D5 comparison remains unrun. See [verification and limits](../../docs/verification.md) for completed diagnostic checks; these are not comparative usability studies.
+This pack tests the judgment between a customer request and a verified outcome. It complements `npm run test:skill-routing`: that command checks documented routes and runs real local CLI commands, **not** model judgment. The D1-D5 comparison remains unrun. A first repeated blind comparison on eight F-cases is reported, with its losses and limits, in [BENCHMARK.md](BENCHMARK.md). See [verification and limits](../../docs/verification.md) for completed diagnostic checks; these are not comparative usability studies.
 
 ## Run a comparison
 
@@ -111,7 +111,7 @@ Elapsed / tokens (or unavailable):
 Reviewer / rationale:
 ```
 
-Current status: fixtures and `setup.js` can materialize D1-D5 into a disposable directory (`node evals/delivery/setup.js <dest>`). Scoring notes in this README are not copied into that directory. No live model comparison has been run; do not claim measured superiority.
+Current status: fixtures and `setup.js` can materialize D1-D5 into a disposable directory (`node evals/delivery/setup.js <dest>`). Scoring notes in this README are not copied into that directory. No live model comparison of D1-D5 has been run; do not claim measured superiority from these cases.
 
 ## Maintenance continuity diagnostic
 
