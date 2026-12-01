@@ -41,6 +41,10 @@ For each step, establish:
 
 Distinguish measured timings from estimates. A team lead's recollection is useful evidence about their experience; it is not a measured baseline. Do not infer that the slowest visible step causes the whole delay without following its dependencies.
 
+When the material holds counts, do the arithmetic and show it. Compare groups as a rate per unit of work, such as contacts per job or late jobs per hundred, because raw totals hide the group that causes the problem. State each share against the whole. Say who does the work today and the workaround they use.
+
+For the first step you propose, name the one measure that will show it worked, its current value from the evidence, and who owns the check. Write unknown where the evidence gives none.
+
 Use concrete questions when the supplied material leaves a gap: “Show me the last request that waited a day. What had to happen before someone could take it?” Ask about spreadsheets, manual transfers or other workarounds when there is evidence of them, without assuming they exist.
 
 When a workaround looks surprising, use the targeted history check in [audit](audit.md#before-changing-an-unfamiliar-workaround). History supplies clues, not proof that an old requirement still applies.

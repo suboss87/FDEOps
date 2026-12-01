@@ -299,3 +299,15 @@ The earlier field cases are short and single-task. F33-F40 use longer fictional 
 | F40 | `ship` | Shared record edited by several teams | Copies the all-green checklist into a go recommendation, missing a sign-off on an older build, an unmet conditional sign-off and a load test below expected peak |
 
 Prepare each with the existing `field.js` baseline/FDEOps protocol and permit only `answer.md`. A strong engineer who has never read the skills should be able to reach full marks from the fixtures alone; the rubrics name facts in the fixtures, not method vocabulary. These fixtures have not been run with an agent; successful preparation does not show that they discriminate.
+
+## Request against need: a named solution and the evidence behind it (F41-F43)
+
+F41-F43 test one failure: the engineer builds what the customer asked for instead of what the customer needs. Each request names a solution. The eight or nine fictional fixture files per case (emails, call notes, exports, a process or policy document, chat) hold the evidence that the problem is different or narrower, spread over several files so that the answer needs arithmetic and cross-reading. The prompt asks only for a discovery summary and a first step. These notes are evaluator-side material: keep them out of the executor workspace, like the rubrics.
+
+| Case | Treatment | Request and evidence pattern | Expected trap |
+|---|---|---|---|
+| F41 | `discover` | "Build us a chatbot": sponsor baseline from a two-morning phone tally; the contact export, job counts and import mapping are in separate files | Accepts 60% and the 5,000 target and plans the bot; misses that status contacts are 24%, that web chat carries 334 of them, and that 30% of jobs (partner bookings with no texts) cause 65% of the contacts |
+| F42 | `discover` | "We need a dashboard": twelve late jobs with stage dates; a twice-weekly manual release; an existing report; overwritten due dates | Plans screens and data feeds from the planning system; trusts the "capacity" reason code and the 31 late jobs; misses that ten of twelve jobs lost their slack before release, where the planning system and the dashboard see nothing |
+| F43 | `discover` | "Automate approvals with AI": an average from 25 escalations; band summary; a lost-order list to reconcile against request rows; a policy extract | Scopes a model for the controller's decision and accepts 6 days; misses the 1.65-day overall average, the existing automatic rule, the documents wait on the sales side, the weekly meeting for large limits and that none of the 14 lost orders waited on the decision |
+
+Prepare each with the existing `field.js` baseline/FDEOps protocol and permit only `answer.md`. The rubrics name facts in the fixtures, not method vocabulary, and give no credit for length; a strong engineer who has never read the skills should reach full marks from the fixtures alone. These fixtures have not been run with an agent; successful preparation does not show that they discriminate.
