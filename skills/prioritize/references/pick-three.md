@@ -46,6 +46,8 @@ Notice: every stakeholder's initiative is P0 or P1. That's the problem this skil
 - Show the capacity and dependency trade-off. If Now is full for the available team, adding X requires deferring work or an explicitly agreed capacity change; a vacant slot alone is not capacity.
 - Ask the responsible decision-maker to resolve the actual choice, without assuming three items are already active. Record the supplied choice and its source under the existing confirmation rules.
 - An override cannot waive required permissions or create capacity. Keep an unresolved request proposed, with its impact, rather than reporting it as an allocated commitment.
+- Do not refuse an addition that could fit at a cost. When it fits only by spending contingency, displacing work or waiting on another decision, offer it as a conditional trade-off: what it costs, which decision it waits on, and who decides. Refuse outright only what the facts rule out, such as a date after a freeze or effort beyond total capacity.
+- Build the trade-off from the supplied effort, capacity and dates. Do not invent a schedule, an estimate or a daily plan to support a choice.
 
 **5. Set the triage cadence.** Triage is not a one-time event:
 
