@@ -1,0 +1,15 @@
+request,customer,requested_increase,submitted,file_complete,decided,outcome,note
+R-2231,K-118,80000,2026-07-07,2026-07-07,2026-07-16,approved,
+R-2240,K-131,25000,2026-07-09,2026-07-17,2026-07-17,approved,returned 2026-07-09: no management accounts or references
+R-2248,K-204,60000,2026-07-14,2026-07-15,2026-07-23,approved,
+R-2262,K-077,120000,2026-07-21,2026-07-24,2026-07-30,approved,returned 2026-07-21: accounts older than 12 months
+R-2275,K-187,30000,2026-07-28,2026-07-28,2026-07-29,declined,two invoices more than 60 days overdue
+R-2290,K-311,75000,2026-08-04,2026-08-04,2026-08-13,approved,
+R-2298,K-225,40000,2026-08-06,2026-08-13,2026-08-14,approved,returned 2026-08-06: no documents attached
+R-2304,K-159,90000,2026-08-12,2026-08-12,2026-08-20,approved,
+R-2318,K-290,45000,2026-08-18,2026-08-18,2026-08-18,declined,three invoices more than 60 days overdue
+R-2327,K-266,55000,2026-08-25,2026-08-25,2026-09-03,approved,
+R-2339,K-058,18000,2026-09-01,2026-09-07,2026-09-07,approved,returned 2026-09-01: one trade reference only
+R-2351,K-093,150000,2026-09-08,2026-09-09,2026-09-17,approved,
+R-2366,K-342,65000,2026-09-15,2026-09-15,2026-09-24,approved,
+R-2371,K-118,8000,2026-09-22,2026-09-22,2026-09-22,approved,automatic rule

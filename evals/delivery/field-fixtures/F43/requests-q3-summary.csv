@@ -1,0 +1,6 @@
+# Credit limit increase requests decided in Q3 2026 (July to September), from the credit workflow tool.
+# Days are calendar days. "Returned" means sent back to the sales rep because required documents were missing.
+band_by_requested_increase,decided_by,requests,returned_for_documents,avg_days_submitted_to_decided,avg_days_waiting_for_rep_documents,avg_days_complete_file_to_decision
+Under 10000,Automatic rule,290,0,0.2,0.0,0.2
+10000 to 50000,Credit controller,150,96,2.5,2.3,0.2
+Over 50000,Finance Director,40,22,9.0,1.65,7.35
