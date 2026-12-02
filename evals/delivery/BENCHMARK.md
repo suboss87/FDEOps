@@ -32,7 +32,7 @@ What this supports: on these 8 tasks, with these graders, the answers written wi
 
 ## Later runs (December 2026)
 
-Two smaller runs followed, each on one Claude model, with the same two-grader blind protocol.
+Smaller runs followed, each on one Claude model, with the same two-grader blind protocol.
 
 **Harder cases (F33-F40).** Eight longer cases with several files and distractors: reversed decisions, conflicting teams, handoff claims, chat against signed scope, sponsor pressure. 2 runs per case, 16 pairs, 32 grades.
 
@@ -53,9 +53,19 @@ The other 7 grades are ties. The plain agent did not fall into the planned traps
 | Wins / ties / losses (FDEOps view) | 6 / 5 / 5 | |
 | Critical failures | 0 | 0 |
 
-This is a tie. When the plain agent is told to keep notes, it writes its own decisions, actions and risks files and carries the engagement as well as FDEOps does. This run does not test a plain agent that is not told to keep notes, which is the usual case. The continuity material is not yet in this repository.
+This is a tie. When the plain agent is told to keep notes, it writes its own decisions, actions and risks files and carries the engagement as well as FDEOps does.
 
-What the three runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
+**Continuity, plain agent not told to keep notes.** The same four cases and protocol, but only the FDEOps variant had a note-keeping method (its customer record). The plain agent got the task prompts alone.
+
+| Measure | FDEOps | Baseline |
+|---|---|---|
+| Mean score (0-10) | 9.22 | 9.45 |
+| Wins / ties / losses (FDEOps view) | 3 / 5 / 8 | |
+| Critical failures | 0 | 0 |
+
+FDEOps lost this run. A strong plain agent kept its own notes without being asked. FDEOps won the data-residency case (3 of 4 grades) and lost or tied the other three. Its final answers left out details the record held: a standing condition on a reversed decision, the control that stays in place after switch-on, an overdue exclusion list, and one fallback date that it gave wrong. The customer record does not yet make answers better across sessions. The continuity material is not yet in this repository.
+
+What the four runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
 
 ## Method
 
