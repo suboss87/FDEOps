@@ -57,4 +57,12 @@ For confirmed follow-ups, maintain `## Commitments` and `## Open questions` in t
 
 A receipt is dated evidence for a claim, not automatic customer approval. For agreement questions, distinguish proposed work, an agreed decision, a later withdrawal and acceptance of a delivered result. Attribute the decision and rationale only when recorded; the person who wrote a note is not necessarily the decision-maker. If the search finds no agreement evidence, say “I found no recorded agreement in the material checked,” show relevant claims as claims, and name who can clarify only when their authority is known. Do not invent a rationale or treat absence as “never agreed.”
 
+Before you answer, list from the record each standing condition, control and open commitment that bears on the question, and restate each one in the answer with its source. A reader who sees only your answer must not need the record to act safely.
+
+When the answer includes text for the customer, put each of these items in that text, not only in your internal notes.
+
+When a decision was reversed or changed, state what replaced it, the conditions attached to the change, and each control that stays in place after it.
+
+Recompute each date you state from the dated entries in the record, and show the source entry. Call an item overdue only when its recorded due date is before today.
+
 For meeting preparation, use `fde prep` as the starting packet, then select unresolved questions and commitments relevant to the meeting's purpose and participants. Include the recorded owner, due/review date and source where available; mark missing fields unknown. Retrieve supporting or conflicting context with targeted recall. Do not turn every old unknown into an agenda item, infer an overdue date, or hide a material blocker merely because its wording does not match the meeting label.
