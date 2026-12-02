@@ -62,6 +62,15 @@ Type `@fde` in the AI chat and start working.
 
 One repository serves every agent: the plugin manifests and the `skills/` folder at its root. Each block gives the install command and how that agent picks up a new release. Bind a client afterwards with `@fde this is client01`.
 
+<details>
+<summary><strong>ChatGPT</strong> - plugin directory: task skills in a chat</summary>
+
+Open the [FDEOps listing in the ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d) and add the plugin. Then ask in a chat, for example: "Use FDEOps discover on these meeting notes."
+
+ChatGPT runs the task skills. It does not run the `fde` CLI, the session hooks or the local customer record in `~/fde-engagements/`; use an AI coding agent on your machine for those. ChatGPT updates the plugin from the directory listing. Send only the customer data your agreement allows in ChatGPT.
+
+</details>
+
 <details open>
 <summary><strong>Claude Code</strong> - plugin: all skills, engagement shortcuts, session hooks</summary>
 
