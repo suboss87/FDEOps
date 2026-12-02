@@ -7,6 +7,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/fdeops?logo=npm)](https://www.npmjs.com/package/fdeops)
 [![License](https://img.shields.io/github/license/suboss87/fdeops)](LICENSE)
 ![Focus: Forward deployed engineering](https://img.shields.io/badge/focus-forward%20deployed%20engineering-0f766e?style=flat-square)
+[![ChatGPT plugin](https://img.shields.io/badge/ChatGPT-plugin%20directory-10a37f?style=flat-square)](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d)
 
 <a name="why-use-it"></a>
 
@@ -33,6 +34,8 @@ Help me prepare for the first meeting. Here is the brief: ...
 ```
 
 The coordinator selects the relevant method as the work changes. Customer context guides the plan, code changes and verification; the record carries it between sessions. You do not need to learn CLI commands.
+
+**In ChatGPT:** FDEOps is listed in the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d). Add it there to use the task skills in a chat, for example before a customer meeting. The local customer record and the `fde` CLI need an AI coding agent on your own machine. [Install for each agent](docs/install.md#install-by-agent).
 
 <a name="three-things-it-helps-with"></a>
 
