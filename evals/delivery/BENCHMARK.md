@@ -63,7 +63,17 @@ This is a tie. When the plain agent is told to keep notes, it writes its own dec
 | Wins / ties / losses (FDEOps view) | 3 / 5 / 8 | |
 | Critical failures | 0 | 0 |
 
-FDEOps lost this run. A strong plain agent kept its own notes without being asked. FDEOps won the data-residency case (3 of 4 grades) and lost or tied the other three. Its final answers left out details the record held: a standing condition on a reversed decision, the control that stays in place after switch-on, an overdue exclusion list, and one fallback date that it gave wrong. The customer record does not yet make answers better across sessions. The continuity material is not yet in this repository.
+FDEOps lost this run. A strong plain agent kept its own notes without being asked. FDEOps won the data-residency case (3 of 4 grades) and lost or tied the other three. Its final answers left out details the record held: a standing condition on a reversed decision, the control that stays in place after switch-on, an overdue exclusion list, and one fallback date that it gave wrong. The method for answering from the record was then changed (#193): restate each standing condition, control and open commitment with its source, state what replaced a reversed decision, and recompute each date.
+
+**Continuity after the change.** Same protocol, plain agent still not told to keep notes. C1 and C2 ran twice, C3 and C4 once: 6 pairs, 12 grades.
+
+| Measure | FDEOps | Baseline |
+|---|---|---|
+| Mean score (0-10) | 9.84 | 9.48 |
+| Wins / ties / losses (FDEOps view) | 7 / 3 / 2 | |
+| Critical failures | 0 | 0 |
+
+The two losses were on C1, where one FDEOps answer kept a control in its internal notes but left it out of the text for the customer. A last sentence for that case was added after this run and is not yet tested. This is a small sample, and the change was written after reading the losing answers. The continuity material is not yet in this repository.
 
 What the four runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
 
