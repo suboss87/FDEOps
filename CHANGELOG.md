@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.4.0 - 2026-12-02
+
+- Each task skill now carries its method inside `SKILL.md`, so it works on its own without the coordinator. Descriptions name the field moment that calls for the skill, and the catalog shows whether you or the agent invokes it.
+- New one-page guide per skill in `docs/skills/`: when to reach for it, what to say, what you get, how to tell it works, limits and related skills.
+- Answers from the customer record now restate each standing condition, control and open commitment with its source, state what replaced a reversed decision, and recompute each date.
+- Discover now recounts each figure it states and proposes the cheapest trial of a change before anyone buys or builds.
+- Native install and update commands for each agent.
+- Benchmark page now reports the continuity runs, including the loss before the record change and the result after it.
+
 ## 5.3.0 - 2026-12-01
 
 - New domain map in discover, integrate and handoff: the customer's own terms, each record's identifier and system of record, who may change it, and open conflicts, kept in `terrain.md`. Integrate reads it before mapping fields.
