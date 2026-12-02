@@ -125,7 +125,7 @@ These installation commands use Node.js and Git; the optional record CLI require
 | A release or operating handover | `ship`, `runbook`, `handoff` |
 | Meeting notes or a customer update | `debrief`, `readout` |
 
-Start with the task you need, or let `fde` select it. `dashboard` works with saved records; `debrief` can review supplied notes and return a draft. Each skill explains the context it needs. [Full skill catalog](docs/skills-reference.md).
+Start with the task you need, or let `fde` select it. `dashboard` works with saved records; `debrief` can review supplied notes and return a draft. Each skill has a [one-page guide](docs/skills/README.md): when to reach for it, what to say and how to tell it works. [Full skill catalog](docs/skills-reference.md).
 
 <a name="what-a-working-day-looks-like"></a>
 
