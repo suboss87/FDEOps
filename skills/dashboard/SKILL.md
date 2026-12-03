@@ -59,6 +59,14 @@ One paragraph to the FDE: the portfolio in red/amber/green, the single most urge
 - One file, opens in a browser, works offline - and never leaks `<private>` notes.
 - Thin data is information, not a gap to fill.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| No records exist for a customer | Report the gap; do not create a history from memory. |
+| Records are stale | Show the last update date and the oldest open action. |
+| Two records disagree | Show both with sources and ask which holds. |
+
 ## More in the method
 
 This is the whole method; its canonical copy is [the full method](references/dashboard.md).

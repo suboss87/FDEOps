@@ -54,6 +54,14 @@ Inspect the final diff against the agreed outcome. Update affected existing docu
 
 *Fictional example:* Northstar needs failed imports to be recoverable. A useful first slice takes one failed import through the existing retry action to a persisted result, including the retry's failure behavior. A new button alone does not demonstrate recovery.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Tests fail after your change | Stop, find the cause, and fix it; do not weaken the test. |
+| The agreed behavior is unclear in a case | Choose the safest behavior, label it provisional, and ask the owner. |
+| The change grows past the agreed slice | Ship the slice and log the rest as new scope. |
+
 ## More in the method
 
 Read [the full method](references/build.md) for: Completion.

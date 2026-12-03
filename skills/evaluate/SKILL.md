@@ -40,6 +40,14 @@ Use [task context](references/task-context.md). Supplied permitted context and a
 - Critical failures block the evaluated release scope; disclose coverage and uncertainty.
 - Bound automation with enforceable controls, and require human review where the policy requires it.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The eval set is small or hand-picked | Report the result with that limit and add real cases before release. |
+| Scores pass but a critical case fails | Block release on the critical case, whatever the average. |
+| The judge model and the product model are the same | Spot-check a sample against human grades and report the agreement. |
+
 ## More in the method
 
 Read [the full method](references/eval-pack.md) for: When evaluating permissioned retrieval; When a model judges subjective quality; Deliverable and acceptance.

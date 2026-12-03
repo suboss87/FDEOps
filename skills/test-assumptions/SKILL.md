@@ -75,6 +75,14 @@ Tell the FDE: how many assumptions extracted, how many critical, which ones were
 - Design tests that could disprove consequential assumptions, and report what the evidence shows. All assumptions may survive a rigorous audit; never invent a contradiction to demonstrate skepticism.
 - Two weeks of building on a wrong assumption costs more than two hours of testing.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| An assumption cannot be tested in time | Mark it untested, state what breaks if it is false, and get the owner to accept that risk. |
+| A test result is ambiguous | Record it as inconclusive and design one sharper test; do not round it to a pass. |
+| The team treats an assumption as fact | Show its source, or that there is none, before the next decision uses it. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/test-assumptions.md) for their detail.

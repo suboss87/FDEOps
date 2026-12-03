@@ -60,6 +60,14 @@ Use [verification](references/verification.md) for receipts and [review](referen
 
 *Fictional example:* Northstar's ERP accepts an order but the response is lost.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A field maps to nothing on the other side | Record it in the domain map as a conflict; do not guess a mapping. |
+| A write returns an uncertain result | Read back before you retry, so a retry cannot write twice. |
+| The upstream API changes or limits you | Back off, record the limit, and tell the owner what it blocks. |
+
 ## More in the method
 
 Sections shown as core steps here: Prove the result and recovery. Read [the full method](references/integrate.md) for their detail.

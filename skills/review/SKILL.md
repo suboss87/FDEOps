@@ -62,6 +62,14 @@ When preparing a requested PR, make review evidence easy to inspect: state the u
 - Record the actual review source; self-check and independent review are different evidence.
 - A clean reviewed diff does not grant release authority or establish customer acceptance.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The change has no tests | Ask for a test of the agreed behavior before approval. |
+| The diff is too large to review well | Ask for it split, or review the riskiest part first and say what you skipped. |
+| You disagree with a design choice | State the risk and the alternative; the owner decides. |
+
 ## More in the method
 
 Sections shown as core steps here: Findings and repair; Deliverable and acceptance. Read [the full method](references/review.md) for their detail.

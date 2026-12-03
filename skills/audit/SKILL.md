@@ -74,6 +74,14 @@ All four files.
 - The most dangerous systems are the ones everyone assumes someone else understands.
 - Don't build until `audit.md`, `terrain.md`, `reality.md` are written.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A claim has no artifact behind it | Mark it inherited, not verified, and name the check that would prove it. |
+| The previous team cannot be reached | Verify from code, logs and tickets; list what only they could confirm. |
+| A verified fact contradicts the handover note | Trust the evidence, record both, and tell the sponsor before you build on it. |
+
 ## More in the method
 
 Sections shown as core steps here: Artifact. Read [the full method](references/audit.md) for their detail.

@@ -85,6 +85,14 @@ Walk the FDE through: the proposed or agreed Now items and available capacity, t
 - A logged override protects the FDE. An unlogged override blames them.
 - The initiative everyone wants but nobody will trade for is the one to watch.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Everything is marked top priority | Force a top three against one stated goal and show what waits. |
+| A stakeholder adds an item late | Offer it as a costed trade-off; refuse only what the facts rule out. |
+| Priorities conflict between teams | Name the conflict and the person who settles it; do not average. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/pick-three.md) for their detail.

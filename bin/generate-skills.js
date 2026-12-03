@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Generated packages are independent installations, not independently authored methods.
 const fs = require('node:fs')
+const recovery = require('./skill-recovery.js')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const catalog = require('./skill-catalog')
@@ -46,7 +47,7 @@ const inputGuidance = {
 // otherwise as a skeleton of first sentences. Other sections follow while room remains;
 // the rest, and any worked example, are named and linked under "More in the method".
 const ENTRY_METHOD_BUDGET = 4300
-const ENTRY_MAX_BYTES = 6656
+const ENTRY_MAX_BYTES = 7680
 const beforeYouStart = mode => [
   `- ${inputGuidance[mode]}`,
   '- Ask only what changes the next action. Otherwise continue and label the interpretation provisional.',
@@ -175,12 +176,17 @@ function entrypoint(item, referenceRoot = source) {
   const who = item.invocation === 'agent'
     ? 'Apply this discipline during other work when the moment arises; it can also be asked for directly.'
     : 'Run this when the FDE asks for it or describes the moment.'
+  const rows = recovery[item.name]
+  if (!Array.isArray(rows) || rows.length < 2) throw new Error(`${item.name} needs at least 2 rows in bin/skill-recovery.js`)
+  const cell = text => String(text).replace(/\|/g, '\\|')
+  const recover = ['## When it goes wrong', '', '| You observe | Do this |', '|---|---|', ...rows.map(([seen, act]) => `| ${cell(seen)} | ${cell(act)} |`)]
   const out = [
     '---', `name: ${item.name}`, `description: ${item.description}`, '---', '',
     `# ${item.name}${title ? ` - ${title}` : ''}`, '', marker, '',
     '## Purpose', '', `${item.result || item.description} ${who}`, '',
     '## Before you start', '', ...beforeYouStart(mode), '',
     body, '',
+    ...recover, '',
     '## More in the method', '', more.join('\n\n'), '',
   ].join('\n')
   if (Buffer.byteLength(out) > ENTRY_MAX_BYTES) throw new Error(`${item.name}/SKILL.md is ${Buffer.byteLength(out)} bytes (limit ${ENTRY_MAX_BYTES})`)

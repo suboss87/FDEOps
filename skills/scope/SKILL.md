@@ -73,6 +73,14 @@ Give the scope fit, evidence or missing agreement, material impact, recommended 
 - `success.md` records agreed scope; it does not replace the governing agreement.
 - Make tradeoffs visible without inventing motives, approval or future commitments.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A new request arrives mid-delivery | Log it, state its cost against the agreed scope, and let the owner trade it. |
+| Chat says one thing, the signed scope another | The signed scope holds until its owner changes it in writing. |
+| Scope is agreed but acceptance is not | Name who accepts, against which test, before work continues. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/hold-scope.md) for their detail.

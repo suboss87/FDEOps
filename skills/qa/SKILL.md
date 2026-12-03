@@ -50,6 +50,14 @@ Return a [verification receipt](references/verification.md) with checked journey
 
 A browser smoke test alone does not establish load capacity, security assurance, accessibility conformance, deployment, or customer acceptance. When coordinated, append evidence to the existing delivery record under its write rules; standalone QA can return the receipt directly.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A test passes only on your machine | Re-run it on the target environment and report where it passed. |
+| A defect is found late | Log it with steps and impact; the owner decides whether release waits. |
+| No acceptance test exists | Draft one from the agreed behavior and get the acceptor to confirm it. |
+
 ## More in the method
 
 This is the whole method; its canonical copy is [the full method](references/qa.md).

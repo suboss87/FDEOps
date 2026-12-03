@@ -94,6 +94,14 @@ Access changes, exports of customer records, sponsor messages and closure decisi
 - Verify critical capabilities individually.
 - Keep private relationship notes and credentials out of an operating guide.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A step has never been run by the operating team | Mark it unrehearsed and schedule a rehearsal before handoff. |
+| An alert has no response step | Add the response, owner and escalation, or remove the alert. |
+| A command needs access the operators lack | Name the access gap and who grants it. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; Deliver and retain ownership boundaries. Read [the full method](references/runbook.md) for their detail.

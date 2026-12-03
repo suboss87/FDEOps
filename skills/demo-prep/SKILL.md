@@ -50,6 +50,14 @@ Dry-run the arc with the FDE once, timed. Confirm: the one number lands in the f
 - Rough is honest in week one; rough is alarming in week four - match polish to engagement stage.
 - Sacred data stays off screen, every time, no exceptions.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The live system may fail during the demo | Prepare a recorded or offline fallback and say when you use it. |
+| The demo shows work that is not done | Label it as a prototype or mock. |
+| The audience changes | Rebuild the story around what the new audience decides. |
+
 ## More in the method
 
 This is the whole method; its canonical copy is [the full method](references/demo-prep.md).

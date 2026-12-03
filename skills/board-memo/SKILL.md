@@ -73,6 +73,14 @@ Dry-run the 2-minute version with the FDE. Confirm: the one number lands in the 
 - Pre-wire every hostile question. Surprise in an exec meeting is a trust withdrawal.
 - Write all four lengths. The FDE will need them at different moments.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Leadership wants one number | Give the number with its basis and the main risk beside it. |
+| The news is bad | State it first with the decision you need from the board. |
+| Figures do not match the last memo | Explain the change and its source. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/board-memo.md) for their detail.

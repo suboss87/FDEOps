@@ -76,6 +76,14 @@ Ask at most one focused question at a time when ambiguity would change the recor
 - Signals move on evidence, never on vibe alone.
 - A meeting with no decisions and no actions - say so; that is a finding.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The notes are incomplete or unclear | Mark each unclear item and ask the person who was there. |
+| A decision in the notes contradicts the record | Show both with sources; the decision owner confirms which holds. |
+| An action has no owner or date | List it as unowned and ask who takes it. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/debrief.md) for their detail.
