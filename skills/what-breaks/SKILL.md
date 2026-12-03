@@ -67,6 +67,14 @@ Before merge: blast radius declared and still accurate, monitoring in place for 
 - "We can always revert" is not a rollback plan. Test the rollback.
 - If the 2am failure is invisible until Monday, the monitoring isn't ready.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Nobody knows the downstream consumers | Search code, logs and schedules for readers of the data; list unknowns. |
+| A failure path has no owner | Name it as a release risk and ask who will own it. |
+| The blast radius is larger than expected | Propose a staged rollout or a flag before release. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/what-breaks.md) for their detail.

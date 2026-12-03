@@ -54,6 +54,14 @@ Return the cause and evidence, repair, original journey or reproducer result, ad
 
 In an engagement, put the incident/fix receipt in the appropriate existing record under its write rules; standalone work can return it directly. Release or rollback needs the existing operational authority and [ship](references/ship.md) or recovery procedure.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The failure does not reproduce | Collect logs, inputs and timing from a real occurrence; add a probe for the next one. |
+| The fix works but the cause is unclear | Say so; keep the issue open until the cause is shown. |
+| A live mitigation is needed now | Follow the incident authority; get approval before you change production. |
+
 ## More in the method
 
 This is the whole method; its canonical copy is [the full method](references/debug.md).

@@ -58,6 +58,14 @@ A green check on synthetic data is not a validated solution.
 - Prototype the killer assumption, not the demo.
 - Kill fast; log the learning.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The POC passes on sample data only | Report it as a sample result and name the production data check still open. |
+| Success criteria change during the POC | Record the change with its source and date; judge the result against the agreed version. |
+| The POC is becoming the product | Stop and list what production needs that the POC skipped; get a scope decision. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening. Read [the full method](references/poc.md) for their detail.

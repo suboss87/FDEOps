@@ -109,6 +109,14 @@ Actions before production deploy:
 - The drill report is evidence for the change ticket and the team's confidence.
 - A drill that fails is a success - you found the problem before production did.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The rollback was never tested | Rehearse it in a safe environment before release, or mark release blocked. |
+| Data changes cannot be undone | Plan a forward fix and a backup restore, and say which one applies. |
+| Nobody is named to call the rollback | Name the person and the trigger before release. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening. Read [the full method](references/rollback.md) for their detail.

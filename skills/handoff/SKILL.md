@@ -76,6 +76,14 @@ Three assets must be rehearsed, not read: a one-page operating note (who watches
 - Encode what repeated. The same lesson learned twice is a process failure.
 - Write the handoff for 2am.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The receiving team has not run the system | Hold the handoff until they rehearse a real task with you watching. |
+| You still hold keys or jobs | List each one, who revokes it, and the check that proves it is gone. |
+| No one signs acceptance | Record the handoff as delivered, not accepted, and name who should sign. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; Method. Read [the full method](references/close.md) for their detail.

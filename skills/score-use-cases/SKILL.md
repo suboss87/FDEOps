@@ -74,6 +74,14 @@ Walk the FDE through the eligible options, relevant blockers and any uncertainty
 - Present the model; let the human decide. If overridden, log the trade-off.
 - A use case with no active sponsor is a research project, not an engagement deliverable.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Every use case scores high | Apply the go gate first; drop any case without a named owner or countable value. |
+| Scores rest on guesses | Mark each guessed input and rank by the one input that would change the order. |
+| The sponsor wants a low-scoring favourite | Show the score and the gap; the sponsor decides, and you record the decision. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/score-use-cases.md) for their detail.

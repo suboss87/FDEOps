@@ -77,6 +77,14 @@ Present the extracted patterns to the FDE: "From this engagement, I've identifie
 - Version substantive changes. State the evidence and limits; repeated use is not automatic confirmation.
 - Keep client evidence local to its record; share only explicitly approved generalizations.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The lesson rests on one engagement | Label it a hypothesis until a second case confirms it. |
+| The lesson contains customer detail | Remove names, figures and systems before you share it. |
+| The lesson duplicates an existing pattern | Add the new evidence to that pattern instead. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/encode-pattern.md) for their detail.

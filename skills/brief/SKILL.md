@@ -84,6 +84,14 @@ Choose an early useful result within confirmed scope: a verified small fix, a pe
 - Learn from the existing team and verify consequential claims without guessing motives.
 - If the customer cannot define success, that is the first problem to solve.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The brief names a solution but no outcome | Write the outcome as a provisional question and ask the sponsor to confirm it; do not scope the solution. |
+| Nobody can say what success looks like | Record success as `unknown`, name who could define it, and make that the first open question. |
+| Discovery notes already answer the brief | Reuse them and list only the gaps; do not ask the customer again. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; Brief interrogation (only when the brief is thin); Method - part 1: interrogate the brief (you do this work); Method - part 2: the first conversation (you coach, the FDE asks); An early deliverable. Read [the full method](references/land.md) for their detail.

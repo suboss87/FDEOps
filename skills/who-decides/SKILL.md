@@ -52,6 +52,14 @@ Choose follow-up timing from the decision deadline and potential impact. An immi
 - Reuse confirmed decisions and scale follow-up to impact.
 - Preserve attributed history and unknowns; never fabricate agreement.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Two people both claim the decision | Record both claims with sources and ask the sponsor who signs; do not pick one. |
+| The decider never replies | Name the decision, the date it blocks and the fallback, and escalate through the sponsor. |
+| The org chart and real behavior differ | Map who actually approved past changes, and mark the chart as a claim. |
+
 ## More in the method
 
 Read [the full method](references/who-decides.md) for: Artifact; Checkpoint; Worked example.

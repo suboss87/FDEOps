@@ -68,6 +68,14 @@ Walk the FDE through: the cost of doing nothing (anchor), the investment, the re
 - One page. If it doesn't fit, you don't understand it yet.
 - A business case the FDE can't explain in 60 seconds won't survive the sponsor's boss.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Benefits have no baseline | Show the case as a range with the baseline marked `unknown` and a plan to measure it. |
+| The sponsor wants a bigger number | Keep the evidenced figure; put the upside as a separate, labelled scenario. |
+| Costs leave out run and support | Add them; a case without operating cost is not complete. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/business-case.md) for their detail.

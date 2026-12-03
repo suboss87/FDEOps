@@ -78,6 +78,14 @@ Not hold-scope (that's someone adding).
 - The chaos log is written before the day ends.
 - Confirm changed scope and authority before acting on a proposed pivot.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The project has no reliable status | Rebuild status from evidence (code, tickets, deploys) before any plan. |
+| Everyone blames someone | Stick to facts and dates; propose the next result, not a verdict. |
+| The deadline cannot be met | Say so early with options: cut scope, add time, or stop. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; B. Trust fire (you coach - calm, no panic coding); D. Pivot - the whole direction changed. Read [the full method](references/rescue.md) for their detail.

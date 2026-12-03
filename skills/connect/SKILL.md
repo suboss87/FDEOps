@@ -43,6 +43,14 @@ Return what is connected, what read was verified, any access gap, and how to req
 - Credentials stay in supported secret storage.
 - Record updates require their own review and confirmation.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The source needs credentials | Let the host or the user supply them; never paste or store a key. |
+| The connection works but returns nothing | Test with a known item and check scopes before you debug further. |
+| The source is not approved for this customer | Stop and ask who approves it. |
+
 ## More in the method
 
 This is the whole method; its canonical copy is [the full method](references/connect.md).

@@ -85,6 +85,14 @@ At the agreed checkpoints, explain what changed, what has been demonstrated and 
 - Report mistakes promptly, distinguish known causes from hypotheses, and verify recovery.
 - Choose updates and follow-up timing from impact and the agreed cadence.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Access is refused or delayed | Offer a read-only or sandbox path, and deliver one result with what you already have. |
+| The customer bans AI-generated code | Agree in writing where AI may help (notes, tests, review), and keep to it. |
+| An early result was wrong | Say so first, show the fix and the check that now catches it. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/earn-trust.md) for their detail.

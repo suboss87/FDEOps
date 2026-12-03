@@ -2,7 +2,7 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "44bdc8f198576a56ff9b04abd7755de35f913e637764a70bd34dab5b4ee70b54",
+    "SKILL.md": "0984a659351504e9da7be95555ddef8a09e94b2974122caccf370a7d4a6ef3ff",
     "agents/openai.yaml": "8f4af12758edb1a4648bb7917ef4c52eb4eb209a3917ae3e04904cdd5fd4dec0",
     "references/business-case.md": "dd7d3a0f31fe6c6c578e8a4041773e3ef3fe45ea769c0920476e90cde43128c7",
     "references/score-use-cases.md": "8d09cb9a0ed5e22a4a94bac3d748d6e58b4ec0d90ce5897c460b6af14271249c",

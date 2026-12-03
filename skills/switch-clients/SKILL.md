@@ -62,6 +62,14 @@ Reusing a field lesson across customers requires permission as well as removal o
 - Prioritise from impact and commitments, not unsupported trust timelines.
 - A fresh binding is not a fresh model context.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The binding points to the wrong customer | Stop before any read or write and confirm the customer by name. |
+| Context from the last customer leaks in | Start fresh from the new customer record only. |
+| The new customer has no record | Create one only after the user confirms the name. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening. Read [the full method](references/switch-clients.md) for their detail.

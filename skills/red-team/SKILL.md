@@ -91,6 +91,14 @@ EXPOSED  - no answer, no plan, this will hurt them in the room
 - End with the kill list (embarrassment, unanswered question, unvalidated assumption) - never with "overall you're in good shape."
 - Log findings to `decisions.md` so the red-team session becomes a receipt.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| The plan has no obvious flaw | Attack its assumptions and dependencies; name the weakest one anyway. |
+| A finding upsets the owner | Give the evidence and the cheapest fix; the owner decides. |
+| Too many findings to act on | Rank by impact and likelihood and return the top three. |
+
 ## More in the method
 
 Sections shown as core steps here: The role. Read [the full method](references/red-team.md) for their detail.

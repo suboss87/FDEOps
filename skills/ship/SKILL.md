@@ -76,6 +76,14 @@ In engagement mode, write confirmed implementation/decisions and delivery receip
 - Keep missing evidence visible and distinguish local, staging, and production claims.
 - Expansion follows observed acceptance and operating limits; fixed ceremonies cannot replace them.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A release gate is not met | Do not ship; report the gate, the evidence, and what would meet it. |
+| Deployment succeeds but monitoring is silent | Check that monitoring sees the new version before you call it live. |
+| Pressure to ship without sign-off | Ship only with recorded approval from the person who owns the release. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; Release gate; Deploy within authority; Verify operation and hand off; Receipt and completion. Read [the full method](references/ship.md) for their detail.

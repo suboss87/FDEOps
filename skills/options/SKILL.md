@@ -83,6 +83,14 @@ If only one viable path remains, explain what ruled out the alternatives and wha
 - Recommend one. State why. Accept the override gracefully.
 - An override logged with its trade-off protects the FDE when the risk materialises.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Only one option looks viable | Still give a cheaper and a bolder option, and say why each loses. |
+| The customer has already chosen | Show the trade-offs of their choice honestly; record that they decided. |
+| Cost or effort figures are guesses | Label them as estimates with a range, and name what would firm them up. |
+
 ## More in the method
 
 Read [the full method](references/three-options.md) for: Artifact; Checkpoint; Worked example.

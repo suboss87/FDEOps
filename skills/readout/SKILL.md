@@ -76,6 +76,14 @@ Walk the FDE through the Complication and the Ask - confirm the framing matches 
 - An update without an ask is a missed move.
 - You draft; the FDE sends. Their voice, their relationship.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Results are mixed | Lead with what worked and what did not, with numbers; do not bury the miss. |
+| A figure has no source | Remove it or mark it as an estimate with its basis. |
+| The audience expects acceptance | Separate delivered, verified and accepted; ask for the acceptance step. |
+
 ## More in the method
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/readout.md) for their detail.

@@ -93,6 +93,14 @@ Never quietly update tasks.
 - Estimates are ranges, not promises. Name the assumptions and the observation that voids them.
 - Migrations: compatibility determines order; verified recovery precedes cutover.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| A dependency has no owner or date | Put it first in the plan as a risk and ask who owns it. |
+| The plan slips | Re-plan from the current state and tell the sponsor what moved and why. |
+| The first slice cannot be shown to the customer | Cut it smaller until it produces a result someone can see. |
+
 ## More in the method
 
 Sections shown as core steps here: Opening; Method (you do this work); Checkpoint; Method - migration strategy (when the engagement is "move from X to Y"); When the plan changes mid-engagement. Read [the full method](references/plan.md) for their detail.

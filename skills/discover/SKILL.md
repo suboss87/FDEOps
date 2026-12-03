@@ -102,6 +102,14 @@ For standalone work, return the same findings in the conversation or requested d
 - Unknown ownership and missing evidence remain explicit.
 - Confirmation comes from the responsible person, never from silence.
 
+## When it goes wrong
+
+| You observe | Do this |
+|---|---|
+| Every stakeholder describes a different problem | Trace one real case end to end before you choose; record each view as a hypothesis. |
+| No baseline exists | Write `unknown`, propose the cheapest way to measure it, and name its owner. |
+| A figure in your draft does not match the data | Recount it from the source, show the count, and correct the draft before you send it. |
+
 ## More in the method
 
 Sections shown as core steps here: Frame the decision; Trace the work; Inspect systems when relevant and permitted; Return a useful discovery result. Read [the full method](references/discover.md) for their detail.
