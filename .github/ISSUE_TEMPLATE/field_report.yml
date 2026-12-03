@@ -18,9 +18,34 @@ body:
     id: workflow
     attributes:
       label: What workflow did you try?
-      description: Example: resume/init, debrief, receipts, status, dashboard, scan.
+      description: "Example: resume/init, debrief, receipts, status, dashboard, scan."
     validations:
       required: true
+  - type: input
+    id: skill
+    attributes:
+      label: Which skill or task did you use?
+      description: For example discover, scope, integrate, handoff, or @fde.
+    validations:
+      required: false
+  - type: textarea
+    id: prompt
+    attributes:
+      label: The request you gave the agent (redacted)
+      description: Remove customer names, figures and anything confidential. Real requests become new benchmark cases.
+    validations:
+      required: false
+  - type: dropdown
+    id: grade
+    attributes:
+      label: How good was the result, as a senior FDE would judge it?
+      options:
+        - "0-3: wrong or unsafe"
+        - "4-6: usable with heavy edits"
+        - "7-8: usable with light edits"
+        - "9-10: I would send it as is"
+    validations:
+      required: false
   - type: textarea
     id: worked
     attributes:

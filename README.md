@@ -15,7 +15,7 @@ Your AI coding agent will build what the customer asked for. These skills make i
 
 They come from my own field work. Use one skill for one task, or let `fde` coordinate a whole customer project and keep its record between sessions.
 
-[Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md) · [Discussions](https://github.com/suboss87/fdeops/discussions)
+[Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md) · [Discussions](https://github.com/suboss87/fdeops/discussions) · [Send a field report](https://github.com/suboss87/fdeops/issues/new?template=field_report.yml)
 
 ## Quick start
 
