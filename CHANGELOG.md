@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.5.1 - 2026-12-04
+
+- Documentation cleanup in the README and changelog. No skill or CLI changes.
+
 ## 5.5.0 - 2026-12-03
 
 - Every task skill now ends with a "When it goes wrong" table: what you observe and what to do, specific to the task. The check fails a skill without one.
