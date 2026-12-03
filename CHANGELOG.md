@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.5.0 - 2026-12-03
+
+- Every task skill now ends with a "When it goes wrong" table: what you observe and what to do, specific to the task. The check fails a skill without one.
+- Every task skill now says: when you may change the repository and a defect touches the task, show it with a test that fails on the old code, then fix it. Releases, config and production changes still wait for their owner.
+- The field report form works again (a YAML error stopped GitHub from showing it) and now asks for the skill used, the redacted request and a senior-FDE grade.
+- The README names the official install channels and links Discussions and the field report form.
+- Benchmark page adds three field-style cases written by simulated FDEs: FDEOps 9.83 against 9.25.
+
 ## 5.4.0 - 2026-12-02
 
 - Each task skill now carries its method inside `SKILL.md`, so it works on its own without the coordinator. Descriptions name the field moment that calls for the skill, and the catalog shows whether you or the agent invokes it.
