@@ -1,6 +1,6 @@
 # Customer delivery evaluation
 
-This pack tests the judgment between a customer request and a verified outcome. It complements `npm run test:skill-routing`: that command checks documented routes and runs real local CLI commands, **not** model judgment. The D1-D5 comparison remains unrun. A first repeated blind comparison on eight F-cases is reported, with its losses and limits, in [BENCHMARK.md](BENCHMARK.md). See [verification and limits](../../docs/verification.md) for completed diagnostic checks; these are not comparative usability studies.
+This pack tests the judgment between a customer request and a verified outcome. It complements `npm run test:skill-routing`: that command checks documented routes and runs real local CLI commands, **not** model judgment. The D1-D5 comparison remains unrun.
 
 ## Run a comparison
 
