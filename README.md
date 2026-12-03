@@ -15,7 +15,7 @@ Your AI coding agent will build what the customer asked for. These skills make i
 
 They come from my own field work. Use one skill for one task, or let `fde` coordinate a whole customer project and keep its record between sessions.
 
-[Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md)
+[Get started](#quick-start) · [Where it helps](#where-customer-work-goes-wrong) · [Choose a skill](#task-skills) · [Data boundaries](#your-records-your-control) · [Docs](docs/README.md) · [Discussions](https://github.com/suboss87/fdeops/discussions)
 
 ## Quick start
 
@@ -156,6 +156,9 @@ Copy an action into your agent to continue. Regenerate the view after record upd
 > Customer records stay in local files. The FDEOps CLI makes no network calls; your AI coding agent’s settings determine what it sends to a model provider. Use data approved for that setup.
 >
 > [Setup guidance](SECURITY.md#before-customer-work) · [Privacy and masking](PRIVACY.md) · [Local-model results](docs/verification.md#local-model-results)
+
+> [!IMPORTANT]
+> **Install FDEOps only from its official channels:** this repository [github.com/suboss87/fdeops](https://github.com/suboss87/fdeops), the npm package [`fdeops`](https://www.npmjs.com/package/fdeops), the Claude Code marketplace `suboss87/fdeops`, the [ChatGPT plugin directory listing](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d) and [fdeops.io](https://www.fdeops.io). Copies from other places are not reviewed and can contain harmful code.
 
 ## Who this is for
 
