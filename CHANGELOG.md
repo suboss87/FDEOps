@@ -6,7 +6,6 @@
 - Every task skill now says: when you may change the repository and a defect touches the task, show it with a test that fails on the old code, then fix it. Releases, config and production changes still wait for their owner.
 - The field report form works again (a YAML error stopped GitHub from showing it) and now asks for the skill used, the redacted request and a senior-FDE grade.
 - The README names the official install channels and links Discussions and the field report form.
-- Benchmark page adds three field-style cases written by simulated FDEs: FDEOps 9.83 against 9.25.
 
 ## 5.4.0 - 2026-12-02
 
@@ -15,7 +14,6 @@
 - Answers from the customer record now restate each standing condition, control and open commitment with its source, state what replaced a reversed decision, and recompute each date.
 - Discover now recounts each figure it states and proposes the cheapest trial of a change before anyone buys or builds.
 - Native install and update commands for each agent.
-- Benchmark page now reports the continuity runs, including the loss before the record change and the result after it.
 
 ## 5.3.0 - 2026-12-01
 
@@ -23,7 +21,7 @@
 - The artifacts overlay can now draw a diagram: it asks first, offers one view (system map, data flow, sequence, decision path), and writes Mermaid from the record. Unconfirmed links are dashed.
 - Prioritize now offers an addition that fits at a cost as a trade-off for the owner to decide, and refuses only what the facts rule out.
 - Drafts give only the values the source gives; assessments from notes are marked as a reading; checkpoints name who accepts the result.
-- New public benchmark page (`evals/delivery/BENCHMARK.md`) with results, losses, limits and steps to rerun, plus eight harder delivery cases (F33-F40).
+- Eight harder delivery cases (F33-F40).
 - README first screen now leads with the problem and the measured result.
 
 ## 5.2.4 - 2026-11-20

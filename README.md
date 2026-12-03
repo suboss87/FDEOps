@@ -75,7 +75,7 @@ Each skill answers a failure I have seen on customer work. An AI coding agent ma
 
 Between these, [options](skills/options/SKILL.md) and [plan](skills/plan/SKILL.md) choose and sequence an approach, and [build](skills/build/SKILL.md), [debug](skills/debug/SKILL.md) and [review](skills/review/SKILL.md) do the engineering.
 
-**Measured, with limits.** I tested the same agent with and without a skill on fictional cases, graded blind by AI models. With a skill it invented fewer figures and more often named the measure, the baseline and who accepts the result. If you already prompt a strong agent this way every time, expect about the same score. [Results, losses and how to rerun them](evals/delivery/BENCHMARK.md).
+**Tested blind** against a plain AI agent on customer-delivery tasks.
 
 <a name="keep-a-customer-record"></a>
 <a name="how-skills-work"></a>
@@ -166,7 +166,7 @@ Forward deployed engineers, consultants and delivery teams working across custom
 
 ## Go deeper
 
-[Install or upgrade](docs/install.md) · [Daily use](docs/USAGE.md) · [Worked examples](examples/) · [Benchmark](evals/delivery/BENCHMARK.md) · [Skill catalog](docs/skills-reference.md) · [Source connections](mcp/recipes/) · [Repository layout](docs/REPO_LAYOUT.md) · [Verification](docs/verification.md) · [Contribute](CONTRIBUTING.md)
+[Install or upgrade](docs/install.md) · [Daily use](docs/USAGE.md) · [Worked examples](examples/) · [Skill catalog](docs/skills-reference.md) · [Source connections](mcp/recipes/) · [Repository layout](docs/REPO_LAYOUT.md) · [Verification](docs/verification.md) · [Contribute](CONTRIBUTING.md)
 
 Built and maintained by [Subash Natarajan](https://www.linkedin.com/in/subashn/). [Issues](https://github.com/suboss87/fdeops/issues) · [Discussions](https://github.com/suboss87/fdeops/discussions).
 

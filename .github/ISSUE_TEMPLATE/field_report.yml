@@ -32,7 +32,7 @@ body:
     id: prompt
     attributes:
       label: The request you gave the agent (redacted)
-      description: Remove customer names, figures and anything confidential. Real requests become new benchmark cases.
+      description: Remove customer names, figures and anything confidential. Real requests help improve the skills.
     validations:
       required: false
   - type: dropdown
