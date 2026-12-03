@@ -176,17 +176,17 @@ function entrypoint(item, referenceRoot = source) {
   const who = item.invocation === 'agent'
     ? 'Apply this discipline during other work when the moment arises; it can also be asked for directly.'
     : 'Run this when the FDE asks for it or describes the moment.'
-  const rows = recovery[item.name]
-  if (!Array.isArray(rows) || rows.length < 2) throw new Error(`${item.name} needs at least 2 rows in bin/skill-recovery.js`)
+  // Published task skills must have rows (check.js enforces the section); test fixtures may not.
+  const rows = item.recovery || recovery[item.name] || []
   const cell = text => String(text).replace(/\|/g, '\\|')
-  const recover = ['## When it goes wrong', '', '| You observe | Do this |', '|---|---|', ...rows.map(([seen, act]) => `| ${cell(seen)} | ${cell(act)} |`)]
+  const recover = rows.length ? ['## When it goes wrong', '', '| You observe | Do this |', '|---|---|', ...rows.map(([seen, act]) => `| ${cell(seen)} | ${cell(act)} |`), ''] : []
   const out = [
     '---', `name: ${item.name}`, `description: ${item.description}`, '---', '',
     `# ${item.name}${title ? ` - ${title}` : ''}`, '', marker, '',
     '## Purpose', '', `${item.result || item.description} ${who}`, '',
     '## Before you start', '', ...beforeYouStart(mode), '',
     body, '',
-    ...recover, '',
+    ...recover,
     '## More in the method', '', more.join('\n\n'), '',
   ].join('\n')
   if (Buffer.byteLength(out) > ENTRY_MAX_BYTES) throw new Error(`${item.name}/SKILL.md is ${Buffer.byteLength(out)} bytes (limit ${ENTRY_MAX_BYTES})`)
