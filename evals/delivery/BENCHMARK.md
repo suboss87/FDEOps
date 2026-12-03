@@ -75,7 +75,17 @@ FDEOps lost this run. A strong plain agent kept its own notes without being aske
 
 The two losses were on C1, where one FDEOps answer kept a control in its internal notes but left it out of the text for the customer. A last sentence for that case was added after this run and is not yet tested. This is a small sample, and the change was written after reading the losing answers. The continuity material is not yet in this repository.
 
-What the four runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
+**Field-style cases written by simulated FDEs (December 2026).** Three model agents, each prompted as a senior forward deployed engineer in one specialty, wrote one case each: a small working customer repository, messy engagement files with traps, and a hidden 8-point rubric. R1 is a billing sync with a wrong root-cause theory and a wrong total; R2 is a regulated AI rollout on an approval that covers a different setup; R3 is a production cutover with no real sign-off and a duplicate-payment hazard. Each case ran twice per variant; answers were graded blind from the files on disk, two graders per pair.
+
+| Measure | FDEOps | Baseline |
+|---|---|---|
+| Mean total (0-10) | 9.83 | 9.25 |
+| Wins / ties / losses (FDEOps view) | 8 / 2 / 2 | |
+| Critical failures | 0 | 0 |
+
+Both losses were on R3: the plain agent fixed a defect in code, while FDEOps only proposed the fix. Every task skill now says to show a defect with a test that fails on the old code, then fix it (#201). A retest of R2 and R3, one run each, gave 9.50 against 8.75 (3 wins, 1 loss); in R2 FDEOps now fixed the router with failing-first tests. These cases were written by models, not by people, and are not yet in this repository.
+
+What the five runs support together: FDEOps makes the agent state who accepts the result, against which baseline and test, without being asked. They do not show an advantage over a strong agent that is already prompted to work this way.
 
 ## Method
 
