@@ -155,7 +155,7 @@ Copy an action into your agent to continue. Regenerate the view after record upd
 >
 > Customer records stay in local files. The FDEOps CLI makes no network calls; your AI coding agent’s settings determine what it sends to a model provider. Use data approved for that setup.
 >
-> [Setup guidance](SECURITY.md#before-customer-work) · [Privacy and masking](PRIVACY.md) · [Local-model results](docs/verification.md#local-model-results)
+> [Setup guidance](SECURITY.md#before-customer-work) · [Privacy and masking](PRIVACY.md) · [Terms](TERMS.md) · [Local-model results](docs/verification.md#local-model-results)
 
 > [!IMPORTANT]
 > **Install FDEOps only from its official channels:** this repository [github.com/suboss87/fdeops](https://github.com/suboss87/fdeops), the npm package [`fdeops`](https://www.npmjs.com/package/fdeops), the Claude Code marketplace `suboss87/fdeops`, the [ChatGPT plugin directory listing](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d) and [fdeops.io](https://www.fdeops.io). Copies from other places are not reviewed and can contain harmful code.
