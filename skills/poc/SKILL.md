@@ -44,7 +44,7 @@ A green check on synthetic data is not a validated solution.
 - Data: available, clean, sufficient volume? Synthetic data can test mechanics, but does not establish production quality or real-world coverage.
 - Environment: are external model calls even allowed here?
 - Latency: acceptable against real user expectations, not ideal conditions?
-- Is AI the right tool at all - or is this a data-quality or process problem wearing an AI costume?
+- Is AI the right tool at all (check with [build-or-not](references/build-or-not.md) first) - or is this a data-quality or process problem wearing an AI costume?
 
 **4. Decide at the agreed checkpoint.** Stop when the predeclared failure criterion is met or continued testing is unsafe. If feedback is absent or inconclusive, distinguish access or stakeholder availability from evidence against the assumption. Reassess the hypothesis, test design, and remaining timebox; extend only with a clear learning question and authorization for added scope or cost. Do not kill or continue solely because an iteration count was reached. If the customer cannot explain or trust high-stakes AI output, name the unresolved requirement and test whether it can be met. Record proceed / pivot / stop / inconclusive with evidence and what was learned.
 
@@ -72,4 +72,4 @@ Sections shown as core steps here: Opening. Read [the full method](references/po
 
 Read [the full method](references/poc.md) for: If proceeding to production; Artifact; Checkpoint.
 
-Supporting references, included in this skill; load one only when the task needs it: [audit](references/audit.md), [build](references/build.md), [business-case](references/business-case.md), [debug](references/debug.md), [discover](references/discover.md), [domain-map](references/domain-map.md), [eval-pack](references/eval-pack.md), [integrate](references/integrate.md), [plan](references/plan.md), [qa](references/qa.md), [review](references/review.md), [ship](references/ship.md), [test-assumptions](references/test-assumptions.md), [three-options](references/three-options.md), [verification](references/verification.md).
+Supporting references, included in this skill; load one only when the task needs it: [ai](references/ai.md), [audit](references/audit.md), [build-or-not](references/build-or-not.md), [build](references/build.md), [business-case](references/business-case.md), [debug](references/debug.md), [discover](references/discover.md), [domain-map](references/domain-map.md), [eval-pack](references/eval-pack.md), [hold-scope](references/hold-scope.md), [integrate](references/integrate.md), [plan](references/plan.md), [qa](references/qa.md), [review](references/review.md), [score-use-cases](references/score-use-cases.md), [ship](references/ship.md), [test-assumptions](references/test-assumptions.md), [three-options](references/three-options.md), [verification](references/verification.md).

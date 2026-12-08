@@ -7,6 +7,7 @@ const entries = {
   discover: ['Discover', 'Trace the workflow and identify the real problem', 'trace this customer workflow and identify evidence gaps'],
   'test-assumptions': ['Test Assumptions', 'Find consequential assumptions and test them', 'identify and test the assumptions behind this proposal'],
   'score-use-cases': ['Score Use Cases', 'Compare customer use cases and their trade-offs', 'compare these customer use cases using the available evidence'],
+  'build-or-not': ['Build or Not', 'Decide whether one workflow is worth an AI agent', 'decide whether this workflow is worth building as an AI agent'],
   poc: ['Proof of Concept', 'Test a delivery uncertainty with a bounded pilot', 'design a bounded proof of concept for this uncertainty'],
   scope: ['Scope', 'Assess new requests against agreed commitments', 'assess this request against the agreed scope'],
   options: ['Delivery Options', 'Compare feasible approaches to a customer problem', 'compare feasible approaches and recommend a delivery path'],

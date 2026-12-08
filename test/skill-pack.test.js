@@ -57,7 +57,7 @@ test('every coordinator task and evaluation method has exactly one public catalo
     assert.equal(entry.method, match[1], `Correct instructions for ${name}`)
   }
   assert.deepEqual(catalog.map(item => item.method).sort(), [...methods].sort())
-  assert.equal(catalog.length, 35)
+  assert.equal(catalog.length, 36)
   const groups = new Set(['Start', 'Discover', 'Plan', 'Build and verify', 'Report', 'Operate'])
   for (const item of catalog) {
     assert.match(item.name, /^[a-z][a-z-]*$/)

@@ -1,6 +1,6 @@
 # FDEOps skills
 
-**35 task skills + one coordinator, `fde` = 36 installable skills.**
+**36 task skills + one coordinator, `fde` = 37 installable skills.**
 
 Every task below can be installed and used directly. Ask `fde` to select the relevant skills when working across a customer project. The groups help you find a task; they are not required phases.
 
@@ -28,6 +28,7 @@ Customer records live at `~/fde-engagements/<customer>/.fde/`. A skill provides 
 | [discover](../skills/discover/SKILL.md) · [guide](skills/discover.md) | Find the real problem behind the customer's request. Use when the brief feels wrong or unclear, the asked-for solution may miss the problem, or a change exposed an unmapped workflow, shadow process or unready data. Use before choosing a solution. | You | A workflow diagnosis with baseline and evidence gaps. | Supplied notes, code or evidence |
 | [test-assumptions](../skills/test-assumptions/SKILL.md) · [guide](skills/test-assumptions.md) | Find and test the assumptions a confident plan rests on. Use when the brief feels too neat, someone says "we just need..." about a complex system, or discovery contradicts what the codebase shows. | Agent, during other work | A ranked set of assumptions and ways to test them. | Supplied notes, code or evidence |
 | [score-use-cases](../skills/score-use-cases/SKILL.md) · [guide](skills/score-use-cases.md) | Rank competing use cases by value, feasibility and evidence. Use when the customer says "we want to do everything", several problems compete for one team, or you must recommend which problem to solve first. | You | A ranked use-case shortlist with evidence and trade-offs. | Supplied notes, code or evidence |
+| [build-or-not](../skills/build-or-not/SKILL.md) · [guide](skills/build-or-not.md) | Desk-check whether one workflow is worth an AI agent. Use when someone asks "can we put an agent on this?", a POC request names AI before the problem, or you suspect plain code or one model call would do. | You | A build, delay, redirect or backlog verdict for one AI idea. | Supplied notes, code or evidence |
 | [poc](../skills/poc/SKILL.md) · [guide](skills/poc.md) | Run a bounded proof of concept that answers one killer question. Use when a direction needs validating before real build time, someone asks for a spike or prototype, or you must pick between use cases. Not a full rollout. | You | A bounded experiment with evidence and a decision. | Supplied notes, code or evidence |
 
 ## Plan

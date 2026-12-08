@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build or Not"
+  short_description: "Decide whether one workflow is worth an AI agent"
+  default_prompt: "Use $build-or-not to decide whether this workflow is worth building as an AI agent."

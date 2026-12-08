@@ -37,6 +37,11 @@ module.exports = {
     ['Scores rest on guesses', 'Mark each guessed input and rank by the one input that would change the order.'],
     ['The sponsor wants a low-scoring favourite', 'Show the score and the gap; the sponsor decides, and you record the decision.'],
   ],
+  'build-or-not': [
+    ['The customer has already decided to build an agent', 'Run the check anyway and show the result; the owner decides, and you record the decision.'],
+    ['Nobody can say what a correct case looks like', 'Give Delay; ask the expert to mark real past cases right or wrong before any build.'],
+    ['Plain software covers most cases but not all', 'Split the work: redirect the rule-based cases and check only the remainder.'],
+  ],
   poc: [
     ['The POC passes on sample data only', 'Report it as a sample result and name the production data check still open.'],
     ['Success criteria change during the POC', 'Record the change with its source and date; judge the result against the agreed version.'],
