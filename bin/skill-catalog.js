@@ -68,6 +68,15 @@ module.exports = [
     "inputMode": "context"
   },
   {
+    "name": "build-or-not",
+    "method": "build-or-not",
+    "group": "Discover",
+    "invocation": "human",
+    "result": "A build, delay, redirect or backlog verdict for one AI idea.",
+    "description": "Desk-check whether one workflow is worth an AI agent. Use when someone asks \"can we put an agent on this?\", a POC request names AI before the problem, or you suspect plain code or one model call would do.",
+    "inputMode": "context"
+  },
+  {
     "name": "poc",
     "method": "poc",
     "group": "Discover",

@@ -116,12 +116,13 @@ These installation commands use Node.js and Git; the optional record CLI require
 
 <a name="task-skills"></a>
 
-**35 task skills + one coordinator, `fde`**. Each task skill works on its own; the coordinator includes all underlying methods.
+**36 task skills + one coordinator, `fde`**. Each task skill works on its own; the coordinator includes all underlying methods.
 
 | Work in front of you | Start with |
 |---|---|
 | An unclear customer request | `brief`, `discover` |
 | Unclear ownership or access | `who-decides`, `earn-trust` |
+| An AI idea to check before build time | `build-or-not` |
 | A decision about scope or approach | `scope`, `options`, `plan` |
 | An implementation or system connection | `build`, `integrate` |
 | A failure or a result to verify | `debug`, `review`, `qa`, `evaluate` |

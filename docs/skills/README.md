@@ -26,6 +26,7 @@ The [skill reference](../skills-reference.md) is the full catalog with install c
 | [discover](discover.md) | Traces how the work is done today to find the problem behind the request, with a baseline and the evidence still missing. |
 | [test-assumptions](test-assumptions.md) | Pulls the unproven claims out of a brief, ranks them by what breaks if they are wrong and gives each critical one a test. |
 | [score-use-cases](score-use-cases.md) | Ranks competing use cases on value, urgency, feasibility, data readiness and sponsor alignment, and lists blocked ones separately. |
+| [build-or-not](build-or-not.md) | Checks one AI idea before build time: whether plain software would do, whether the customer can live with its errors, and whether it pays. Ends with build, delay, redirect or backlog. |
 | [poc](poc.md) | Runs a small, time-boxed experiment against the one belief that kills the project if it is wrong, with pass and fail written first. |
 
 ## Plan

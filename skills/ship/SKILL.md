@@ -32,12 +32,12 @@ For an initialized engagement, run `fde doctor --ready` before a new delivery pl
 
 A customer delivery checkpoint must let the agreed decision-maker replay and reject the acceptance check through an interface they operate. Prefer their staging; otherwise use an agreed representative environment and disclose its owner and limitations. Local green proves only the local run. Routine fixes may share an agreed checkpoint; no fixed number of changes forces a ceremony.
 
-## Prepare a reviewable increment
+## Prepare a reviewable increment (core steps)
 
-1. Inspect repository instructions, working tree, overlapping work, and the complete intended release diff. Include working-tree changes when testing an uncommitted candidate. Preserve unrelated work; separate unintended behavior before release.
-2. Identify applicable before-state evidence and the changed outcome. Name dependencies, stop conditions, and irreversible effects. Existing applicable evidence may be reused with attribution, never represented as a fresh run.
-3. Complete [verification](references/verification.md) and [review](references/review.md), proportional to the change and repository requirements. A self-check is not an independent review. Record command, revision, environment, date, result, and unrun checks. Exercise relevant operating exceptions and fallback paths, not just the happy path.
-4. For AI behavior, obtain a scoped [eval verdict](references/eval-pack.md) for the candidate and applicable controls. A permitted bounded automation workflow remains permitted within its documented limits. A missing evaluation, failed critical case, or unknown action authority prevents release of that path; non-AI changes record eval as not applicable.
+1. Inspect repository instructions, working tree, overlapping work, and the complete intended release diff.
+2. Identify applicable before-state evidence and the changed outcome.
+3. Complete [verification](references/verification.md) and [review](references/review.md), proportional to the change and repository requirements.
+4. For AI behavior, obtain a scoped [eval verdict](references/eval-pack.md) for the candidate and applicable controls.
 
 ## Release gate (core steps)
 
@@ -63,11 +63,11 @@ Run permitted smoke and acceptance checks against the deployed candidate.
 
 Before wider exposure, verify expected load/cost, data pipeline behavior, ownership, support, and applicable governance for the proposed audience.
 
-## Receipt and completion (core steps)
+## Receipt and completion
 
-Keep these claims separate: implemented, verified, deployed, measured outcome, and accepted.
+Keep these claims separate: implemented, verified, deployed, measured outcome, and accepted. Include the candidate, target, command/pipeline, applicable checks and unrun checks, review source, evaluation where needed, authority source, recovery evidence, observation, and next owner/action. Attribute acceptance to its actual source and scope. A staging measurement is not production value, and a commit is not deployment.
 
-In engagement mode, write confirmed implementation/decisions and delivery receipts under the existing record rules.
+In engagement mode, write confirmed implementation/decisions and delivery receipts under the existing record rules. Standalone work returns the same receipt or uses the repository's permitted release record. If substantial work remains, retain a [recoverable checkpoint](references/verification.md#recoverable-checkpoint) there. Committing, pushing, opening a PR, publishing, and notifying others are actions governed by the user's workflow, not mandatory steps imposed by this method.
 
 ## Principles
 
@@ -86,7 +86,7 @@ In engagement mode, write confirmed implementation/decisions and delivery receip
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Release gate; Deploy within authority; Verify operation and hand off; Receipt and completion. Read [the full method](references/ship.md) for their detail.
+Sections shown as core steps here: Opening; Prepare a reviewable increment; Release gate; Deploy within authority; Verify operation and hand off. Read [the full method](references/ship.md) for their detail.
 
 Read [the full method](references/ship.md) for: Worked example.
 

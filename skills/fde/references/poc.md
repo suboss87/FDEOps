@@ -24,7 +24,7 @@ A green check on synthetic data is not a validated solution. The person who can 
 - Data: available, clean, sufficient volume? Synthetic data can test mechanics, but does not establish production quality or real-world coverage.
 - Environment: are external model calls even allowed here?
 - Latency: acceptable against real user expectations, not ideal conditions?
-- Is AI the right tool at all - or is this a data-quality or process problem wearing an AI costume?
+- Is AI the right tool at all (check with [build-or-not](build-or-not.md) first) - or is this a data-quality or process problem wearing an AI costume?
 
 **4. Decide at the agreed checkpoint.** Stop when the predeclared failure criterion is met or continued testing is unsafe. If feedback is absent or inconclusive, distinguish access or stakeholder availability from evidence against the assumption. Reassess the hypothesis, test design, and remaining timebox; extend only with a clear learning question and authorization for added scope or cost. Do not kill or continue solely because an iteration count was reached. If the customer cannot explain or trust high-stakes AI output, name the unresolved requirement and test whether it can be met. Record proceed / pivot / stop / inconclusive with evidence and what was learned.
 
