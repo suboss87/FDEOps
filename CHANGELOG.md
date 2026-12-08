@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.6.0 - 2026-12-08
 
 - New task skill `build-or-not`: a desk check of one AI idea before build time. It tries plain code, one model call or an existing product first, then checks the shape of the work, value at real volume, error tolerance, layered checks, allowed actions and durability. It ends with build, delay, redirect or backlog.
 - `evaluate`: freeze cases as the model received them for prompt or model changes, keep a held-out set out of tuning, weight failures by what they cost (never offsetting a critical failure), and change one thing at a time when improving behavior.
