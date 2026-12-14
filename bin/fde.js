@@ -3497,6 +3497,27 @@ function tableRecords(table, spec) {
   const idx = Object.fromEntries(Object.entries(spec).map(([k, rx]) => [k, colIndex(table.headers, rx)]))
   return table.rows.map(row => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, i === -1 ? '' : String(row[i] || '').trim()])))
 }
+// One entry per table row by full name. extractStakeholders keys people by
+// first name for trust signals, so two people called Sam would collapse there.
+function graphStakeholders(eng) {
+  const table = parseMdTable(readClean(eng, 'stakeholders.md'))
+  const signals = extractStakeholders(eng)
+  const out = []
+  if (table) {
+    const nameIdx = colIndex(table.headers, /name|who/i)
+    const roleIdx = colIndex(table.headers, /^role$/i)
+    if (nameIdx !== -1) {
+      for (const row of table.rows) {
+        const name = String(row[nameIdx] || '').trim()
+        if (!name) continue
+        const match = signals.find(p => p.name === name)
+        out.push({ name, role: roleIdx === -1 ? '' : String(row[roleIdx] || '').trim(), signal: match ? match.signal : undefined })
+      }
+    }
+  }
+  for (const p of signals) if (p.source === 'signal' && !out.some(o => o.name === p.name)) out.push(p)
+  return out
+}
 function graphInputs(eng) {
   const success = stripTemplateNoise(readClean(eng, 'success.md'))
   const field = label => ((success.match(new RegExp('^\\*\\*' + label + ':\\*\\*[^\\S\\n]*(.*)$', 'mi')) || [])[1] || '').trim()
@@ -3513,7 +3534,7 @@ function graphInputs(eng) {
   const input = {
     sourceReference,
     acceptanceName: require('./lib/value-ledger').acceptanceName,
-    stakeholders: extractStakeholders(eng),
+    stakeholders: graphStakeholders(eng),
     success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
     decisions: datedDecisions(readClean(eng, 'decisions.md')),
     valueRows: parseValueLedger(eng).rows,

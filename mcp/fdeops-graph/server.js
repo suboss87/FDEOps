@@ -173,16 +173,26 @@ function engagementEnv(args) {
     throw new Error('engagement must be a non-empty string when supplied; no customer was selected')
   }
   const value = args.engagement.trim()
-  if (/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(value) && !value.includes('..')) return { FDEOPS_ENGAGEMENT: value }
-  const resolved = path.resolve(value.replace(/^~/, os.homedir()))
-  let real = resolved
-  try { real = fs.realpathSync(resolved) } catch (_) {}
-  let root = ENGAGEMENTS_ROOT
-  try { root = fs.realpathSync(ENGAGEMENTS_ROOT) } catch (_) {}
-  if (!path.isAbsolute(value.replace(/^~/, os.homedir())) || (real !== root && !real.startsWith(root + path.sep))) {
-    throw new Error('engagement must be a client slug or a folder inside the engagements root; no customer was selected')
+  const refuse = () => { throw new Error('engagement must be a client slug or a folder inside the engagements root; no customer was selected') }
+  let root
+  try { root = fs.realpathSync(ENGAGEMENTS_ROOT) } catch (_) { refuse() }
+  const inside = p => p === root || p.startsWith(root + path.sep)
+  let candidate
+  if (/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(value) && !value.includes('..')) candidate = path.join(root, value)
+  else {
+    const expanded = value.replace(/^~/, os.homedir())
+    if (!path.isAbsolute(expanded)) refuse()
+    candidate = path.resolve(expanded)
   }
-  return { FDEOPS_ENGAGEMENT: resolved }
+  // Resolve to the actual record folder, following symlinks, and pass that
+  // exact path on, so the CLI cannot select a different folder.
+  let record
+  try {
+    const real = fs.realpathSync(candidate)
+    record = path.basename(real) === '.fde' ? real : fs.realpathSync(path.join(real, '.fde'))
+  } catch (_) { refuse() }
+  if (!inside(record) || !fs.statSync(record).isDirectory()) refuse()
+  return { FDEOPS_ENGAGEMENT: record }
 }
 
 function cliPayload(out) {
@@ -248,7 +258,12 @@ function handleToolCall(name, args) {
     case 'graph_export': {
       const format = args.format === undefined ? 'json' : args.format
       if (format !== 'json' && format !== 'mermaid') throw new Error('format must be json or mermaid')
-      return toolResult(bounded(run(['graph', format === 'json' ? '--json' : '--mermaid'], extraEnv)))
+      const text = run(['graph', format === 'json' ? '--json' : '--mermaid'], extraEnv)
+      if (Buffer.byteLength(text) <= MAX_TEXT) return toolResult(text)
+      // Never return a cut document: give a valid summary and point to lookup.
+      if (format === 'mermaid') return toolError('The diagram is larger than this tool returns. Use graph_lookup for one topic, or run fde graph --mermaid locally.')
+      const graph = JSON.parse(text)
+      return toolResult(JSON.stringify({ engagement: graph.engagement, readOnly: true, tooLarge: true, summary: graph.summary, gaps: graph.gaps, note: 'Full graph is larger than this tool returns. Use graph_lookup for one topic or graph_why for one item.' }, null, 2))
     }
     case 'graph_why': {
       const id = cleanText(args.id, 'id', 200)
@@ -256,18 +271,20 @@ function handleToolCall(name, args) {
       const node = graph.nodes.find(n => n.id === id)
       if (!node) return toolError(`NOT IN THE RECORD - no graph item has id "${id}". Use graph_lookup to find ids.`)
       const label = n => (graph.nodes.find(x => x.id === n) || { label: n }).label
-      const links = graph.edges.filter(e => e.from === id || e.to === id).map(e => ({
+      const all = graph.edges.filter(e => e.from === id || e.to === id)
+      const links = all.slice(0, 200).map(e => ({
         direction: e.from === id ? 'out' : 'in', relation: e.rel, other: e.from === id ? e.to : e.from,
         otherLabel: label(e.from === id ? e.to : e.from), status: e.status, file: e.file, ...(e.note ? { note: e.note } : {}),
       }))
       const gaps = (graph.gaps || []).filter(g => (g.ids || []).includes(id)).map(g => g.text)
       const words = node.label.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 6).join(' ')
       let excerpt = ''
+      const omitted = all.length - links.length
       if (words.length >= 3) {
         const out = runFde(['recall', words, '--max-bytes', '4096'], undefined, extraEnv)
         excerpt = out.status === 0 ? out.stdout : ''
       }
-      return toolResult(bounded(JSON.stringify({ node, links, gaps, recordExcerpt: excerpt || '(no matching record lines)' }, null, 2)))
+      return toolResult(JSON.stringify({ node, links, ...(omitted ? { linksOmitted: omitted } : {}), gaps, recordExcerpt: excerpt || '(no matching record lines)' }, null, 2))
     }
     default:
       return toolError(`Unknown tool: ${name}`)

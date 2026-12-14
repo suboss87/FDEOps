@@ -104,10 +104,11 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     byKey.set(subjectKey(name), id)
     byKey.set(slug(name), id)
   }
+  // A role resolves to a person only when exactly one stakeholder holds it.
   const roleMatches = new Map()
   for (const p of stakeholders) {
     const role = clean(p.role).toLowerCase()
-    if (role) roleMatches.set(role, byKey.get(slug(personPart(p.name) || p.name)))
+    if (role) roleMatches.set(role, roleMatches.has(role) ? null : byKey.get(slug(personPart(p.name) || p.name)))
   }
 
   // Resolve a cell to a person or role node. Exact full-name match first, then
@@ -169,7 +170,8 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     const ref = input.sourceReference ? input.sourceReference(text) : ''
     if (ref) return g.node('evidence', ref, { files: [file], kind: 'source' })
     const value = present(text)
-    return value ? g.node('evidence', short(value, 80), { files: [file], kind: 'note' }) : ''
+    // node() masks before it cuts; clipping here first could split a term.
+    return value ? g.node('evidence', value, { files: [file], kind: 'note' }) : ''
   }
 
   // Outcome and its signer (success.md).
@@ -191,17 +193,25 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
       .replace(/\s*\[(?:approved|source):[^\]]*\]/gi, ''))
     if (!body) continue
     const id = g.node('decision', body, { key: `${d.date}-${slug(body)}`.slice(0, 72), files: ['decisions.md'], date: d.date })
-    const stamp = (String(d.text).match(/\[approved:\s*([^\]]+)\]/i) || [])[1]
-    if (stamp) g.edge(id, 'approved by', party(stamp, 'decisions.md', 'approves'), { file: 'decisions.md' })
-    const owner = (String(d.text).match(/^\s*[-*]\s*Owner:\s*(.+)$/im) || [])[1]
-    if (owner) g.edge(id, 'decided by', party(owner, 'decisions.md', 'decides'), { file: 'decisions.md', status: stamp ? 'recorded' : 'unconfirmed' })
     const src = input.sourceReference ? input.sourceReference(d.text) : ''
+    // Without a source the decision is a claim, and so is its approval.
+    const stamp = (String(d.text).match(/\[approved:\s*([^\]]+)\]/i) || [])[1]
+    if (stamp) g.edge(id, 'approved by', party(stamp, 'decisions.md', 'approves'), { file: 'decisions.md', status: src ? 'recorded' : 'unconfirmed' })
+    const owner = (String(d.text).match(/^\s*[-*]\s*Owner:\s*(.+)$/im) || [])[1]
+    if (owner) g.edge(id, 'decided by', party(owner, 'decisions.md', 'decides'), { file: 'decisions.md', status: stamp && src ? 'recorded' : 'unconfirmed' })
     if (src) g.edge(id, 'source', g.node('evidence', src, { files: ['decisions.md'], kind: 'source' }), { file: 'decisions.md' })
     else g.nodes.get(id).status = 'claim'
   }
 
   // Value ledger: promised -> measured -> accepted by -> evidence.
+  // The ledger is append-only: a later row for the same slice is the current
+  // state of that deliverable. Earlier rows stay in delivery.md as history.
+  const latest = new Map()
   for (const r of input.valueRows || []) {
+    const label = present(r.slice) || present(r.promised)
+    if (label) { latest.delete(slug(label)); latest.set(slug(label), r) }
+  }
+  for (const r of latest.values()) {
     const label = present(r.slice) || present(r.promised)
     if (!label) continue
     const id = g.node('deliverable', label, { files: ['delivery.md'], status: r.state, promised: present(r.promised) || undefined, measured: present(r.measured) || undefined })

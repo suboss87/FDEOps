@@ -209,3 +209,40 @@ test('graph MCP refuses engagements outside the engagements root', t => {
 test('Mermaid labels escape entity syntax', () => {
   assert.equal(graphLib.mermaidLabel('#60;script#62;'), '#35;60;script#35;62;')
 })
+
+test('review fixes: unsourced approvals, ledger updates, shared names and roles', t => {
+  const stakeholders = FILES['stakeholders.md'].replace('| Raj Patel | AP lead | neutral | runs the queue |', '| Raj Patel | AP lead | neutral | runs the queue |\n| Sam Okafor | AP clerk | neutral | |\n| Sam Reyes | AP clerk | neutral | |')
+  const decisions = FILES['decisions.md'] + '- [2026-12-12] Skip the duplicate check [approved: Lena Ortiz 2026-12-12]\n'
+  const delivery = FILES['delivery.md'].replace('| 2026-12-07 | Approval routing | cost-save | approvals under 2 days | pending | | | |', '| 2026-12-07 | Approval routing | cost-save | approvals under 2 days | pending | | | |\n| 2026-12-09 | Approval routing | cost-save | approvals under 2 days | 1.5 days on staging | Lena Ortiz, approved 2026-12-10 | run: eval-77 | flag |')
+  const terrain = FILES['terrain.md'].replace('| Invoice without PO number | AP lead |', '| Invoice without PO number | AP clerk |')
+  const { run } = sandbox(t, { 'stakeholders.md': stakeholders, 'decisions.md': decisions, 'delivery.md': delivery, 'terrain.md': terrain })
+  const g = JSON.parse(run('graph', '--json').stdout)
+  const node = label => g.nodes.find(n => n.label === label)
+  const out = (label, rel) => g.edges.filter(e => e.from === node(label).id && e.rel === rel)
+  assert.equal(out('Skip the duplicate check', 'approved by')[0].status, 'unconfirmed')
+  assert.equal(node('Approval routing').status, 'accepted')
+  assert.ok(node('Sam Okafor') && node('Sam Reyes'))
+  assert.equal(node('Sam Okafor').inStakeholders, true)
+  const notices = out('Invoice without PO number', 'noticed by').map(e => g.nodes.find(n => n.id === e.to))
+  assert.deepEqual(notices.map(n => [n.type, n.label]), [['role', 'AP clerk']])
+})
+
+test('graph MCP keeps large exports valid and refuses symlinks out of the root', t => {
+  const rows = Array.from({ length: 450 }, (_, i) => `| Term ${i} with a long description of the field | m | id-${i} | ERP | | AP team | call 2026-12-01 | confirmed |`).join('\n')
+  const terrain = FILES['terrain.md'].replace('| Invoice | supplier bill |', rows + '\n| Invoice | supplier bill |')
+  const { dir, env } = sandbox(t, { 'terrain.md': terrain })
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-graph-link-'))
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }))
+  writeEngagement(path.join(outside, '.fde'))
+  fs.symlinkSync(outside, path.join(dir, 'clients', 'linked'))
+  const input = [
+    { name: 'graph_export', arguments: { format: 'json' } },
+    { name: 'graph_gaps', arguments: { engagement: 'linked' } },
+    { name: 'graph_gaps', arguments: { engagement: path.join(dir, 'clients', 'linked') } },
+  ].map((params, i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params })).join('\n') + '\n'
+  const out = spawnSync(process.execPath, [server], { cwd: dir, env, encoding: 'utf8', input, timeout: 30000 })
+  const res = out.stdout.trim().split('\n').map(l => JSON.parse(l))
+  const exported = JSON.parse(res[0].result.content[0].text)
+  assert.equal(exported.tooLarge, true)
+  assert.ok(res[1].result.isError && res[2].result.isError)
+})
