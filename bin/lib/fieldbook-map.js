@@ -29,6 +29,7 @@ module.exports = function fieldbookMap() {
     const nodes = new Map(Array.from(map.querySelectorAll('.fb-map-node')).map(el => [el.dataset.id, el]))
     const edges = data.edges.map(([from, rel, to, recorded, note, file]) => ({ from, rel, to, recorded: !!recorded, note, file }))
     let selected = null
+    let also = []
     let paths = []
 
     const visible = el => el && el.offsetParent !== null
@@ -65,7 +66,7 @@ module.exports = function fieldbookMap() {
 
     function mark() {
       const on = new Set(), near = new Set()
-      const focusIds = selected ? [selected] : []
+      const focusIds = selected ? [selected, ...also] : []
       const pressed = chips.find(c => c.getAttribute('aria-pressed') === 'true')
       const group = pressed ? pressed.dataset.filter : 'all'
       const term = find.value.trim().toLowerCase()
@@ -84,7 +85,7 @@ module.exports = function fieldbookMap() {
         path.classList.toggle('is-on', hit)
         if (hit) { near.add(edge.from); near.add(edge.to) }
       }
-      if (selected) on.add(selected)
+      if (selected) [selected, ...also].forEach(id => on.add(id))
       else focus.forEach(id => on.add(id))
       map.classList.toggle('is-focus', active)
       for (const [id, el] of nodes) {
@@ -110,11 +111,12 @@ module.exports = function fieldbookMap() {
       const info = data.nodes[id]
       if (!info) return
       selected = id
+      also = []
       map.classList.toggle('has-detail', inView)
       place()
       const target = nodes.get(id)
       const col = target && target.closest('.fb-map-col')
-      if (col && !visible(target)) col.classList.add('is-open')
+      if (col && !visible(target)) { col.classList.add('is-open'); label(col) }
       detail.replaceChildren()
       detail.appendChild(el('div', 'fb-map-d-kind', info.type))
       detail.appendChild(el('div', 'fb-map-d-title', info.label))
@@ -146,17 +148,27 @@ module.exports = function fieldbookMap() {
       target.focus({ preventScroll: true })
     }
     function clear() {
+      // Keep keyboard focus when the drawer buttons go away.
+      if (selected && detail.contains(document.activeElement) && nodes.get(selected)) nodes.get(selected).focus({ preventScroll: true })
       selected = null
+      also = []
       map.classList.remove('has-detail')
       detail.style.top = ''
+      detail.style.maxHeight = ''
       resetDetail()
       mark()
     }
 
     nodes.forEach((node, id) => node.addEventListener('click', () => (selected === id ? clear() : show(id))))
-    map.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && (selected || find.value)) { event.stopPropagation(); find.value = ''; clear() }
-    })
+    // Listen on window in the capture phase: a mouse click does not focus a
+    // button in every browser, and Esc inside the map must not reach the
+    // fieldbook's own search handler.
+    window.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !visible(canvas)) return
+      const inside = event.target instanceof Node && map.contains(event.target)
+      if (inside) event.stopPropagation()
+      if (inside || selected) { find.value = ''; clear() }
+    }, true)
     chips.forEach(chip => chip.addEventListener('click', () => {
       chips.forEach(c => c.setAttribute('aria-pressed', String(c === chip)))
       clear()
@@ -168,11 +180,18 @@ module.exports = function fieldbookMap() {
       const hit = Object.keys(data.nodes).find(id => data.nodes[id].label.toLowerCase().includes(term))
       if (term && hit && nodes.has(hit)) { event.preventDefault(); show(hit); nodes.get(hit).focus() }
     })
+    function label(col) {
+      const button = col.querySelector('.fb-map-more')
+      if (!button) return
+      if (!button.dataset.more) button.dataset.more = button.textContent
+      button.textContent = col.classList.contains('is-open') ? 'Show fewer' : button.dataset.more
+    }
     map.querySelectorAll('.fb-map-more').forEach(button => {
-      const more = button.textContent
       button.addEventListener('click', () => {
-        const open = button.closest('.fb-map-col').classList.toggle('is-open')
-        button.textContent = open ? 'Show fewer' : more
+        const col = button.closest('.fb-map-col')
+        col.classList.toggle('is-open')
+        label(col)
+        if (selected && !visible(nodes.get(selected))) clear()
         draw()
       })
     })
@@ -180,13 +199,16 @@ module.exports = function fieldbookMap() {
       const ids = button.dataset.mapShow.split(' ').filter(id => nodes.has(id))
       if (!ids.length) return
       show(ids[0])
+      also = ids.slice(1)
+      also.forEach(id => { const col = nodes.get(id).closest('.fb-map-col'); if (col && !visible(nodes.get(id))) { col.classList.add('is-open'); label(col) } })
+      draw()
       reveal(nodes.get(ids[0]), 'center')
     }))
     // The pinned drawer only shows while the map is on screen.
     let inView = true
     if (window.IntersectionObserver) {
       new IntersectionObserver(entries => {
-        inView = entries[0].isIntersecting
+        inView = entries[entries.length - 1].isIntersecting
         map.classList.toggle('has-detail', inView && !!selected)
         place()
       }).observe(canvas)
@@ -195,11 +217,14 @@ module.exports = function fieldbookMap() {
     let ticking = false
     const place = () => {
       ticking = false
-      if (!map.classList.contains('has-detail')) { detail.style.top = ''; return }
-      detail.style.top = Math.max(84, Math.round(canvas.getBoundingClientRect().top)) + 'px'
+      if (!map.classList.contains('has-detail')) { detail.style.top = ''; detail.style.maxHeight = ''; return }
+      const top = Math.max(84, Math.round(canvas.getBoundingClientRect().top))
+      detail.style.top = top + 'px'
+      detail.style.maxHeight = Math.max(160, window.innerHeight - top - 16) + 'px'
     }
     const scroller = document.querySelector('.fb-main') || window
     scroller.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(place) } }, { passive: true })
+    window.addEventListener('resize', place)
     if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(canvas)
     window.addEventListener('hashchange', () => setTimeout(draw, 0))
     draw()

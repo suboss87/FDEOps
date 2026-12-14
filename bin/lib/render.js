@@ -214,7 +214,7 @@ strong{font-weight:600}
 @media (max-width:1180px){.fb-map-stage{grid-template-columns:1fr}.fb-map-detail{position:static;max-height:none}}
 @media (max-width:760px){.fb-map-cols{grid-template-columns:1fr 1fr;gap:18px 18px}.fb-map-lines{display:none}.fb-map-legend{margin-left:0}}
 @media (prefers-reduced-motion:reduce){.fb-map-node,.fb-map-edge{transition:none}}
-@media print{.fb-map-bar,.fb-map-detail,.fb-map-more,.fb-gap-show{display:none}.fb-map-stage{grid-template-columns:1fr}.fb-map-list li.is-extra{display:block}}
+@media print{.fb-map-bar,.fb-map-detail,.fb-map-more,.fb-gap-show,.fb-map-lines{display:none}.fb-map.is-focus .fb-map-node{opacity:1}.fb-map-stage{grid-template-columns:1fr}.fb-map-list li.is-extra{display:block}}
 .fb-grid-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px 40px;margin-top:22px}
 .fb-grid-wrap .fb-block{margin-top:0}
 .fb-top-grid{display:grid;grid-template-columns:1fr 280px;gap:0 32px;align-items:stretch}
@@ -515,7 +515,7 @@ function graphHtml(e) {
     const gap = flagged.has(n.id) || n.inStakeholders === false
     const unsure = n.status === 'unconfirmed' || n.status === 'claim' || n.status === 'reading'
     const meta = [n.status && n.status !== 'recorded' ? String(n.status).toLowerCase() : '', n.inStakeholders === false ? 'not in stakeholders.md' : ''].filter(Boolean).join(' · ')
-    return `<li${i >= MAP_SHOWN ? ' class="is-extra"' : ''}><button type="button" class="fb-map-node t-${escapeHtml(n.type)}${gap ? ' is-gap' : ''}${unsure ? ' is-unsure' : ''}" data-id="${escapeHtml(n.id)}" title="${escapeHtml(n.label)}"><span class="fb-map-kind">${escapeHtml(KIND_LABEL[n.type] || n.type)}</span><span class="fb-map-label">${escapeHtml(n.label)}</span>${meta ? `<span class="fb-map-meta">${escapeHtml(meta)}</span>` : ''}</button></li>`
+    return `<li${i >= MAP_SHOWN ? ' class="is-extra"' : ''}><button type="button" class="fb-map-node t-${escapeHtml(n.type)}${gap ? ' is-gap' : ''}${unsure ? ' is-unsure' : ''}" data-id="${escapeHtml(n.id)}" title="${escapeHtml(n.label)}"><span class="fb-map-kind">${escapeHtml(KIND_LABEL[n.type] || n.type)}</span><span class="fb-map-label">${escapeHtml(n.label)}</span>${meta ? `<span class="fb-map-meta">${escapeHtml(meta)}</span>` : ''}${gap ? '<span class="sr-only"> (gap)</span>' : ''}</button></li>`
   }
   const cols = columns.map(col => `<div class="fb-map-col" data-group="${col.key}">
 <div class="fb-map-col-head"><span>${escapeHtml(col.title)}</span><span class="fb-map-col-n">${col.list.length}</span></div>
@@ -527,7 +527,7 @@ ${col.list.length ? `<ul class="fb-map-list">${col.list.map(item).join('')}</ul>
   }
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
   const gapCards = gaps.length ? `<ul class="fb-map-gaps" aria-label="Gaps in the record">
-${gaps.map(g => `<li class="fb-gap"><span class="fb-gap-badge">Gap</span><span class="fb-gap-body"><span class="fb-gap-title">${escapeHtml(g.title || g.text)}</span>${g.fix ? ` <span class="fb-gap-fix">${escapeHtml(g.fix)}</span>` : ''}</span>${(g.ids || []).some(id => drawn.has(id)) ? `<button type="button" class="fb-gap-show" data-map-show="${escapeHtml((g.ids || []).filter(id => drawn.has(id)).join(' '))}">Show</button>` : ''}</li>`).join('\n')}
+${gaps.map(g => `<li class="fb-gap"><span class="fb-gap-badge">Gap</span><span class="fb-gap-body"><span class="fb-gap-title">${escapeHtml(g.title || g.text)}</span>${g.fix ? ` <span class="fb-gap-fix">${escapeHtml(g.fix)}</span>` : ''}</span>${(g.ids || []).some(id => drawn.has(id)) ? `<button type="button" class="fb-gap-show" aria-label="Show on the map: ${escapeHtml(g.title || g.text)}" data-map-show="${escapeHtml((g.ids || []).filter(id => drawn.has(id)).join(' '))}">Show</button>` : ''}</li>`).join('\n')}
 </ul>` : ''
   const counts = Object.fromEntries(MAP_COLUMNS.map(c => [c.key, columns.find(x => x.key === c.key).list.length]))
   return `<section class="fb-block fb-map" data-map aria-label="Engagement map">
@@ -537,11 +537,11 @@ ${gapCards}
 <div class="fb-map-bar">
 <div class="fb-map-filters" role="group" aria-label="Highlight a group"><button type="button" class="fb-map-chip" data-filter="all" aria-pressed="true">All</button>${MAP_COLUMNS.map(c => `<button type="button" class="fb-map-chip" data-filter="${c.key}" aria-pressed="false">${escapeHtml(c.title)} <span>${counts[c.key]}</span></button>`).join('')}</div>
 <input class="fb-map-find" type="search" placeholder="Find in map" aria-label="Find an item in the map" autocomplete="off">
-<div class="fb-map-legend" aria-label="Legend"><span class="lg lg-solid">recorded</span><span class="lg lg-dash">unconfirmed</span><span class="lg lg-gap">gap</span></div>
+<div class="fb-map-legend" role="group" aria-label="Legend"><span class="lg lg-solid">recorded</span><span class="lg lg-dash">unconfirmed</span><span class="lg lg-gap">gap</span></div>
 </div>
 <div class="fb-map-stage">
 <div class="fb-map-canvas"><svg class="fb-map-lines" aria-hidden="true" focusable="false"></svg><div class="fb-map-cols">${cols}</div></div>
-<aside class="fb-map-detail" aria-live="polite"><p class="fb-map-hint">Select an item to see its links.<br><span>Esc clears the selection.</span></p></aside>
+<aside class="fb-map-detail" aria-label="Selected item"><p class="fb-map-hint">Select an item to see its links.<br><span>Esc clears the selection.</span></p></aside>
 </div>
 ${hidden.length ? `<p class="fb-muted">Not drawn: ${escapeHtml(hidden.join(', '))}. Run fde graph for the full list.</p>` : ''}
 <script type="application/json" class="fb-map-data">${json}</script>
