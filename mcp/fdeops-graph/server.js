@@ -57,7 +57,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Node id, for example "entity:vendor" or "person:lena-ortiz".' },
+        id: { type: 'string', description: 'Item id from graph_overview or graph_export JSON, for example "entity-3" or "person-1".' },
         engagement: ENGAGEMENT_PROP,
       },
       required: ['id'],
