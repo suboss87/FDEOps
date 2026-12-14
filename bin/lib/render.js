@@ -167,12 +167,12 @@ strong{font-weight:600}
 .fb-map.is-expanded>.fb-map-gaps{margin-top:12px}
 .fb-map.is-expanded .fb-map-list li.is-extra{display:block}
 .fb-map.is-expanded .fb-map-more{display:none}
-.fb-map.is-expanded .fb-map-stage{grid-template-columns:minmax(0,1fr) 340px}
-.fb-map.is-expanded .fb-map-cols{gap:0 64px}
 .fb-map.is-expanded .fb-map-label{-webkit-line-clamp:3}
-.fb-map.is-expanded .fb-map-detail,.fb-map.is-expanded.has-detail .fb-map-detail{position:sticky;top:104px;right:auto;width:auto;max-height:calc(100vh - 124px);box-shadow:none}
 .fb-map.is-expanded .fb-map-expand{border-color:var(--accent);background:var(--accent-bg)}
 html.fb-map-open .fb-main{overflow:hidden}
+/* The wide expanded layout only where the two-column stage fits. */
+@media (min-width:1181px){.fb-map.is-expanded .fb-map-stage{grid-template-columns:minmax(0,1fr) 340px}.fb-map.is-expanded .fb-map-cols{gap:0 64px}.fb-map.is-expanded .fb-map-detail,.fb-map.is-expanded.has-detail .fb-map-detail{position:sticky;top:104px;right:auto;width:auto;max-height:calc(100vh - 124px);box-shadow:none}}
+@media print{.fb-map.is-expanded{position:static;inset:auto;overflow:visible;padding:0}.fb-map.is-expanded>.fb-sec-row,.fb-map.is-expanded>.fb-map-bar{position:static;margin:0;padding:0}html.fb-map-open .fb-main{overflow:visible}}
 .fb-map-legend{margin-left:auto;display:flex;gap:14px;font-family:'Geist Mono',monospace;font-size:11px;color:var(--ink-faint)}
 .fb-map-legend .lg{display:inline-flex;align-items:center;gap:6px}
 .fb-map-legend .lg::before{content:"";display:inline-block;width:18px;height:0;border-top:1.5px solid var(--ink-faint)}

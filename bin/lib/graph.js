@@ -89,7 +89,9 @@ function createGraph(mask = text => text) {
     }
     edges.set(id, { from, rel, to, file: attrs.file || '', status, ...(attrs.note ? { note: short(mask(clean(attrs.note)), 120) } : {}) })
   }
-  return { node, edge, nodes, edges }
+  // The id node() would give this label, without making a node.
+  const idOf = (type, label) => `${type}:${slug(short(mask(clean(label)), 140))}`
+  return { node, edge, nodes, edges, idOf }
 }
 
 // Pure: inputs are already-redacted, already-parsed record structures.
@@ -157,7 +159,8 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     }
     // The terms table names a team or system, never a new person. It may
     // name someone the record already holds as a person.
-    if (usage === 'uses term' && g.nodes.get(`person:${slug(name)}`)) return tagRole(`person:${slug(name)}`, usage)
+    // Return it as is: "uses term" is not a role the person holds.
+    if (usage === 'uses term' && g.nodes.get(g.idOf('person', name))) return g.idOf('person', name)
     if (usage !== 'uses term' && looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
     return g.node('role', name, { files: [file], roles: [usage] })
   }

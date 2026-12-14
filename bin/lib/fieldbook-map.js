@@ -174,8 +174,10 @@ module.exports = function fieldbookMap() {
     // button in every browser, and Esc inside the map must not reach the
     // fieldbook's own search handler.
     window.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !visible(canvas)) return
+      if (event.key !== 'Escape' || !visible(canvas) || document.querySelector('dialog[open]')) return
       const inside = event.target instanceof Node && map.contains(event.target)
+      // Esc in another field (the client search) belongs to that field.
+      if (!inside && event.target instanceof Element && event.target.closest('input, textarea, select')) return
       if (inside) event.stopPropagation()
       // Esc first clears the selection or search, then leaves the expanded view.
       if (selected || find.value) { find.value = ''; clear() } else if (expanded()) setExpanded(false)
@@ -219,10 +221,22 @@ module.exports = function fieldbookMap() {
     // Expand: the whole map in the window, every item shown.
     const expand = map.querySelector('.fb-map-expand')
     const expanded = () => map.classList.contains('is-expanded')
+    const inerted = []
     function setExpanded(on) {
       if (!expand || on === expanded()) return
       map.classList.toggle('is-expanded', on)
       document.documentElement.classList.toggle('fb-map-open', on)
+      // Keep keyboard focus inside the full-window map: everything else on
+      // the page is inert until it closes.
+      if (on) {
+        for (let node = map; node && node !== document.body; node = node.parentElement) {
+          for (const sibling of node.parentElement ? node.parentElement.children : []) {
+            if (sibling !== node && !sibling.inert && sibling.tagName !== 'SCRIPT' && sibling.tagName !== 'DIALOG') { sibling.inert = true; inerted.push(sibling) }
+          }
+        }
+      } else {
+        inerted.splice(0).forEach(el => { el.inert = false })
+      }
       expand.setAttribute('aria-pressed', String(on))
       expand.textContent = on ? 'Close' : 'Expand'
       expand.title = on ? 'Back to the client view' : 'Show the whole map in the window'
@@ -235,6 +249,7 @@ module.exports = function fieldbookMap() {
     }
     if (expand) expand.addEventListener('click', () => setExpanded(!expanded()))
     window.addEventListener('hashchange', () => setExpanded(false))
+    window.addEventListener('beforeprint', () => setExpanded(false))
     // Arrow keys move between items: up and down in a column, left and right
     // to the nearest item in the next column that has items.
     const cols = Array.from(map.querySelectorAll('.fb-map-col'))
@@ -255,8 +270,8 @@ module.exports = function fieldbookMap() {
           if (list.length) next = list.reduce((best, n) => Math.abs(n.getBoundingClientRect().top - y) < Math.abs(best.getBoundingClientRect().top - y) ? n : best)
         }
       }
-      if (!next) return
       event.preventDefault()
+      if (!next) return
       next.focus()
       next.scrollIntoView({ block: 'nearest' })
     })
