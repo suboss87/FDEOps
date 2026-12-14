@@ -139,16 +139,82 @@ strong{font-weight:600}
 .fb-nav-reason mark{background:var(--accent-bg);color:inherit;border-radius:2px;padding:0 1px}
 .fb-main{flex:1 1 auto;overflow-y:auto;background:var(--bg)}
 .fb-main-inner{max-width:1440px;margin:0 auto;padding:28px 48px 64px}
-.fb-map-svg{display:block;max-width:none;font-family:'Geist Mono',monospace;font-size:11.5px}
-.fb-map-head{fill:var(--ink-faint);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
-.fb-map-node rect{fill:var(--panel);stroke:var(--line)}
-.fb-map-node text{fill:var(--ink)}
-.fb-map-type{fill:var(--ink-faint);font-size:9.5px}
-.fb-map-node.t-person rect,.fb-map-node.t-role rect{stroke:var(--accent)}
-.fb-map-node.is-gap rect{stroke:var(--amber);stroke-width:1.6}
-.fb-map-edge{fill:none;stroke:var(--ink-faint);stroke-width:1.1;opacity:.75}
-.fb-map-edge.is-unconfirmed{stroke-dasharray:4 4;opacity:.6}
-.fb-map-gaps{margin-top:10px}
+.fb-map-lede{margin:4px 0 16px;max-width:72ch;font-size:13.5px;line-height:1.5;color:var(--ink-soft)}
+.fb-map-gaps{list-style:none;margin:0 0 18px;padding:0;border:1px solid color-mix(in srgb,var(--amber) 30%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--amber) 5%,var(--bg))}
+.fb-gap{display:flex;align-items:baseline;gap:12px;padding:9px 14px}
+.fb-gap+.fb-gap{border-top:1px solid color-mix(in srgb,var(--amber) 18%,var(--line))}
+.fb-gap-badge{flex:0 0 auto;font-family:'Geist Mono',monospace;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);border:1px solid currentColor;border-radius:999px;padding:0 6px;line-height:1.6}
+.fb-gap-body{flex:1 1 auto;min-width:0;font-size:13px;line-height:1.45}
+.fb-gap-title{font-weight:600;color:var(--ink)}
+.fb-gap-fix{color:var(--ink-soft)}
+.fb-gap-show{flex:0 0 auto;border:none;background:none;padding:0;color:var(--accent);font-size:12.5px;cursor:pointer}
+.fb-gap-show:hover{text-decoration:underline}
+.fb-map-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.fb-map-filters{display:flex;flex-wrap:wrap;gap:6px}
+.fb-map-chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--ink-soft);font-size:12px;cursor:pointer;line-height:1.4}
+.fb-map-chip span{color:var(--ink-faint);font-family:'Geist Mono',monospace;font-size:11px;margin-left:2px}
+.fb-map-chip:hover{border-color:var(--ink-faint);color:var(--ink)}
+.fb-map-chip[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
+.fb-map-find{flex:0 1 220px;min-width:140px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12.5px;outline:none}
+.fb-map-find:focus{border-color:var(--accent)}
+.fb-map-legend{margin-left:auto;display:flex;gap:14px;font-family:'Geist Mono',monospace;font-size:11px;color:var(--ink-faint)}
+.fb-map-legend .lg{display:inline-flex;align-items:center;gap:6px}
+.fb-map-legend .lg::before{content:"";display:inline-block;width:18px;height:0;border-top:1.5px solid var(--ink-faint)}
+.fb-map-legend .lg-dash::before{border-top-style:dashed}
+.fb-map-legend .lg-gap::before{width:10px;height:10px;border:1.5px solid var(--amber);border-radius:3px}
+.fb-map-stage{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+.fb-map-canvas{position:relative;border:1px solid var(--line);border-radius:12px;padding:16px 18px 18px;background:color-mix(in srgb,var(--panel) 45%,var(--bg))}
+.fb-map-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.fb-map-cols{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 44px}
+.fb-map-col-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;padding-bottom:7px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600;color:var(--ink-soft)}
+.fb-map-col-n{font-family:'Geist Mono',monospace;font-weight:400;font-size:11px;color:var(--ink-faint)}
+.fb-map-col{display:flex;flex-direction:column;min-width:0}
+.fb-map-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;flex:1 1 auto;justify-content:space-around}
+.fb-map-col.is-short .fb-map-list{justify-content:flex-start}
+.fb-map-list li.is-extra{display:none}
+.fb-map-col.is-open .fb-map-list li.is-extra{display:block}
+.fb-map-none{margin:0;font-size:12px;color:var(--ink-faint);font-style:italic}
+.fb-map-more{margin-top:8px;border:none;background:none;padding:2px 0;color:var(--accent);font-size:12px;cursor:pointer}
+.fb-map-node{position:relative;width:100%;display:grid;grid-template-areas:"kind" "label" "meta";gap:1px;text-align:left;padding:6px 10px 7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;transition:opacity .18s ease-out,border-color .15s,box-shadow .15s,transform .15s ease-out}
+.fb-map-node:hover{border-color:var(--ink-faint)}
+.fb-map-node:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fb-map-kind{grid-area:kind;font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:.04em;color:var(--ink-faint);display:flex;align-items:center;gap:6px}
+.fb-map-kind::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-faint)}
+.fb-map-col[data-group="people"] .fb-map-kind::before{background:var(--accent)}
+.fb-map-col[data-group="work"] .fb-map-kind::before{background:var(--ink-soft)}
+.fb-map-col[data-group="terms"] .fb-map-kind::before{background:#7c9cf5}
+.fb-map-label{grid-area:label;font-size:13px;line-height:1.3;font-weight:500;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fb-map-meta{grid-area:meta;font-family:'Geist Mono',monospace;font-size:10px;color:var(--ink-faint)}
+.fb-map-node.is-unsure{border-style:dashed}
+.fb-map-node.is-gap{border-color:var(--amber);box-shadow:0 0 0 1px color-mix(in srgb,var(--amber) 35%,transparent)}
+.fb-map-node.is-gap .fb-map-meta{color:var(--amber)}
+.fb-map-edge{fill:none;stroke:var(--ink-faint);stroke-width:1.2;opacity:.38;transition:opacity .18s ease-out,stroke .15s}
+.fb-map-edge.is-unconfirmed{stroke-dasharray:4 4}
+.fb-map.is-focus .fb-map-node{opacity:.28}
+.fb-map.is-focus .fb-map-node.is-near,.fb-map.is-focus .fb-map-node.is-on{opacity:1}
+.fb-map.is-focus .fb-map-edge{opacity:.07}
+.fb-map.is-focus .fb-map-edge.is-on{opacity:.95;stroke:var(--accent);stroke-width:1.6}
+.fb-map-node.is-on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg),0 0 0 3px var(--accent)}
+.fb-map-detail{position:sticky;top:12px;max-height:calc(100vh - 110px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg);min-height:120px}
+.fb-map-hint{margin:0;font-size:13px;line-height:1.5;color:var(--ink-soft)}
+.fb-map-hint span{color:var(--ink-faint);font-size:12px}
+.fb-map-d-kind{font-family:'Geist Mono',monospace;font-size:10.5px;letter-spacing:.04em;color:var(--ink-faint)}
+.fb-map-d-title{margin:4px 0 8px;font-size:15px;line-height:1.35;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.fb-map-d-row{font-size:12px;color:var(--ink-soft);margin:2px 0}
+.fb-map-d-row b{font-weight:500;color:var(--ink-faint);font-family:'Geist Mono',monospace;font-size:10.5px;margin-right:6px}
+.fb-map-d-warn{margin:8px 0 0;font-size:12px;color:var(--amber)}
+.fb-map-d-links{list-style:none;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.fb-map-d-links li button{width:100%;text-align:left;display:block;border:none;background:none;padding:6px 8px;margin:0 -8px;border-radius:6px;color:var(--ink);font-size:12.5px;line-height:1.35;cursor:pointer}
+.fb-map-d-links li button:hover{background:var(--panel)}
+.fb-map-d-rel{display:block;font-family:'Geist Mono',monospace;font-size:10.5px;color:var(--ink-faint)}
+.fb-map-d-rel.is-unconfirmed{color:var(--amber)}
+.fb-map-d-note{display:block;font-size:11.5px;color:var(--ink-faint)}
+.fb-map-d-src{display:block;font-family:'Geist Mono',monospace;font-size:10px;color:var(--ink-faint);opacity:.8}
+@media (min-width:1181px){.fb-map.has-detail .fb-map-detail{position:fixed;top:84px;right:max(48px,calc(50vw - 816px));width:300px;z-index:20;box-shadow:var(--shadow)}}
+@media (max-width:1180px){.fb-map-stage{grid-template-columns:1fr}.fb-map-detail{position:static;max-height:none}}
+@media (max-width:760px){.fb-map-cols{grid-template-columns:1fr 1fr;gap:18px 18px}.fb-map-lines{display:none}.fb-map-legend{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.fb-map-node,.fb-map-edge{transition:none}}
+@media print{.fb-map-bar,.fb-map-detail,.fb-map-more,.fb-gap-show{display:none}.fb-map-stage{grid-template-columns:1fr}.fb-map-list li.is-extra{display:block}}
 .fb-grid-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px 40px;margin-top:22px}
 .fb-grid-wrap .fb-block{margin-top:0}
 .fb-top-grid{display:grid;grid-template-columns:1fr 280px;gap:0 32px;align-items:stretch}
@@ -301,7 +367,7 @@ select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 // command palette are wired the same way the theme toggle already was here -
 // addEventListener, guarded null checks, no inline handlers.
 function dashScript() {
-  return '(' + require('./fieldbook-client').toString() + ')()'
+  return '(' + require('./fieldbook-client').toString() + ')();(' + require('./fieldbook-map').toString() + ')()'
 }
 
 // ---- HTML builders (one per fieldbook widget) - kept small and named so the
@@ -388,59 +454,97 @@ ${rows.length ? `<div class="fb-table-scroll" role="region" aria-label="Promised
 </section>`
 }
 
-// Engagement map: a fixed four-column layout, no layout engine and no script.
-// People and roles on the left, the work in the middle, the customer's terms
-// next, systems and evidence on the right. Every label is escaped record text.
+// Engagement map: four fixed columns, no layout engine. People and roles on
+// the left, the work in the middle, the customer's terms next, systems and
+// evidence on the right. Items are HTML buttons; a small local script draws
+// the links between them and handles focus, filter and search. Every label is
+// escaped record text, and the link data is JSON with "<" escaped, so record
+// text can never close the script element.
 const MAP_COLUMNS = [
-  { title: 'People', types: ['person', 'role'] },
-  { title: 'Work', types: ['outcome', 'decision', 'deliverable', 'risk', 'assumption', 'exception', 'conflict'] },
-  { title: "Customer's terms", types: ['entity', 'term'] },
-  { title: 'Systems and evidence', types: ['system', 'evidence'] },
+  { key: 'people', title: 'People', types: ['person', 'role'] },
+  { key: 'work', title: 'Work', types: ['outcome', 'decision', 'deliverable', 'risk', 'assumption', 'exception', 'conflict'] },
+  { key: 'terms', title: "Customer's terms", types: ['entity', 'term'] },
+  { key: 'systems', title: 'Systems and evidence', types: ['system', 'evidence'] },
 ]
-const MAP_LIMIT = 24
+const MAP_SHOWN = 10
+const MAP_LIMIT = 60
+const KIND_LABEL = { person: 'person', role: 'role', outcome: 'outcome', decision: 'decision', deliverable: 'deliverable', risk: 'risk', assumption: 'assumption', exception: 'exception', conflict: 'conflict', entity: 'entity', term: 'term', system: 'system', evidence: 'evidence' }
+
+// Order items so links run as straight as they can: a few barycenter passes,
+// each item placed by the mean row of its neighbors in other columns. Work
+// keeps its type groups (outcome first, then decisions, and so on).
+function orderColumns(columns, links) {
+  const where = () => new Map(columns.flatMap((c, ci) => c.list.map((n, i) => [n.id, { ci, r: c.list.length > 1 ? i / (c.list.length - 1) : 0.5 }])))
+  const near = new Map()
+  for (const ed of links) {
+    if (!near.has(ed.from)) near.set(ed.from, [])
+    if (!near.has(ed.to)) near.set(ed.to, [])
+    near.get(ed.from).push(ed.to)
+    near.get(ed.to).push(ed.from)
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const pos = where()
+    columns.forEach((col, ci) => {
+      const score = new Map(col.list.map((n, i) => {
+        const others = (near.get(n.id) || []).map(id => pos.get(id)).filter(p => p && p.ci !== ci)
+        return [n.id, others.length ? others.reduce((sum, p) => sum + p.r, 0) / others.length : pos.get(n.id).r]
+      }))
+      const group = n => (col.key === 'work' ? col.types.indexOf(n.type) : 0)
+      col.list = col.list.slice().sort((a, b) => group(a) - group(b) || score.get(a.id) - score.get(b.id) || a.id.localeCompare(b.id))
+    })
+  }
+}
+
 function graphHtml(e) {
   const graph = e.graph
   if (!graph || !graph.nodes || !graph.nodes.length) return ''
-  const W = 210, H = 30, GAP = 10, COL = 300, TOP = 34
-  const flagged = new Set((graph.gaps || []).flatMap(g => g.ids || []))
-  const pos = new Map()
-  const hidden = []
-  const columns = MAP_COLUMNS.map((col, ci) => {
-    const list = graph.nodes.filter(n => col.types.includes(n.type))
-    list.slice(0, MAP_LIMIT).forEach((n, i) => pos.set(n.id, { x: ci * COL, y: TOP + i * (H + GAP) }))
-    if (list.length > MAP_LIMIT) hidden.push(`${list.length - MAP_LIMIT} more in ${col.title.toLowerCase()}`)
-    return { ...col, list: list.slice(0, MAP_LIMIT), ci }
-  })
-  const rows = Math.max(1, ...columns.map(c => c.list.length))
-  const width = COL * (MAP_COLUMNS.length - 1) + W + 2
-  const height = TOP + rows * (H + GAP) + 4
-  const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
-  const edges = (graph.edges || []).filter(ed => pos.has(ed.from) && pos.has(ed.to)).map(ed => {
-    const a = pos.get(ed.from), b = pos.get(ed.to)
-    const leftToRight = a.x <= b.x
-    const x1 = leftToRight ? a.x + W : a.x, x2 = leftToRight ? b.x : b.x + W
-    const sameCol = a.x === b.x
-    const y1 = a.y + H / 2, y2 = b.y + H / 2
-    const bend = sameCol ? 40 : Math.max(30, Math.abs(x2 - x1) / 2)
-    const c1 = sameCol ? a.x + W + bend : x1 + (leftToRight ? bend : -bend)
-    const c2 = sameCol ? b.x + W + bend : x2 + (leftToRight ? -bend : bend)
-    const sx = sameCol ? a.x + W : x1, ex = sameCol ? b.x + W : x2
-    return `<path class="fb-map-edge${ed.status === 'unconfirmed' ? ' is-unconfirmed' : ''}" d="M${sx},${y1} C${c1},${y1} ${c2},${y2} ${ex},${y2}"><title>${escapeHtml(`${ed.rel}${ed.note ? ': ' + ed.note : ''} (${ed.status})`)}</title></path>`
-  }).join('')
-  const nodes = columns.flatMap(col => col.list.map(n => {
-    const p = pos.get(n.id)
-    const warn = flagged.has(n.id) || n.inStakeholders === false
-    const status = [n.status, n.inStakeholders === false ? 'not in stakeholders.md' : ''].filter(Boolean).join(' · ')
-    return `<g class="fb-map-node t-${escapeHtml(n.type)}${warn ? ' is-gap' : ''}" transform="translate(${p.x},${p.y})"><title>${escapeHtml(`${n.type}: ${n.label}${status ? ' (' + status + ')' : ''} - ${(n.files || []).join(', ')}`)}</title><rect width="${W}" height="${H}" rx="6"/><text x="10" y="19"><tspan class="fb-map-type">${escapeHtml(n.type)}</tspan> ${escapeHtml(clip(n.label, Math.max(8, 27 - n.type.length)))}</text></g>`
-  })).join('')
-  const heads = columns.map(col => `<text class="fb-map-head" x="${col.ci * COL}" y="16">${escapeHtml(col.title)}</text>`).join('')
   const gaps = graph.gaps || []
-  return `<section class="fb-block fb-map" aria-label="Engagement map">
-<div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links</span></div>
-<p class="fb-evidence-note">Derived from the record. Solid lines are recorded links; dashed lines rest on an unconfirmed cell. Amber items have a gap. The map shows what the record says, not what is true.</p>
-<div class="fb-table-scroll" role="region" aria-label="Engagement map diagram" tabindex="0"><svg class="fb-map-svg" viewBox="-1 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(`Engagement map with ${graph.nodes.length} items and ${(graph.edges || []).length} links`)}">${heads}${edges}${nodes}</svg></div>
+  const flagged = new Set(gaps.flatMap(g => g.ids || []))
+  const drawn = new Set()
+  const hidden = []
+  const columns = MAP_COLUMNS.map(col => {
+    const all = graph.nodes.filter(n => col.types.includes(n.type))
+    const list = all.slice(0, MAP_LIMIT)
+    if (all.length > MAP_LIMIT) hidden.push(`${all.length - MAP_LIMIT} more in ${col.title.toLowerCase()}`)
+    list.forEach(n => drawn.add(n.id))
+    return { ...col, list }
+  })
+  const links = (graph.edges || []).filter(ed => drawn.has(ed.from) && drawn.has(ed.to))
+  orderColumns(columns, links)
+  const item = (n, i) => {
+    const gap = flagged.has(n.id) || n.inStakeholders === false
+    const unsure = n.status === 'unconfirmed' || n.status === 'claim' || n.status === 'reading'
+    const meta = [n.status && n.status !== 'recorded' ? String(n.status).toLowerCase() : '', n.inStakeholders === false ? 'not in stakeholders.md' : ''].filter(Boolean).join(' · ')
+    return `<li${i >= MAP_SHOWN ? ' class="is-extra"' : ''}><button type="button" class="fb-map-node t-${escapeHtml(n.type)}${gap ? ' is-gap' : ''}${unsure ? ' is-unsure' : ''}" data-id="${escapeHtml(n.id)}" title="${escapeHtml(n.label)}"><span class="fb-map-kind">${escapeHtml(KIND_LABEL[n.type] || n.type)}</span><span class="fb-map-label">${escapeHtml(n.label)}</span>${meta ? `<span class="fb-map-meta">${escapeHtml(meta)}</span>` : ''}</button></li>`
+  }
+  const cols = columns.map(col => `<div class="fb-map-col" data-group="${col.key}">
+<div class="fb-map-col-head"><span>${escapeHtml(col.title)}</span><span class="fb-map-col-n">${col.list.length}</span></div>
+${col.list.length ? `<ul class="fb-map-list">${col.list.map(item).join('')}</ul>${col.list.length > MAP_SHOWN ? `<button type="button" class="fb-map-more">Show ${col.list.length - MAP_SHOWN} more</button>` : ''}` : '<p class="fb-map-none">Nothing recorded yet.</p>'}
+</div>`).join('\n')
+  const data = {
+    nodes: Object.fromEntries(columns.flatMap(c => c.list).map(n => [n.id, { type: n.type, label: n.label, status: n.status || '', files: n.files || [], outsider: n.inStakeholders === false }])),
+    edges: links.map(ed => [ed.from, ed.rel, ed.to, ed.status === 'unconfirmed' ? 0 : 1, ed.note || '', ed.file || '']),
+  }
+  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  const gapCards = gaps.length ? `<ul class="fb-map-gaps" aria-label="Gaps in the record">
+${gaps.map(g => `<li class="fb-gap"><span class="fb-gap-badge">Gap</span><span class="fb-gap-body"><span class="fb-gap-title">${escapeHtml(g.title || g.text)}</span>${g.fix ? ` <span class="fb-gap-fix">${escapeHtml(g.fix)}</span>` : ''}</span>${(g.ids || []).some(id => drawn.has(id)) ? `<button type="button" class="fb-gap-show" data-map-show="${escapeHtml((g.ids || []).filter(id => drawn.has(id)).join(' '))}">Show</button>` : ''}</li>`).join('\n')}
+</ul>` : ''
+  const counts = Object.fromEntries(MAP_COLUMNS.map(c => [c.key, columns.find(x => x.key === c.key).list.length]))
+  return `<section class="fb-block fb-map" data-map aria-label="Engagement map">
+<div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links${gaps.length ? ` · <span class="t-amber">${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}</span>` : ''}</span></div>
+<p class="fb-map-lede">How the people, work, customer terms and systems in this record connect. Select an item to see each link and where it comes from. The map shows what the record says, not what is true.</p>
+${gapCards}
+<div class="fb-map-bar">
+<div class="fb-map-filters" role="group" aria-label="Highlight a group"><button type="button" class="fb-map-chip" data-filter="all" aria-pressed="true">All</button>${MAP_COLUMNS.map(c => `<button type="button" class="fb-map-chip" data-filter="${c.key}" aria-pressed="false">${escapeHtml(c.title)} <span>${counts[c.key]}</span></button>`).join('')}</div>
+<input class="fb-map-find" type="search" placeholder="Find in map" aria-label="Find an item in the map" autocomplete="off">
+<div class="fb-map-legend" aria-label="Legend"><span class="lg lg-solid">recorded</span><span class="lg lg-dash">unconfirmed</span><span class="lg lg-gap">gap</span></div>
+</div>
+<div class="fb-map-stage">
+<div class="fb-map-canvas"><svg class="fb-map-lines" aria-hidden="true" focusable="false"></svg><div class="fb-map-cols">${cols}</div></div>
+<aside class="fb-map-detail" aria-live="polite"><p class="fb-map-hint">Select an item to see its links.<br><span>Esc clears the selection.</span></p></aside>
+</div>
 ${hidden.length ? `<p class="fb-muted">Not drawn: ${escapeHtml(hidden.join(', '))}. Run fde graph for the full list.</p>` : ''}
-${gaps.length ? `<div class="fb-list fb-map-gaps">${gaps.map(g => `<div class="fb-row"><span class="fb-risk-sev t-amber">gap</span><span class="fb-risk-text">${escapeHtml(g.text)}</span></div>`).join('')}</div>` : ''}
+<script type="application/json" class="fb-map-data">${json}</script>
 </section>`
 }
 

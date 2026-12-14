@@ -1,0 +1,207 @@
+'use strict'
+
+// Embedded verbatim in the offline fieldbook. Draws the links of each
+// engagement map and handles focus, filter and search. No imports, no network,
+// no record writes. Record text only ever reaches the page as textContent.
+module.exports = function fieldbookMap() {
+  const SVG = 'http://www.w3.org/2000/svg'
+  // Each link reads from the selected item: a decision is "approved by" a
+  // person, and that person "approved" the decision.
+  const REVERSE = {
+    'about': 'discussed in', 'accepted by': 'accepted', 'approved by': 'approved', 'changed by': 'can change',
+    'decided by': 'decides', 'evidence': 'evidence for', 'means': 'uses the term', 'noticed by': 'notices first',
+    'owned by': 'owns', 'related to': 'related to', 'serves': 'served by', 'signed off by': 'signs off',
+    'source': 'source for', 'system of record': 'system of record for',
+  }
+  const maps = Array.from(document.querySelectorAll('[data-map]'))
+  maps.forEach(map => {
+    const source = map.querySelector('.fb-map-data')
+    if (!source) return
+    let data
+    try { data = JSON.parse(source.textContent) } catch (_) { return }
+    const canvas = map.querySelector('.fb-map-canvas')
+    const svg = map.querySelector('.fb-map-lines')
+    const detail = map.querySelector('.fb-map-detail')
+    const hint = Array.from(detail.childNodes).map(n => n.cloneNode(true))
+    const resetDetail = () => detail.replaceChildren(...hint.map(n => n.cloneNode(true)))
+    const find = map.querySelector('.fb-map-find')
+    const chips = Array.from(map.querySelectorAll('.fb-map-chip'))
+    const nodes = new Map(Array.from(map.querySelectorAll('.fb-map-node')).map(el => [el.dataset.id, el]))
+    const edges = data.edges.map(([from, rel, to, recorded, note, file]) => ({ from, rel, to, recorded: !!recorded, note, file }))
+    let selected = null
+    let paths = []
+
+    const visible = el => el && el.offsetParent !== null
+    function draw() {
+      const box = canvas.getBoundingClientRect()
+      if (!box.width) return
+      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
+      svg.replaceChildren()
+      paths = []
+      for (const edge of edges) {
+        const a = nodes.get(edge.from), b = nodes.get(edge.to)
+        if (!visible(a) || !visible(b)) continue
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect()
+        const ya = ra.top + ra.height / 2 - box.top, yb = rb.top + rb.height / 2 - box.top
+        let d
+        if (Math.abs(ra.left - rb.left) < 4) {
+          // Same column: a loop on the right side.
+          const x = ra.right - box.left, bend = 26 + Math.min(40, Math.abs(yb - ya) / 6)
+          d = `M${x},${ya} C${x + bend},${ya} ${x + bend},${yb} ${x},${yb}`
+        } else {
+          const ltr = ra.left < rb.left
+          const x1 = (ltr ? ra.right : ra.left) - box.left, x2 = (ltr ? rb.left : rb.right) - box.left
+          const bend = Math.max(24, Math.abs(x2 - x1) * 0.45) * (ltr ? 1 : -1)
+          d = `M${x1},${ya} C${x1 + bend},${ya} ${x2 - bend},${yb} ${x2},${yb}`
+        }
+        const path = document.createElementNS(SVG, 'path')
+        path.setAttribute('d', d)
+        path.setAttribute('class', 'fb-map-edge' + (edge.recorded ? '' : ' is-unconfirmed'))
+        svg.appendChild(path)
+        paths.push({ edge, path })
+      }
+      mark()
+    }
+
+    function mark() {
+      const on = new Set(), near = new Set()
+      const focusIds = selected ? [selected] : []
+      const pressed = chips.find(c => c.getAttribute('aria-pressed') === 'true')
+      const group = pressed ? pressed.dataset.filter : 'all'
+      const term = find.value.trim().toLowerCase()
+      if (!selected && term) {
+        for (const id of nodes.keys()) if (data.nodes[id] && data.nodes[id].label.toLowerCase().includes(term)) focusIds.push(id)
+      }
+      if (!selected && !term && group !== 'all') {
+        map.querySelectorAll('.fb-map-col').forEach(col => {
+          if (col.dataset.group === group) col.querySelectorAll('.fb-map-node').forEach(el => focusIds.push(el.dataset.id))
+        })
+      }
+      const focus = new Set(focusIds)
+      const active = focus.size > 0 || !!term
+      for (const { edge, path } of paths) {
+        const hit = focus.has(edge.from) || focus.has(edge.to)
+        path.classList.toggle('is-on', hit)
+        if (hit) { near.add(edge.from); near.add(edge.to) }
+      }
+      if (selected) on.add(selected)
+      else focus.forEach(id => on.add(id))
+      map.classList.toggle('is-focus', active)
+      for (const [id, el] of nodes) {
+        el.classList.toggle('is-on', on.has(id))
+        el.classList.toggle('is-near', near.has(id) || focus.has(id))
+        el.setAttribute('aria-pressed', String(id === selected))
+      }
+    }
+
+    function el(tag, cls, text) {
+      const node = document.createElement(tag)
+      if (cls) node.className = cls
+      if (text != null) node.textContent = text
+      return node
+    }
+    function row(label, value) {
+      const line = el('div', 'fb-map-d-row')
+      line.appendChild(el('b', '', label))
+      line.appendChild(document.createTextNode(value))
+      return line
+    }
+    function show(id) {
+      const info = data.nodes[id]
+      if (!info) return
+      selected = id
+      map.classList.toggle('has-detail', inView)
+      place()
+      const target = nodes.get(id)
+      const col = target && target.closest('.fb-map-col')
+      if (col && !visible(target)) col.classList.add('is-open')
+      detail.replaceChildren()
+      detail.appendChild(el('div', 'fb-map-d-kind', info.type))
+      detail.appendChild(el('div', 'fb-map-d-title', info.label))
+      if (info.status) detail.appendChild(row('status', info.status))
+      if (info.files.length) detail.appendChild(row('source', info.files.join(', ')))
+      if (info.outsider) detail.appendChild(el('p', 'fb-map-d-warn', 'Named in the record but not in stakeholders.md.'))
+      const list = el('ul', 'fb-map-d-links')
+      const mine = edges.filter(e => e.from === id || e.to === id).sort((a, b) => (a.from === id ? 0 : 1) - (b.from === id ? 0 : 1) || Number(b.recorded) - Number(a.recorded))
+      if (!mine.length) list.appendChild(el('li', 'fb-map-d-row', 'No links in the record yet.'))
+      for (const e of mine) {
+        const other = e.from === id ? e.to : e.from
+        const li = el('li'), button = el('button')
+        button.type = 'button'
+        button.appendChild(el('span', 'fb-map-d-rel' + (e.recorded ? '' : ' is-unconfirmed'), (e.from === id ? e.rel : (REVERSE[e.rel] || e.rel)) + (e.recorded ? '' : ' · unconfirmed')))
+        button.appendChild(document.createTextNode((data.nodes[other] || {}).label || other))
+        if (e.note) button.appendChild(el('span', 'fb-map-d-note', e.note))
+        if (e.file) button.appendChild(el('span', 'fb-map-d-src', 'from ' + e.file))
+        button.addEventListener('click', () => { show(other); reveal(nodes.get(other), 'nearest') })
+        li.appendChild(button)
+        list.appendChild(li)
+      }
+      detail.appendChild(list)
+      draw()
+    }
+    const smooth = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+    function reveal(target, block) {
+      if (!target) return
+      target.scrollIntoView({ behavior: smooth(), block })
+      target.focus({ preventScroll: true })
+    }
+    function clear() {
+      selected = null
+      map.classList.remove('has-detail')
+      detail.style.top = ''
+      resetDetail()
+      mark()
+    }
+
+    nodes.forEach((node, id) => node.addEventListener('click', () => (selected === id ? clear() : show(id))))
+    map.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && (selected || find.value)) { event.stopPropagation(); find.value = ''; clear() }
+    })
+    chips.forEach(chip => chip.addEventListener('click', () => {
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c === chip)))
+      clear()
+    }))
+    find.addEventListener('input', clear)
+    find.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return
+      const term = find.value.trim().toLowerCase()
+      const hit = Object.keys(data.nodes).find(id => data.nodes[id].label.toLowerCase().includes(term))
+      if (term && hit && nodes.has(hit)) { event.preventDefault(); show(hit); nodes.get(hit).focus() }
+    })
+    map.querySelectorAll('.fb-map-more').forEach(button => {
+      const more = button.textContent
+      button.addEventListener('click', () => {
+        const open = button.closest('.fb-map-col').classList.toggle('is-open')
+        button.textContent = open ? 'Show fewer' : more
+        draw()
+      })
+    })
+    map.querySelectorAll('[data-map-show]').forEach(button => button.addEventListener('click', () => {
+      const ids = button.dataset.mapShow.split(' ').filter(id => nodes.has(id))
+      if (!ids.length) return
+      show(ids[0])
+      reveal(nodes.get(ids[0]), 'center')
+    }))
+    // The pinned drawer only shows while the map is on screen.
+    let inView = true
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(entries => {
+        inView = entries[0].isIntersecting
+        map.classList.toggle('has-detail', inView && !!selected)
+        place()
+      }).observe(canvas)
+    }
+    // Keep the pinned drawer beside the canvas: never above its top edge.
+    let ticking = false
+    const place = () => {
+      ticking = false
+      if (!map.classList.contains('has-detail')) { detail.style.top = ''; return }
+      detail.style.top = Math.max(84, Math.round(canvas.getBoundingClientRect().top)) + 'px'
+    }
+    const scroller = document.querySelector('.fb-main') || window
+    scroller.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(place) } }, { passive: true })
+    if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(canvas)
+    window.addEventListener('hashchange', () => setTimeout(draw, 0))
+    draw()
+  })
+}

@@ -115,7 +115,9 @@ test('record text cannot inject Mermaid syntax or fieldbook markup', t => {
   const html = path.join(dir, 'report', 'fb.html')
   assert.equal(run('dashboard', '--current', '--out', html).status, 0)
   const page = fs.readFileSync(html, 'utf8')
-  assert.match(page, /class="fb-map-svg"/)
+  assert.match(page, /class="fb-map-stage"/)
+  assert.match(page, /<script type="application\/json" class="fb-map-data">/)
+  assert.doesNotMatch(page.split('class="fb-map-data">')[1].split('<\/script>')[0], /</)
   assert.doesNotMatch(page, /<img src=x/)
 })
 
@@ -245,4 +247,13 @@ test('graph MCP keeps large exports valid and refuses symlinks out of the root',
   const exported = JSON.parse(res[0].result.content[0].text)
   assert.equal(exported.tooLarge, true)
   assert.ok(res[1].result.isError && res[2].result.isError)
+})
+
+test('a team in the terms table stays a team, never an unknown person', t => {
+  const terrain = FILES['terrain.md'].replace('| Vendor | Procurement | contracted supplier | |', '| Vendor | Procurement | contracted supplier | |\n| Invoice | Onboarding | intake record | Raj, call 2026-12-01 |')
+  const { run } = sandbox(t, { 'terrain.md': terrain })
+  const g = JSON.parse(run('graph', '--json').stdout)
+  const node = g.nodes.find(n => n.label === 'Onboarding')
+  assert.equal(node.type, 'role')
+  assert.equal(g.gaps.some(x => x.kind === 'unknown-person'), false)
 })

@@ -155,7 +155,8 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
       const viaLead = match(lead)
       if (viaLead) return tagRole(viaLead, usage)
     }
-    if (looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
+    // The terms table names a team or system, never a person to look up.
+    if (usage !== 'uses term' && looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
     return g.node('role', name, { files: [file], roles: [usage] })
   }
   // A cell may name several parties: "FDE + Denise", "Sam / compliance".
@@ -335,6 +336,8 @@ function graphGaps(graph) {
       kind: 'unknown-person',
       file: 'stakeholders.md',
       ids: outsiders.map(n => n.id),
+      title: outsiders.length === 1 ? `${outsiders[0].label} is not in stakeholders.md` : `${outsiders.length} named people are not in stakeholders.md`,
+      fix: 'Add them to stakeholders.md, or correct the name where it is used.',
       text: `${outsiders.length} person(s) named as ${[...new Set(outsiders.flatMap(n => n.roles || []))].join(', ') || 'a party'} are not in stakeholders.md (e.g. "${outsiders[0].label}") - add them or correct the name`,
     })
   }
@@ -345,6 +348,8 @@ function graphGaps(graph) {
         kind: 'two-systems',
         file: 'terrain.md',
         ids: [m.id, ...m.systems],
+        title: `${byId.get(m.id).label} has ${m.systems.length} systems of record`,
+        fix: 'Add a conflict row in terrain.md that says which system wins and who decides.',
         text: `"${byId.get(m.id).label}" has ${m.systems.length} systems of record (${m.systems.map(s => byId.get(s).label).join(', ')}) and no conflict row - record which one wins and who decides in terrain.md ## Domain map`,
       })
     }
@@ -356,6 +361,8 @@ function graphGaps(graph) {
       kind: 'conflict-no-decider',
       file: 'terrain.md',
       ids: undecided.map(n => n.id),
+      title: undecided.length === 1 ? `Nobody decides "${undecided[0].label}"` : `${undecided.length} open conflicts have nobody who decides`,
+      fix: 'Fill Who decides in the conflicts table in terrain.md.',
       text: `${undecided.length} open conflict(s) name nobody who decides (e.g. "${undecided[0].label}") - fill Who decides in terrain.md`,
     })
   }
@@ -365,6 +372,8 @@ function graphGaps(graph) {
       kind: 'domain-no-evidence',
       file: 'terrain.md',
       ids: [...new Set(unsourced.map(r => r.id))],
+      title: unsourced.length === 1 ? `${unsourced[0].label} cites no evidence` : `${unsourced.length} domain map rows cite no evidence`,
+      fix: 'Add who said it, or where it was seen, in terrain.md.',
       text: `${unsourced.length} domain map row(s) cite no evidence (e.g. "${unsourced[0].label}") - add who said it or where it was seen`,
     })
   }
