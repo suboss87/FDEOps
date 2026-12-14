@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.7.0 - 2026-12-14
 
 - New `fde graph`: a read-only map of the customer record. It links the outcome, people, decisions, deliverables, risks, assumptions, the customer's terms, systems of record and evidence, using only table cells, approval stamps, owner lines and source tags. Links from unconfirmed cells are marked; `--about` looks up one topic and says `NOT IN THE RECORD` when nothing matches; `--json` and `--mermaid` export it.
 - `fde doctor` reports gaps that show only across files: people named as approver, accepter, owner or decider who are not in `stakeholders.md`, a term with two systems of record and no conflict row, an open conflict with nobody who decides, and domain map rows with no evidence.
