@@ -695,7 +695,7 @@ function findUnicodeDashes(dir, acc = []) {
     if (e.name === '.git' || e.name === 'node_modules' || e.name === '.agents') continue
     const p = path.join(dir, e.name)
     if (e.isDirectory()) findUnicodeDashes(p, acc)
-    else if (e.name === 'session.cast' || e.name === 'session.gif') continue
+    else if (e.name === 'session.cast' || /\.(gif|png|jpe?g|webp|mp4)$/i.test(e.name)) continue // binary media, not prose
     else {
       let t
       try { t = fs.readFileSync(p, 'utf8') } catch { continue }

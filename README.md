@@ -89,7 +89,7 @@ For ongoing work, a local Markdown record at `~/fde-engagements/<customer>/.fde/
 ![Engagement map in the fieldbook for a fictional bank's KYC onboarding record: gaps, a selected term and the source of each link](media/engagement-map.gif)
 
 - **Gaps first.** The map lists what the record cannot answer yet: a term with two systems of record, a conflict that nobody decides, a row with no evidence. `fde doctor` reports the same gaps.
-- **Select to trace.** Select an item to see each link, its status and the file it comes from.
+- **Select to trace.** Select an item to see each link, its status and the file it comes from. **Expand** shows the whole map in the window; arrow keys move between items.
 - **For your agent.** A read-only local MCP server, `fdeops-graph`, answers questions from the same graph. When nothing matches, it says `NOT IN THE RECORD`, so the agent does not guess.
 
 ```bash

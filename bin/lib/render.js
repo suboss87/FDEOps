@@ -157,6 +157,20 @@ strong{font-weight:600}
 .fb-map-chip[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
 .fb-map-find{flex:0 1 220px;min-width:140px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12.5px;outline:none}
 .fb-map-find:focus{border-color:var(--accent)}
+.fb-map-expand{margin-left:auto;align-self:center;border:1px solid var(--line);border-radius:8px;padding:4px 11px;background:var(--panel);color:var(--ink);font-size:12px;cursor:pointer;line-height:1.4}
+.fb-map-expand:hover{border-color:var(--ink-faint)}
+.fb-map-expand:focus-visible,.fb-map-chip:focus-visible,.fb-gap-show:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fb-map.is-expanded{position:fixed;inset:0;z-index:40;margin:0;padding:20px 28px 28px;background:var(--bg);overflow:auto;border:none;border-radius:0}
+.fb-map.is-expanded .fb-map-lede{display:none}
+.fb-map.is-expanded>.fb-sec-row{position:sticky;top:-20px;z-index:2;margin:-20px -28px 12px;padding:14px 28px 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+.fb-map.is-expanded .fb-map-list li.is-extra{display:block}
+.fb-map.is-expanded .fb-map-more{display:none}
+.fb-map.is-expanded .fb-map-stage{grid-template-columns:minmax(0,1fr) 340px}
+.fb-map.is-expanded .fb-map-cols{gap:0 64px}
+.fb-map.is-expanded .fb-map-label{-webkit-line-clamp:3}
+.fb-map.is-expanded .fb-map-detail,.fb-map.is-expanded.has-detail .fb-map-detail{position:sticky;top:56px;right:auto;width:auto;max-height:calc(100vh - 80px);box-shadow:none}
+.fb-map.is-expanded .fb-map-expand{border-color:var(--accent);background:var(--accent-bg)}
+html.fb-map-open .fb-main{overflow:hidden}
 .fb-map-legend{margin-left:auto;display:flex;gap:14px;font-family:'Geist Mono',monospace;font-size:11px;color:var(--ink-faint)}
 .fb-map-legend .lg{display:inline-flex;align-items:center;gap:6px}
 .fb-map-legend .lg::before{content:"";display:inline-block;width:18px;height:0;border-top:1.5px solid var(--ink-faint)}
@@ -214,7 +228,7 @@ strong{font-weight:600}
 @media (max-width:1180px){.fb-map-stage{grid-template-columns:1fr}.fb-map-detail{position:static;max-height:none}}
 @media (max-width:760px){.fb-map-cols{grid-template-columns:1fr 1fr;gap:18px 18px}.fb-map-lines{display:none}.fb-map-legend{margin-left:0}}
 @media (prefers-reduced-motion:reduce){.fb-map-node,.fb-map-edge{transition:none}}
-@media print{.fb-map-bar,.fb-map-detail,.fb-map-more,.fb-gap-show,.fb-map-lines{display:none}.fb-map.is-focus .fb-map-node{opacity:1}.fb-map-stage{grid-template-columns:1fr}.fb-map-list li.is-extra{display:block}}
+@media print{.fb-map-expand,.fb-map-bar,.fb-map-detail,.fb-map-more,.fb-gap-show,.fb-map-lines{display:none}.fb-map.is-focus .fb-map-node{opacity:1}.fb-map-stage{grid-template-columns:1fr}.fb-map-list li.is-extra{display:block}}
 .fb-grid-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px 40px;margin-top:22px}
 .fb-grid-wrap .fb-block{margin-top:0}
 .fb-top-grid{display:grid;grid-template-columns:1fr 280px;gap:0 32px;align-items:stretch}
@@ -531,7 +545,7 @@ ${gaps.map(g => `<li class="fb-gap"><span class="fb-gap-badge">Gap</span><span c
 </ul>` : ''
   const counts = Object.fromEntries(MAP_COLUMNS.map(c => [c.key, columns.find(x => x.key === c.key).list.length]))
   return `<section class="fb-block fb-map" data-map aria-label="Engagement map">
-<div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links${gaps.length ? ` · <span class="t-amber">${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}</span>` : ''}</span></div>
+<div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links${gaps.length ? ` · <span class="t-amber">${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}</span>` : ''}</span><button type="button" class="fb-map-expand" aria-pressed="false" title="Show the whole map in the window">Expand</button></div>
 <p class="fb-map-lede">How the people, work, customer terms and systems in this record connect. Select an item to see each link and where it comes from. The map shows what the record says, not what is true.</p>
 ${gapCards}
 <div class="fb-map-bar">
@@ -541,7 +555,7 @@ ${gapCards}
 </div>
 <div class="fb-map-stage">
 <div class="fb-map-canvas"><svg class="fb-map-lines" aria-hidden="true" focusable="false"></svg><div class="fb-map-cols">${cols}</div></div>
-<aside class="fb-map-detail" aria-label="Selected item"><p class="fb-map-hint">Select an item to see its links.<br><span>Esc clears the selection.</span></p></aside>
+<aside class="fb-map-detail" aria-label="Selected item"><p class="fb-map-hint">Select an item to see its links.<br><span>Arrow keys move between items. Esc clears the selection.</span></p></aside>
 </div>
 ${hidden.length ? `<p class="fb-muted">Not drawn: ${escapeHtml(hidden.join(', '))}. Run fde graph for the full list.</p>` : ''}
 <script type="application/json" class="fb-map-data">${json}</script>

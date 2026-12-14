@@ -112,7 +112,7 @@ module.exports = function fieldbookMap() {
       if (!info) return
       selected = id
       also = []
-      map.classList.toggle('has-detail', inView)
+      map.classList.toggle('has-detail', inView || expanded())
       place()
       const target = nodes.get(id)
       const col = target && target.closest('.fb-map-col')
@@ -126,8 +126,13 @@ module.exports = function fieldbookMap() {
       const list = el('ul', 'fb-map-d-links')
       const mine = edges.filter(e => e.from === id || e.to === id).sort((a, b) => (a.from === id ? 0 : 1) - (b.from === id ? 0 : 1) || Number(b.recorded) - Number(a.recorded))
       if (!mine.length) list.appendChild(el('li', 'fb-map-d-row', 'No links in the record yet.'))
+      const seen = new Set()
       for (const e of mine) {
         const other = e.from === id ? e.to : e.from
+        // Two rows can record the same link, or a symmetric link both ways; show it once.
+        const key = [other, e.from === id ? e.rel : (REVERSE[e.rel] || e.rel), e.recorded, e.file].join('\u0000')
+        if (seen.has(key)) continue
+        seen.add(key)
         const li = el('li'), button = el('button')
         button.type = 'button'
         button.appendChild(el('span', 'fb-map-d-rel' + (e.recorded ? '' : ' is-unconfirmed'), (e.from === id ? e.rel : (REVERSE[e.rel] || e.rel)) + (e.recorded ? '' : ' · unconfirmed')))
@@ -167,7 +172,9 @@ module.exports = function fieldbookMap() {
       if (event.key !== 'Escape' || !visible(canvas)) return
       const inside = event.target instanceof Node && map.contains(event.target)
       if (inside) event.stopPropagation()
-      if (inside || selected) { find.value = ''; clear() }
+      // Esc first clears the selection or search, then leaves the expanded view.
+      if (selected || find.value) { find.value = ''; clear() } else if (expanded()) setExpanded(false)
+      else if (inside) clear()
     }, true)
     chips.forEach(chip => chip.addEventListener('click', () => {
       chips.forEach(c => c.setAttribute('aria-pressed', String(c === chip)))
@@ -204,12 +211,56 @@ module.exports = function fieldbookMap() {
       draw()
       reveal(nodes.get(ids[0]), 'center')
     }))
+    // Expand: the whole map in the window, every item shown.
+    const expand = map.querySelector('.fb-map-expand')
+    const expanded = () => map.classList.contains('is-expanded')
+    function setExpanded(on) {
+      if (!expand || on === expanded()) return
+      map.classList.toggle('is-expanded', on)
+      document.documentElement.classList.toggle('fb-map-open', on)
+      expand.setAttribute('aria-pressed', String(on))
+      expand.textContent = on ? 'Close' : 'Expand'
+      expand.title = on ? 'Back to the client view' : 'Show the whole map in the window'
+      map.classList.toggle('has-detail', !!selected && (on || inView))
+      place()
+      draw()
+      if (on) map.scrollTop = 0
+      else map.scrollIntoView({ block: 'start' })
+      expand.focus({ preventScroll: true })
+    }
+    if (expand) expand.addEventListener('click', () => setExpanded(!expanded()))
+    window.addEventListener('hashchange', () => setExpanded(false))
+    // Arrow keys move between items: up and down in a column, left and right
+    // to the nearest item in the next column that has items.
+    const cols = Array.from(map.querySelectorAll('.fb-map-col'))
+    const shown = col => Array.from(col.querySelectorAll('.fb-map-node')).filter(visible)
+    map.addEventListener('keydown', event => {
+      const node = event.target.closest && event.target.closest('.fb-map-node')
+      if (!node || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      const col = node.closest('.fb-map-col')
+      let next = null
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const list = shown(col), i = list.indexOf(node)
+        next = list[i + (event.key === 'ArrowDown' ? 1 : -1)]
+      } else {
+        const step = event.key === 'ArrowRight' ? 1 : -1
+        const y = node.getBoundingClientRect().top
+        for (let c = cols.indexOf(col) + step; c >= 0 && c < cols.length && !next; c += step) {
+          const list = shown(cols[c])
+          if (list.length) next = list.reduce((best, n) => Math.abs(n.getBoundingClientRect().top - y) < Math.abs(best.getBoundingClientRect().top - y) ? n : best)
+        }
+      }
+      if (!next) return
+      event.preventDefault()
+      next.focus()
+      next.scrollIntoView({ block: 'nearest' })
+    })
     // The pinned drawer only shows while the map is on screen.
     let inView = true
     if (window.IntersectionObserver) {
       new IntersectionObserver(entries => {
         inView = entries[entries.length - 1].isIntersecting
-        map.classList.toggle('has-detail', inView && !!selected)
+        map.classList.toggle('has-detail', (inView || expanded()) && !!selected)
         place()
       }).observe(canvas)
     }
@@ -217,7 +268,7 @@ module.exports = function fieldbookMap() {
     let ticking = false
     const place = () => {
       ticking = false
-      if (!map.classList.contains('has-detail')) { detail.style.top = ''; detail.style.maxHeight = ''; return }
+      if (!map.classList.contains('has-detail') || expanded()) { detail.style.top = ''; detail.style.maxHeight = ''; return }
       const top = Math.max(84, Math.round(canvas.getBoundingClientRect().top))
       detail.style.top = top + 'px'
       detail.style.maxHeight = Math.max(160, window.innerHeight - top - 16) + 'px'
