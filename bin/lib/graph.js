@@ -155,7 +155,9 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
       const viaLead = match(lead)
       if (viaLead) return tagRole(viaLead, usage)
     }
-    // The terms table names a team or system, never a person to look up.
+    // The terms table names a team or system, never a new person. It may
+    // name someone the record already holds as a person.
+    if (usage === 'uses term' && g.nodes.get(`person:${slug(name)}`)) return tagRole(`person:${slug(name)}`, usage)
     if (usage !== 'uses term' && looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
     return g.node('role', name, { files: [file], roles: [usage] })
   }
@@ -274,17 +276,12 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     if (present(e.evidence)) g.edge(id, 'evidence', evidence(e.evidence, 'terrain.md'), { file: 'terrain.md', status: unconfirmed ? 'unconfirmed' : 'recorded' })
     else { g.nodes.get(id).evidenceMissing = true; unsourcedRows.push({ id, label }) }
   }
+  const termRows = []
   for (const t of input.terms || []) {
     const term = present(t.term)
     if (!term) continue
     const entity = g.nodes.get(`entity:${slug(term)}`) ? `entity:${slug(term)}` : g.node('term', term, { files: ['terrain.md'] })
-    const where = present(t.where)
-    if (where) {
-      const target = party(where, 'terrain.md', 'uses term')
-      if (!target.length) continue
-      g.edge(entity, 'means', target, { file: 'terrain.md', note: present(t.meaning) || '', status: present(t.evidence) ? 'recorded' : 'unconfirmed' })
-    }
-    if (!present(t.evidence)) unsourcedRows.push({ id: entity, label: where ? `${term} (${where})` : term })
+    termRows.push({ t, term, entity })
   }
   let index = null
   const wordsOnly = text => String(text).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -301,6 +298,17 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     for (const [needle, target] of termIndex()) {
       if (padded.includes(needle)) g.edge(id, 'about', target, { file: 'terrain.md' })
     }
+  }
+  // Term links come after conflicts, so a name that decides a conflict is
+  // already a person when the terms table names it in Where.
+  for (const { t, term, entity } of termRows) {
+    const where = present(t.where)
+    if (where) {
+      const target = party(where, 'terrain.md', 'uses term')
+      if (!target.length) continue
+      g.edge(entity, 'means', target, { file: 'terrain.md', note: present(t.meaning) || '', status: present(t.evidence) ? 'recorded' : 'unconfirmed' })
+    }
+    if (!present(t.evidence)) unsourcedRows.push({ id: entity, label: where ? `${term} (${where})` : term })
   }
 
   // Internal keys are slugs of record text. Published ids are opaque

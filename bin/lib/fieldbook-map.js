@@ -13,6 +13,8 @@ module.exports = function fieldbookMap() {
     'owned by': 'owns', 'related to': 'related to', 'serves': 'served by', 'signed off by': 'signs off',
     'source': 'source for', 'system of record': 'system of record for',
   }
+  // Outgoing wording where the plain relation reads wrong from the item.
+  const FORWARD = { 'means': 'meaning for' }
   const maps = Array.from(document.querySelectorAll('[data-map]'))
   maps.forEach(map => {
     const source = map.querySelector('.fb-map-data')
@@ -20,7 +22,9 @@ module.exports = function fieldbookMap() {
     let data
     try { data = JSON.parse(source.textContent) } catch (_) { return }
     const canvas = map.querySelector('.fb-map-canvas')
-    const svg = map.querySelector('.fb-map-lines')
+    const svg = map.querySelector('.fb-map-lines:not(.fb-map-lines-top)')
+    // Highlighted links draw above the items; the rest stay behind them.
+    const upper = map.querySelector('.fb-map-lines-top') || svg
     const detail = map.querySelector('.fb-map-detail')
     const hint = Array.from(detail.childNodes).map(n => n.cloneNode(true))
     const resetDetail = () => detail.replaceChildren(...hint.map(n => n.cloneNode(true)))
@@ -36,8 +40,7 @@ module.exports = function fieldbookMap() {
     function draw() {
       const box = canvas.getBoundingClientRect()
       if (!box.width) return
-      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
-      svg.replaceChildren()
+      for (const layer of [svg, upper]) { layer.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`); layer.replaceChildren() }
       paths = []
       for (const edge of edges) {
         const a = nodes.get(edge.from), b = nodes.get(edge.to)
@@ -83,6 +86,8 @@ module.exports = function fieldbookMap() {
       for (const { edge, path } of paths) {
         const hit = focus.has(edge.from) || focus.has(edge.to)
         path.classList.toggle('is-on', hit)
+        const layer = hit ? upper : svg
+        if (path.parentNode !== layer) layer.appendChild(path)
         if (hit) { near.add(edge.from); near.add(edge.to) }
       }
       if (selected) [selected, ...also].forEach(id => on.add(id))
@@ -135,7 +140,7 @@ module.exports = function fieldbookMap() {
         seen.add(key)
         const li = el('li'), button = el('button')
         button.type = 'button'
-        button.appendChild(el('span', 'fb-map-d-rel' + (e.recorded ? '' : ' is-unconfirmed'), (e.from === id ? e.rel : (REVERSE[e.rel] || e.rel)) + (e.recorded ? '' : ' · unconfirmed')))
+        button.appendChild(el('span', 'fb-map-d-rel' + (e.recorded ? '' : ' is-unconfirmed'), (e.from === id ? (FORWARD[e.rel] || e.rel) : (REVERSE[e.rel] || e.rel)) + (e.recorded ? '' : ' · unconfirmed')))
         button.appendChild(document.createTextNode((data.nodes[other] || {}).label || other))
         if (e.note) button.appendChild(el('span', 'fb-map-d-note', e.note))
         if (e.file) button.appendChild(el('span', 'fb-map-d-src', 'from ' + e.file))

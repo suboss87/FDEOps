@@ -257,3 +257,16 @@ test('a team in the terms table stays a team, never an unknown person', t => {
   assert.equal(node.type, 'role')
   assert.equal(g.gaps.some(x => x.kind === 'unknown-person'), false)
 })
+
+test('a person who decides a conflict and appears in the terms table is one item', t => {
+  const terrain = FILES['terrain.md']
+    .replace('| Vendor | Procurement | contracted supplier | |', '| Vendor | Procurement | contracted supplier | |\n| Invoice | Denise Varga | the PDF she approves | Raj, call 2026-12-01 |')
+    .replace('| Approval limit for urgent invoices | AP lead vs policy doc | |', '| Approval limit for urgent invoices | AP lead vs policy doc | Denise Varga |')
+  const { run } = sandbox(t, { 'terrain.md': terrain })
+  const g = JSON.parse(run('graph', '--json').stdout)
+  const denise = g.nodes.filter(n => n.label === 'Denise Varga')
+  assert.equal(denise.length, 1)
+  assert.equal(denise[0].type, 'person')
+  const means = g.edges.filter(e => e.rel === 'means' && e.to === denise[0].id)
+  assert.equal(means.length, 1)
+})
