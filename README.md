@@ -75,8 +75,6 @@ Each skill answers a failure I have seen on customer work. An AI coding agent ma
 
 Between these, [options](skills/options/SKILL.md) and [plan](skills/plan/SKILL.md) choose and sequence an approach, and [build](skills/build/SKILL.md), [debug](skills/debug/SKILL.md) and [review](skills/review/SKILL.md) do the engineering.
 
-**Tested blind** against a plain AI agent on customer-delivery tasks.
-
 <a name="keep-a-customer-record"></a>
 <a name="how-skills-work"></a>
 
