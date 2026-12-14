@@ -349,7 +349,7 @@ A link from a cell marked `reading`, `conflict`, `claimed` or `pending` is **unc
 
 `fde doctor` adds the gaps that show only when the record is read as a whole: a person named as approver, accepter, owner or decider who is not in `stakeholders.md`; a term with two systems of record and no conflict row; an open conflict with nobody who decides; and domain map rows with no evidence. `fde dashboard` draws the same map in each client view: the gaps are listed first, and each one has a **Show** button. Select an item to see its links, whether each is recorded or unconfirmed, and the file each one comes from. Use the group buttons or **Find in map** to narrow the view. **Expand** shows the whole map in the window, with every item. Arrow keys move between items; Esc clears the selection, then closes the expanded view.
 
-Agents can query the graph through the read-only `fdeops-graph` MCP server (`mcp/fdeops-graph`): `graph_overview`, `graph_lookup`, `graph_why`, `graph_gaps` and `graph_export`. Each tool runs the local `fde graph` or `fde recall` command, so `<private>` blocks stay out and masking applies. No tool writes to the record.
+Agents can query the graph through the read-only `fdeops-graph` MCP server (`mcp/fdeops-graph`): `graph_overview`, `graph_lookup`, `graph_why`, `graph_gaps` and `graph_export`. Each tool runs the local `fde graph` or `fde recall` command, so `<private>` blocks stay out and masking applies. No tool writes to the record. Setup: [`mcp/fdeops-graph/README.md`](../mcp/fdeops-graph/README.md).
 
 ## Sponsor readout and successor packet
 
