@@ -82,6 +82,22 @@ Between these, [options](skills/options/SKILL.md) and [plan](skills/plan/SKILL.m
 
 For ongoing work, a local Markdown record at `~/fde-engagements/<customer>/.fde/` carries decisions, evidence and next steps between sessions. The coordinator retrieves relevant context and prepares consequential updates for your review. Use [debrief](skills/debrief/SKILL.md) after meetings and [switch-clients](skills/switch-clients/SKILL.md) when changing customers. [How records work](docs/USAGE.md).
 
+## See how the engagement connects
+
+`fde graph` builds a map from the record: people, decisions, deliverables, the customer's terms, systems of record and evidence. Each link comes from a table cell, an approval stamp, an owner line or a source tag. Prose never creates a link. A link that rests on an unconfirmed cell is dashed.
+
+![Engagement map in the fieldbook for a fictional bank's KYC onboarding record: gaps, a selected term and the source of each link](media/engagement-map.gif)
+
+- **Gaps first.** The map lists what the record cannot answer yet: a term with two systems of record, a conflict that nobody decides, a row with no evidence. `fde doctor` reports the same gaps.
+- **Select to trace.** Select an item to see each link, its status and the file it comes from. **Expand** shows the whole map in the window; arrow keys move between items.
+- **For your agent.** A read-only local MCP server, `fdeops-graph`, answers questions from the same graph. When nothing matches, it says `NOT IN THE RECORD`, so the agent does not guess.
+
+```bash
+npx fdeops graph --gaps
+npx fdeops graph --about "customer"
+npx fdeops dashboard --current --open
+```
+
 ## Other ways in
 
 Claude Code, Codex CLI and GitHub Copilot CLI can install FDEOps as a plugin instead: [commands for each agent](docs/install.md#install-by-agent).

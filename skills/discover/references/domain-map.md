@@ -40,7 +40,7 @@ Record each disagreement once, with the person who can settle it:
 
 ## Where it lives
 
-In a bound engagement, propose rows for `terrain.md` under `## Domain map`; add the section if the file lacks it. Find existing rows with `fde recall <term>`. For standalone work, return the map in the conversation or the requested document.
+In a bound engagement, propose rows for `terrain.md` under `## Domain map`; add the section if the file lacks it. Find existing rows with `fde recall <term>`. `fde graph --about <term>` shows how a term links to its system of record, the people who change it and open conflicts; `fde graph --gaps` lists terms with two systems of record and no conflict row, conflicts with nobody who decides, and rows with no evidence. For standalone work, return the map in the conversation or the requested document.
 
 ## Use it downstream
 

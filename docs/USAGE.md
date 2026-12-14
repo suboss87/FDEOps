@@ -215,6 +215,9 @@ fde ingest list                   # staged items
 fde ingest propose <id>           # → .debrief-propose (same smart path)
 fde ingest apply                  # after confirm - same as debrief --apply
 fde doctor                        # check the fieldbook for gaps
+fde graph                         # read-only map: people, decisions, deliverables, terms, systems, evidence
+fde graph --about "vendor"        # one topic and its links, or NOT IN THE RECORD
+fde graph --mermaid               # diagram text; unconfirmed links dashed
 fde prep "sponsor sync"           # walk-in brief from existing memory
 fde log decision "…"
 fde log contact "…" --signal amber
@@ -329,6 +332,24 @@ The active engagement identity is reserved ahead of the excerpts, including comp
 A receipt is dated evidence supporting a claim. Short receipts retain a matched decision’s surrounding attribution, rationale and status, plus all explicit source references, with a warning when an excerpt or attribution is shortened. A value ledger tracks promised, measured and accepted outcomes; signal history records dated stakeholder observations, not inferred motives. Untouched template guidance is excluded from receipt matches. Sources remain recorded attributions, not proof of customer approval.
 
 Measure the synthetic long-history behavior with `node evals/context-budget/check.js`. This reports bytes and matching records; it does not claim improved model accuracy or time saved.
+
+## Engagement graph
+
+The record already states who decides, what was agreed, what was accepted, what each customer term means and which system owns each record. `fde graph` joins those facts into one read-only map. It reads only structured places: table cells in `stakeholders.md`, `delivery.md`, `risks.md`, `assumptions.md` and `terrain.md`, `[approved: Name date]` stamps, `- Owner:` lines and source tags in `decisions.md`, and the signer in `success.md`. It never links two facts from prose, never merges two names by similarity, and never writes.
+
+```bash
+fde graph                      # the whole map, with gaps
+fde graph --about "approval"   # matching items and their links (--hops 2 for wider)
+fde graph --gaps               # only the gaps
+fde graph --json               # nodes, links, gaps for scripts and agents
+fde graph --mermaid            # a diagram; dashed links rest on an unconfirmed cell
+```
+
+A link from a cell marked `reading`, `conflict`, `claimed` or `pending` is **unconfirmed**. A name that matches no row in `stakeholders.md` stays a separate item and is reported as a gap. A lookup that matches nothing prints `NOT IN THE RECORD`: ask the customer or record the fact; do not guess.
+
+`fde doctor` adds the gaps that show only when the record is read as a whole: a person named as approver, accepter, owner or decider who is not in `stakeholders.md`; a term with two systems of record and no conflict row; an open conflict with nobody who decides; and domain map rows with no evidence. `fde dashboard` draws the same map in each client view: the gaps are listed first, and each one has a **Show** button. Select an item to see its links, whether each is recorded or unconfirmed, and the file each one comes from. Use the group buttons or **Find in map** to narrow the view. **Expand** shows the whole map in the window, with every item. Arrow keys move between items; Esc clears the selection, then closes the expanded view.
+
+Agents can query the graph through the read-only `fdeops-graph` MCP server (`mcp/fdeops-graph`): `graph_overview`, `graph_lookup`, `graph_why`, `graph_gaps` and `graph_export`. Each tool runs the local `fde graph` or `fde recall` command, so `<private>` blocks stay out and masking applies. No tool writes to the record.
 
 ## Sponsor readout and successor packet
 

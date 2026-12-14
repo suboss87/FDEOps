@@ -126,6 +126,16 @@ function createMasking(root, { custom = true } = {}) {
 
 // CLI output is finite, not an interactive stream. Buffer to catch identifiers
 // split across writes, including multiline credentials. Never fall back to raw.
+// A pipe takes about 64 KB per write. writeSync can write part of the buffer,
+// or fail with EAGAIN on a non-blocking pipe; keep writing until all is out.
+function writeAll(fd, text) {
+  const data = Buffer.from(text)
+  let offset = 0
+  while (offset < data.length) {
+    try { offset += fs.writeSync(fd, data, offset, data.length - offset) }
+    catch (error) { if (error.code !== 'EAGAIN') throw error; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5) }
+  }
+}
 function protectOutput(masking, { maxBytes } = {}) {
   const buffers = ['', ''], decoders = [new StringDecoder('utf8'), new StringDecoder('utf8')]
   let overflow = false
@@ -151,7 +161,7 @@ function protectOutput(masking, { maxBytes } = {}) {
         if (open > body.lastIndexOf(']]')) body = body.slice(0, open)
         output[0] = body + notice
       }
-      output.forEach((text, i) => { if (text) fs.writeSync(i + 1, text) })
+      output.forEach((text, i) => { if (text) writeAll(i + 1, text) })
     } catch (_) { process.exitCode = 1; fs.writeSync(2, FAIL + '\n') }
   })
 }

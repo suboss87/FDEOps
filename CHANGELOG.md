@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New `fde graph`: a read-only map of the customer record. It links the outcome, people, decisions, deliverables, risks, assumptions, the customer's terms, systems of record and evidence, using only table cells, approval stamps, owner lines and source tags. Links from unconfirmed cells are marked; `--about` looks up one topic and says `NOT IN THE RECORD` when nothing matches; `--json` and `--mermaid` export it.
+- `fde doctor` reports gaps that show only across files: people named as approver, accepter, owner or decider who are not in `stakeholders.md`, a term with two systems of record and no conflict row, an open conflict with nobody who decides, and domain map rows with no evidence.
+- New read-only `fdeops-graph` MCP server so coding agents can query the graph: overview, lookup, why, gaps and export. It runs the local CLI, so redaction and masking apply, and it never writes.
+- The fieldbook has an interactive engagement map in each client view. Gaps are listed first, with a Show button. Select an item to see each link, its status and the file it comes from. Filter by group or find an item by name. Expand shows the whole map in the window, and arrow keys move between items. Unconfirmed links are dashed and gaps are amber. It works offline, with no external script or library.
+- Masked CLI output now writes fully to a pipe. Before this change, output over 64 KB could stop early when another program read it.
+
 ## 5.6.0 - 2026-12-08
 
 - New task skill `build-or-not`: a desk check of one AI idea before build time. It tries plain code, one model call or an existing product first, then checks the shape of the work, value at real volume, error tolerance, layered checks, allowed actions and durability. It ends with build, delay, redirect or backlog.

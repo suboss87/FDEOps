@@ -39,6 +39,7 @@ const vault = require('./lib/vault')
 const context = require('./lib/context')
 const { sourceReference, sourceReferences, hasSource, datedDecisions } = require('./lib/provenance')
 const { deliverySummary } = require('./lib/delivery-gaps')
+const graphLib = require('./lib/graph')
 
 const HOME = os.homedir()
 // FDEOPS_ENGAGEMENTS_ROOT isolates init/status/dashboard (and the registry) for
@@ -3171,6 +3172,10 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
   }
   const reality = parseReality(readClean(eng, 'reality.md'), 220)
   if (reality.missing) issues.push(reality.missing)
+  // Joined-record checks: links that only show once people, decisions,
+  // ledger and domain map are read together. Unreadable shapes skip quietly;
+  // the file checks above already report them.
+  try { for (const gap of engagementGraph(eng).gaps) issues.push(gap.text) } catch (_) {}
   issues.push(...changeReviewIssues(eng))
   return issues
 }
@@ -3470,6 +3475,127 @@ function recordDigest(eng) {
   const decisions = datedDecisions(readClean(eng, 'decisions.md')).slice(-2)
   for (const d of decisions) lines.push(`  decided: ${formatDecisionRecord(d.text)}; source: ${previewLine(sourceReference(d.text) || '(missing)', 100)}`)
   return ['RECORD (read-only - success, delivery, decisions)', ...lines]
+}
+
+// ---------- graph (derived, read-only view over the record) ----------
+// Every table inside one section, keyed by its header row. The domain map
+// holds three tables under one heading; parseMdTable stops at the first.
+function tablesInSection(md, heading) {
+  const body = stripTemplateNoise(sectionBody(md, heading, { lastNonEmpty: true }))
+  const tables = []
+  let block = []
+  const flush = () => { if (block.length) { const t = parseMdTable(block.join('\n')); if (t) tables.push(t) } block = [] }
+  for (const raw of body.split('\n')) {
+    if (/^\s*\|/.test(raw)) block.push(raw)
+    else flush()
+  }
+  flush()
+  return tables
+}
+function tableRecords(table, spec) {
+  if (!table) return []
+  const idx = Object.fromEntries(Object.entries(spec).map(([k, rx]) => [k, colIndex(table.headers, rx)]))
+  return table.rows.map(row => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, i === -1 ? '' : String(row[i] || '').trim()])))
+}
+// One entry per table row by full name. extractStakeholders keys people by
+// first name for trust signals, so two people called Sam would collapse there.
+function graphStakeholders(eng) {
+  const table = parseMdTable(readClean(eng, 'stakeholders.md'))
+  const signals = extractStakeholders(eng)
+  const out = []
+  if (table) {
+    const nameIdx = colIndex(table.headers, /name|who/i)
+    const roleIdx = colIndex(table.headers, /^role$/i)
+    if (nameIdx !== -1) {
+      for (const row of table.rows) {
+        const name = String(row[nameIdx] || '').trim()
+        if (!name) continue
+        const match = signals.find(p => p.name === name)
+        out.push({ name, role: roleIdx === -1 ? '' : String(row[roleIdx] || '').trim(), signal: match ? match.signal : undefined })
+      }
+    }
+  }
+  for (const p of signals) if (p.source === 'signal' && !out.some(o => o.name === p.name)) out.push(p)
+  return out
+}
+function graphInputs(eng) {
+  const success = stripTemplateNoise(readClean(eng, 'success.md'))
+  const field = label => ((success.match(new RegExp('^\\*\\*' + label + ':\\*\\*[^\\S\\n]*(.*)$', 'mi')) || [])[1] || '').trim()
+  const risksMd = stripTemplateNoise(readClean(eng, 'risks.md')).split(/^#{1,6}\s+Retired\b/im)[0]
+  const riskTable = parseMdTable(risksMd)
+  const terrain = readClean(eng, 'terrain.md')
+  const domain = tablesInSection(terrain, 'Domain map')
+  const pick = rx => domain.find(t => rx.test(t.headers[0] || ''))
+  const opTable = tablesInSection(terrain, 'Operating map')[0]
+  const assumptionTable = parseMdTable(stripTemplateNoise(readClean(eng, 'assumptions.md')))
+  // Bounded work: a table past MAX_ROWS is read up to the cap and reported.
+  const truncated = []
+  const cap = (list, label) => { if (list.length > graphLib.MAX_ROWS) { truncated.push(`${graphLib.MAX_ROWS} in ${label}`); return list.slice(0, graphLib.MAX_ROWS) } return list }
+  const input = {
+    sourceReference,
+    acceptanceName: require('./lib/value-ledger').acceptanceName,
+    stakeholders: graphStakeholders(eng),
+    success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
+    decisions: datedDecisions(readClean(eng, 'decisions.md')),
+    valueRows: parseValueLedger(eng).rows,
+    risks: extractRisks(eng),
+    riskOwners: tableRecords(riskTable && colIndex(riskTable.headers, /^risk$/i) !== -1 ? riskTable : null, { risk: /^risk$/i, owner: /^owner$/i }),
+    assumptions: tableRecords(assumptionTable && colIndex(assumptionTable.headers, /^assumption$/i) !== -1 ? assumptionTable : null, { assumption: /^assumption$/i, status: /^status$/i, blast: /blast/i, evidence: /evidence/i }),
+    exceptions: tableRecords(opTable, { exception: /exception|break/i, notices: /notices/i, system: /system of record/i, evidence: /evidence/i }),
+    entities: tableRecords(pick(/^entity/i), { entity: /^entity/i, meaning: /^meaning$/i, identifier: /identifier/i, system: /system of record/i, related: /related/i, changedBy: /create|change/i, evidence: /evidence/i, status: /^status$/i }),
+    terms: tableRecords(pick(/^term$/i), { term: /^term$/i, where: /team|system/i, meaning: /meaning/i, evidence: /evidence/i }),
+    conflicts: tableRecords(pick(/^conflict$/i), { conflict: /^conflict$/i, sources: /sources/i, decider: /decides/i, next: /next/i, status: /status/i }),
+  }
+  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
+    input[key] = cap(input[key], label)
+  }
+  input.truncated = [...new Set(truncated)]
+  return input
+}
+// Labels are masked before they are cut, so a cut never splits an identifier
+// out of the masking pattern. The dashboard keeps its own report policy.
+function engagementGraph(eng, { mask = text => masking.mask(text) } = {}) {
+  return graphLib.buildGraph(graphInputs(eng), { subjectKey: signalSubjectKey, mask })
+}
+
+function cmdGraph(args = []) {
+  const eng = resolveEngagement()
+  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  const known = new Set(['--json', '--mermaid', '--gaps', '--about', '--hops'])
+  const bad = args.find((a, i) => a.startsWith('-') && !known.has(a) && !['--about', '--hops'].includes(args[i - 1]))
+  if (bad) { console.error(`unknown option ${bad}\nusage: fde graph [--json|--mermaid|--gaps] [--about <words> [--hops 1|2]]`); process.exit(2) }
+  let graph = engagementGraph(eng)
+  const aboutIdx = args.indexOf('--about')
+  if (aboutIdx !== -1) {
+    const query = args.slice(aboutIdx + 1).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--hops').join(' ').trim()
+    if (!query) { console.error('usage: fde graph --about <words> [--hops 1|2]'); process.exit(2) }
+    const hopsIdx = args.indexOf('--hops')
+    const hops = hopsIdx !== -1 ? Number(args[hopsIdx + 1]) : 1
+    if (![1, 2].includes(hops)) { console.error('--hops must be 1 or 2'); process.exit(2) }
+    const hits = graphLib.search(graph, query, { limit: 5 })
+    if (!hits.length) {
+      console.log(`NOT IN THE RECORD - no node matches "${query}". Ask the customer or record it; do not guess.`)
+      return
+    }
+    const ids = new Set(), links = new Set()
+    for (const h of hits) {
+      const near = graphLib.neighbors(graph, h.node.id, hops)
+      near.nodes.forEach(n => ids.add(n.id)); near.edges.forEach(e => links.add(e))
+    }
+    graph = { ...graph, nodes: graph.nodes.filter(n => ids.has(n.id)), edges: [...links], gaps: graph.gaps.filter(g => g.ids.some(id => ids.has(id))) }
+  }
+  if (args.includes('--json')) {
+    const { multiSystem, unsourcedRows, truncated, ...out } = graph
+    console.log(JSON.stringify({ engagement: engagementSlugFromPath(eng), derivedFrom: '.fde/', readOnly: true, summary: graphLib.summary(graph), ...out }, null, 2))
+  } else if (args.includes('--mermaid')) {
+    console.log(graphLib.toMermaid(graph))
+  } else if (args.includes('--gaps')) {
+    if (!graph.gaps.length) console.log('No graph gaps found (judgment still yours).')
+    graph.gaps.forEach((g, i) => console.log(`${i + 1}. ${g.text}`))
+    if (graph.truncated.length) console.log(`Not read: rows beyond ${graph.truncated.join(', ')}.`)
+  } else {
+    console.log(graphLib.toText(graph, engagementSlugFromPath(eng)))
+  }
 }
 
 function cmdDoctor(args = []) {
@@ -3921,6 +4047,7 @@ function cmdDashboard(args) {
     e.log = extractLog(e.dir)
     e.stats = extractStats(e.dir)
     e.valueRows = parseValueLedger(e.dir).rows
+    try { e.graph = engagementGraph(e.dir, { mask: maskDisplay }) } catch (_) { e.graph = null }
     e.hasSigner = !deliverySummaryFor(e.dir).gaps.some(g => g.kind === 'signer')
     e.highRisks = e.risks.filter(r => r.severity === 'high').length
     e.quiet = e.signals.ageDays !== Infinity && e.signals.ageDays >= 3
@@ -4327,6 +4454,7 @@ function printUsage() {
   fde ingest propose <id>  smart-propose a staged item → .debrief-propose (confirm before apply)
   fde ingest apply         same as: fde debrief --apply
   fde prep [label]         grounded walk-in brief from existing .fde/ only
+  fde graph [--json|--mermaid|--gaps] [--about <words> [--hops 1|2]]  read-only map of people, decisions, deliverables, terms and systems from .fde/
   fde doctor [--ready]     lint memory; --ready checks success before plan/build. Lint (stale signals, gaps). status/dashboard/resume print the same issues
   fde redact <term>        preview/remove lines containing a buried term (pass --apply to commit; subject never repeats the term)
   fde tidy [--apply]       propose consolidations; blesses hand-written dirty files when you apply
@@ -4385,6 +4513,7 @@ switch (cmd) {
   case 'ingest': cmdIngest(args); break
   case 'prep': cmdPrep(args); break
   case 'doctor': cmdDoctor(args); break
+  case 'graph': cmdGraph(args); break
   case 'redact': cmdRedact(args); break
   // `garden` was the name through 3.11.x; it keeps working.
   case 'tidy':
