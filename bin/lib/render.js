@@ -139,6 +139,16 @@ strong{font-weight:600}
 .fb-nav-reason mark{background:var(--accent-bg);color:inherit;border-radius:2px;padding:0 1px}
 .fb-main{flex:1 1 auto;overflow-y:auto;background:var(--bg)}
 .fb-main-inner{max-width:1440px;margin:0 auto;padding:28px 48px 64px}
+.fb-map-svg{display:block;max-width:none;font-family:'Geist Mono',monospace;font-size:11.5px}
+.fb-map-head{fill:var(--ink-faint);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+.fb-map-node rect{fill:var(--panel);stroke:var(--line)}
+.fb-map-node text{fill:var(--ink)}
+.fb-map-type{fill:var(--ink-faint);font-size:9.5px}
+.fb-map-node.t-person rect,.fb-map-node.t-role rect{stroke:var(--accent)}
+.fb-map-node.is-gap rect{stroke:var(--amber);stroke-width:1.6}
+.fb-map-edge{fill:none;stroke:var(--ink-faint);stroke-width:1.1;opacity:.75}
+.fb-map-edge.is-unconfirmed{stroke-dasharray:4 4;opacity:.6}
+.fb-map-gaps{margin-top:10px}
 .fb-grid-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px 40px;margin-top:22px}
 .fb-grid-wrap .fb-block{margin-top:0}
 .fb-top-grid{display:grid;grid-template-columns:1fr 280px;gap:0 32px;align-items:stretch}
@@ -378,6 +388,62 @@ ${rows.length ? `<div class="fb-table-scroll" role="region" aria-label="Promised
 </section>`
 }
 
+// Engagement map: a fixed four-column layout, no layout engine and no script.
+// People and roles on the left, the work in the middle, the customer's terms
+// next, systems and evidence on the right. Every label is escaped record text.
+const MAP_COLUMNS = [
+  { title: 'People', types: ['person', 'role'] },
+  { title: 'Work', types: ['outcome', 'decision', 'deliverable', 'risk', 'assumption', 'exception', 'conflict'] },
+  { title: "Customer's terms", types: ['entity', 'term'] },
+  { title: 'Systems and evidence', types: ['system', 'evidence'] },
+]
+const MAP_LIMIT = 24
+function graphHtml(e) {
+  const graph = e.graph
+  if (!graph || !graph.nodes || !graph.nodes.length) return ''
+  const W = 210, H = 30, GAP = 10, COL = 300, TOP = 34
+  const flagged = new Set((graph.gaps || []).flatMap(g => g.ids || []))
+  const pos = new Map()
+  const hidden = []
+  const columns = MAP_COLUMNS.map((col, ci) => {
+    const list = graph.nodes.filter(n => col.types.includes(n.type))
+    list.slice(0, MAP_LIMIT).forEach((n, i) => pos.set(n.id, { x: ci * COL, y: TOP + i * (H + GAP) }))
+    if (list.length > MAP_LIMIT) hidden.push(`${list.length - MAP_LIMIT} more in ${col.title.toLowerCase()}`)
+    return { ...col, list: list.slice(0, MAP_LIMIT), ci }
+  })
+  const rows = Math.max(1, ...columns.map(c => c.list.length))
+  const width = COL * (MAP_COLUMNS.length - 1) + W + 2
+  const height = TOP + rows * (H + GAP) + 4
+  const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
+  const edges = (graph.edges || []).filter(ed => pos.has(ed.from) && pos.has(ed.to)).map(ed => {
+    const a = pos.get(ed.from), b = pos.get(ed.to)
+    const leftToRight = a.x <= b.x
+    const x1 = leftToRight ? a.x + W : a.x, x2 = leftToRight ? b.x : b.x + W
+    const sameCol = a.x === b.x
+    const y1 = a.y + H / 2, y2 = b.y + H / 2
+    const bend = sameCol ? 40 : Math.max(30, Math.abs(x2 - x1) / 2)
+    const c1 = sameCol ? a.x + W + bend : x1 + (leftToRight ? bend : -bend)
+    const c2 = sameCol ? b.x + W + bend : x2 + (leftToRight ? -bend : bend)
+    const sx = sameCol ? a.x + W : x1, ex = sameCol ? b.x + W : x2
+    return `<path class="fb-map-edge${ed.status === 'unconfirmed' ? ' is-unconfirmed' : ''}" d="M${sx},${y1} C${c1},${y1} ${c2},${y2} ${ex},${y2}"><title>${escapeHtml(`${ed.rel}${ed.note ? ': ' + ed.note : ''} (${ed.status})`)}</title></path>`
+  }).join('')
+  const nodes = columns.flatMap(col => col.list.map(n => {
+    const p = pos.get(n.id)
+    const warn = flagged.has(n.id) || n.inStakeholders === false
+    const status = [n.status, n.inStakeholders === false ? 'not in stakeholders.md' : ''].filter(Boolean).join(' · ')
+    return `<g class="fb-map-node t-${escapeHtml(n.type)}${warn ? ' is-gap' : ''}" transform="translate(${p.x},${p.y})"><title>${escapeHtml(`${n.type}: ${n.label}${status ? ' (' + status + ')' : ''} - ${(n.files || []).join(', ')}`)}</title><rect width="${W}" height="${H}" rx="6"/><text x="10" y="19"><tspan class="fb-map-type">${escapeHtml(n.type)}</tspan> ${escapeHtml(clip(n.label, Math.max(8, 27 - n.type.length)))}</text></g>`
+  })).join('')
+  const heads = columns.map(col => `<text class="fb-map-head" x="${col.ci * COL}" y="16">${escapeHtml(col.title)}</text>`).join('')
+  const gaps = graph.gaps || []
+  return `<section class="fb-block fb-map" aria-label="Engagement map">
+<div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links</span></div>
+<p class="fb-evidence-note">Derived from the record. Solid lines are recorded links; dashed lines rest on an unconfirmed cell. Amber items have a gap. The map shows what the record says, not what is true.</p>
+<div class="fb-table-scroll" role="region" aria-label="Engagement map diagram" tabindex="0"><svg class="fb-map-svg" viewBox="-1 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(`Engagement map with ${graph.nodes.length} items and ${(graph.edges || []).length} links`)}">${heads}${edges}${nodes}</svg></div>
+${hidden.length ? `<p class="fb-muted">Not drawn: ${escapeHtml(hidden.join(', '))}. Run fde graph for the full list.</p>` : ''}
+${gaps.length ? `<div class="fb-list fb-map-gaps">${gaps.map(g => `<div class="fb-row"><span class="fb-risk-sev t-amber">gap</span><span class="fb-risk-text">${escapeHtml(g.text)}</span></div>`).join('')}</div>` : ''}
+</section>`
+}
+
 function clientViewHtml(e) {
   const dotClass = dotClassFor(e.signals.trust)
   const sectorLine = [
@@ -498,7 +564,7 @@ ${agentActionsHtml(e)}
 <div>${nowBlock}${whyBlock}</div>
 ${vitalsBlock}
 </div>
-${deliveryHtml(e)}${pairedBlock}${logBlock}${moreBlock}
+${deliveryHtml(e)}${graphHtml(e)}${pairedBlock}${logBlock}${moreBlock}
 </div>`
 }
 
@@ -603,6 +669,7 @@ ${clientViews}
 }
 
 module.exports = {
+  graphHtml,
   buildFieldbookHtml,
   escapeHtml,
   inlineMd,

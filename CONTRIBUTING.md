@@ -63,7 +63,7 @@ The maintainer reviews and squash-merges releases. Do not add automatic AI-tool 
 
 The release workflow publishes to npm when a version tag is pushed, or when manually dispatched. Publishing is a separate maintainer action after review and passing checks.
 
-1. Update `package.json`, `plugin.json`, `.claude-plugin/plugin.json`, and `mcp/fdeops-ingest/package.json` together, with `CHANGELOG.md`.
+1. Update `package.json`, `plugin.json`, `.claude-plugin/plugin.json`, `mcp/fdeops-ingest/package.json` and `mcp/fdeops-graph/package.json` together, with `CHANGELOG.md`.
 2. Run `npm run check` and review the release diff.
 3. Merge the reviewed change to `Main`; tag that commit as `v<package-version>` and push the tag when ready to publish.
 

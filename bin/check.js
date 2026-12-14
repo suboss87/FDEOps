@@ -590,6 +590,12 @@ const ingestPkg = JSON.parse(read('mcp/fdeops-ingest/package.json'))
 if (ingestPkg.version !== pkg.version) {
   fail(`version mismatch package.json ${pkg.version} vs mcp/fdeops-ingest ${ingestPkg.version}`)
 } else ok('ingest package version aligned')
+const graphPkg = JSON.parse(read('mcp/fdeops-graph/package.json'))
+if (graphPkg.version !== pkg.version) {
+  fail(`version mismatch package.json ${pkg.version} vs mcp/fdeops-graph ${graphPkg.version}`)
+} else if (/ingest_|writeFile|appendFile|'apply'|'stage'|'log'|'debrief'/.test(read('mcp/fdeops-graph/server.js').split('function bounded')[1] || 'missing')) {
+  fail('graph MCP must stay read-only: no write, stage, apply, log or debrief calls')
+} else ok('graph MCP package aligned and read-only')
 
 const apMcp = JSON.parse(read('mcp.json'))
 const apServers = apMcp.mcpServers || {}
@@ -614,7 +620,12 @@ if (apMcp.$schema !== AP_MCP_SCHEMA) {
   if (!ingest) fail('mcp.json must declare the fdeops-ingest stdio server')
   else if (!rootArg) fail('mcp.json fdeops-ingest: args must include a ${PLUGIN_ROOT}-relative server path')
   else if (!fs.existsSync(path.join(root, target))) fail(`mcp.json fdeops-ingest points at missing ${target}`)
-  else ok('agent plugins mcp config')
+  else {
+    const graph = apServers['fdeops-graph']
+    const graphArg = graph && (graph.args || []).find(a => String(a).startsWith('${PLUGIN_ROOT}/'))
+    if (!graph || !graphArg || !fs.existsSync(path.join(root, String(graphArg).replace('${PLUGIN_ROOT}/', '')))) fail('mcp.json must declare the read-only fdeops-graph stdio server')
+    else ok('agent plugins mcp config')
+  }
 }
 
 // A manifest that ships only in git and not in the npm tarball is the worst kind of drift.

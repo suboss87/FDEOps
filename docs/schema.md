@@ -108,6 +108,10 @@ Scaffold: `fde resume --init <engagement-name>` (creates the folder AND binds th
 
 Optional root: `FDEOPS_ENGAGEMENTS_ROOT` relocates the engagements tree used by init, registry, status, and dashboard (see [install.md](./install.md)).
 
+## Derived graph
+
+`fde graph` builds a read-only graph from the files above: outcome, person, role, decision, deliverable, risk, assumption, exception, entity, term, conflict, system and evidence nodes, linked only through table cells, approval stamps, `- Owner:` lines and source tags. Nothing is stored; the Markdown record stays the source of truth. `<private>` blocks are removed before the graph is built.
+
 ## Sources and portable readouts
 
 From 3.27, accepted value requires a measured result, named signer, and non-pending source in Evidence. Explicit Acceptance status, when present, must be `accepted`. Legacy rows without a source display as CLAIM; files are never rewritten during this classification. A source is inspectable attribution, not automatic verification or customer approval. `PR #42`, `https://…`, `transcript:abc123`, `evidence/replay.json`, and `[source: meeting 2026-09-10]` are supported. `staging run`, `pending PR #42`, and the automatic entry date are insufficient.

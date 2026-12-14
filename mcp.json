@@ -4,7 +4,16 @@
     "fdeops-ingest": {
       "type": "stdio",
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/mcp/fdeops-ingest/server.js"]
+      "args": [
+        "${PLUGIN_ROOT}/mcp/fdeops-ingest/server.js"
+      ]
+    },
+    "fdeops-graph": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/fdeops-graph/server.js"
+      ]
     }
   }
 }

@@ -35,6 +35,7 @@ Source MCP(s)          fdeops-ingest MCP           fde CLI
 | Package | Path | Purpose |
 |---------|------|---------|
 | `fdeops-ingest-mcp` | [`fdeops-ingest/`](./fdeops-ingest/) | Ingest sink (stage, list, propose, apply) |
+| `fdeops-graph-mcp` | [`fdeops-graph/`](./fdeops-graph/) | Read-only engagement graph (overview, lookup, why, gaps, export) |
 
 ## Recipes (copy-paste connect)
 
