@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.9.3 - 2026-12-15
+
+- Replaying an old debrief no longer reopens a retired risk, with or without a source.
+- An older contact signal does not replace a newer signal for the same person. People who share a first name are kept apart.
+- A `date:` line under a heading sets the meeting date.
+- After `fde log --undo`, applying the same debrief again sets its next action.
+- Close counts an access row as open unless it says revoked, removed, closed, deleted or disabled, with evidence. A current state such as "active" or "requested" keeps the row open.
+- Close passes a kill-switch or rollback drill only when it was tested, verified, drilled or rehearsed with a date. It accepts the rollback drill report format with a PASS result.
+
 ## 5.9.2 - 2026-12-15
 
 - `fde log delivery` and debrief delivery rows write into the ledger's own columns, including older ledgers with no Date column.
