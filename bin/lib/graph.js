@@ -176,9 +176,15 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
   function party(cell, file, usage) {
     return parties(cell).map(p => one(p, file, usage)).filter(Boolean)
   }
-  function evidence(text, file) {
+  // Every [source: ...] tag on the line is a source; a second one is not dropped.
+  function sourcesOf(text) {
+    if (input.sourceReferences) return input.sourceReferences(text)
     const ref = input.sourceReference ? input.sourceReference(text) : ''
-    if (ref) return g.node('evidence', ref, { files: [file], kind: 'source' })
+    return ref ? [ref] : []
+  }
+  function evidence(text, file) {
+    const refs = sourcesOf(text)
+    if (refs.length) return refs.map(ref => g.node('evidence', ref, { files: [file], kind: 'source' }))
     const value = present(text)
     // node() masks before it cuts; clipping here first could split a term.
     return value ? g.node('evidence', value, { files: [file], kind: 'note' }) : ''
@@ -209,7 +215,7 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     if (stamp) g.edge(id, 'approved by', party(stamp, 'decisions.md', 'approves'), { file: 'decisions.md', status: src ? 'recorded' : 'unconfirmed' })
     const owner = (String(d.text).match(/^\s*[-*]\s*Owner:\s*(.+)$/im) || [])[1]
     if (owner) g.edge(id, 'decided by', party(owner, 'decisions.md', 'decides'), { file: 'decisions.md', status: stamp && src ? 'recorded' : 'unconfirmed' })
-    if (src) g.edge(id, 'source', g.node('evidence', src, { files: ['decisions.md'], kind: 'source' }), { file: 'decisions.md' })
+    if (src) g.edge(id, 'source', sourcesOf(d.text).map(ref => g.node('evidence', ref, { files: ['decisions.md'], kind: 'source' })), { file: 'decisions.md' })
     else g.nodes.get(id).status = 'claim'
   }
 

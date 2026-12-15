@@ -1092,7 +1092,9 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
             const closed = table.status !== -1 && /^(closed|resolved|retired)$/i.test(String(cs[table.status] || '').trim())
             if (risk && !closed && risk.toLowerCase().includes(n)) {
               // The whole row travels: risk first, then every other filled cell.
-              retired.push([risk, ...cs.filter((c, i) => i !== table.risk && String(c || '').trim()).map(c => String(c).trim())].join(' | '))
+              // An open status no longer holds once the risk is retired.
+              const stale = (c, i) => i === table.status && /^(?:open|active|in progress)$/i.test(String(c || '').trim())
+              retired.push([risk, ...cs.filter((c, i) => i !== table.risk && String(c || '').trim() && !stale(c, i)).map(c => String(c).trim())].join(' | '))
               continue
             }
           }
@@ -1689,7 +1691,7 @@ function cmdResume(args) {
     intro,
     success ? `CURRENT GOALS & ACCEPTANCE - success.md\n${success}` : '',
     risks ? `OPEN RISKS - risks.md\n${extractRisks(eng).map(r => r.text).join('\n') || '(none recorded)'}` : '',
-    `VALUE LEDGER - delivery.md\n${parseValueLedger(eng).rows.map(r => formatValueLedgerLine(r) + '; source: ' + (r.evidence || '(missing)')).join('\n') || '(none recorded)'}`,
+    `VALUE LEDGER - delivery.md\n${markSupersededRows(parseValueLedger(eng).rows).map(r => formatValueLedgerLine(r) + '; source: ' + (r.evidence || '(missing)')).join('\n') || '(none recorded)'}`,
     `WORKING CONTEXT - context.md\n${ctx ? resumeView(savedWork.remaining) : '(no context.md yet)'}`,
   ], maxBytes, `ENGAGEMENT: ${eng}`))
 }
@@ -1831,7 +1833,12 @@ function cmdLog(args) {
   const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
   if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
-  if (onDate !== null && type !== 'accept') { console.error('--date only applies to: fde log accept'); process.exit(1) }
+  if (onDate !== null && !['accept', 'decision', 'contact'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact'); process.exit(1) }
+  // Same rule as debrief --date: a real date, not in the future.
+  if (onDate !== null && (!isIsoDate(onDate) || onDate > new Date().toISOString().slice(0, 10))) {
+    console.error(`usage: fde log ${type} ... --date YYYY-MM-DD (the date it happened: a real date, not in the future)`)
+    process.exit(1)
+  }
   const eng = resolveEngagement({ forWrite: true })
   if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
   if (type === 'accept' || type === 'person') {
@@ -1863,9 +1870,9 @@ function cmdLog(args) {
     const gated = (LATE.includes(phase) && !LATE.includes(current)) || (phase === 'plan' && current !== 'plan')
     const blocking = gated ? openCriticalAssumptions(eng) : []
     // Entering close: the close checks doctor runs for phase close must pass.
-    // Entering ship: a NO-SHIP eval verdict blocks, the same receipt close reads.
+    // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -1888,7 +1895,7 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes"\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes"\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -1921,7 +1928,7 @@ function cmdLog(args) {
     console.log(`logged → delivery.md (value ledger)${hash ? ` @${hash}` : ''}`)
     return
   }
-  const date = new Date().toISOString().slice(0, 10)
+  const date = onDate || new Date().toISOString().slice(0, 10)
   const entry = datedEntry(eng, date, text, signal || '')
   appendLogEntry(eng, type, entry)
   const hash = memoryHead(eng)
@@ -1975,10 +1982,17 @@ function logAccept(eng, rest, onDate) {
   // The new row carries a source only when this command supplies one: an old
   // [source: ...] is the source of the earlier claim, not of this acceptance.
   // A pending or blank Evidence cell is a placeholder that the source replaces.
+  // With a new source, the earlier measurement source stays next to it, unless
+  // the latest row was itself an acceptance: its source belongs to the
+  // acceptance this row replaces.
   const kept = String(latest.evidence || '').replace(/\[source:[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim()
+  const priorAcceptance = Boolean(require('./lib/value-ledger').acceptanceName(latest.accepted))
+  const withSources = priorAcceptance ? kept : String(latest.evidence || '').replace(/\s+/g, ' ').trim()
   const placeholder = !kept || PENDING_CELL_RE.test(kept)
+  // The acceptance source goes first: the ledger checks judge the first [source:]
+  // tag, and that must be the acceptance evidence, not the measurement source.
   const evidence = source
-    ? (placeholder ? source : `${kept} ${source}`)
+    ? (placeholder ? [source, priorAcceptance ? '' : (String(latest.evidence || '').match(/\[source:[^\]]*\]/gi) || []).join(' ')].filter(Boolean).join(' ') : `${source} ${withSources}`)
     : (placeholder || evidenceSource(kept) ? 'pending' : kept)
   // Copy the latest row by header name. The row is dated on the acceptance date,
   // so an acceptance given before a later withdrawal never reads as current.
@@ -2002,15 +2016,17 @@ function logPerson(eng, text) {
   const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown)'
   const cells = String(text || '').split('|').map(c => stripControlChars(c).replace(/\s+/g, ' ').trim())
   const [who, role = '', signal = '', evidence = '', notes = ''] = cells
+  if (cells.length < 3) { console.error(`${usage}\nneed at least Who|Role|Signal, separated by |`); process.exit(1) }
   if (!who || cells.length > 5) { console.error(usage); process.exit(1) }
   if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
   const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
   const cols = { who: /name|who/i, role: /^role$/i, signal: /stance|signal/i, evidence: /evidence/i, notes: /notes?/i }
   ensureMemoryGit(eng)
   const p = path.join(eng, 'stakeholders.md')
-  const snaps = snapshotFiles(eng, ['stakeholders.md'])
+  const snaps = snapshotFiles(eng, ['stakeholders.md', SIGNAL_LEDGER])
   let action = 'added'
   let refusal = ''
+  let stored = who, before = ''
   withFileLock(p, () => {
     let md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
     const lines = md.split('\n')
@@ -2062,7 +2078,12 @@ function logPerson(eng, text) {
       if (found === -1 && depthAfter[table.end] > 0) { refusal = 'the last row of the people table opens a <private> block'; return }
       const base = found === -1 ? table.headers.map(() => '') : tableCells(lines[found].trim())
       while (base.length < table.headers.length) base.push('')
-      for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || want[k])) base[i] = want[k]
+      // Who matches without case; the stored spelling stays.
+      if (found !== -1) {
+        stored = (base[idx.who] || who).trim()
+        before = idx.signal === -1 ? '' : String(base[idx.signal] || '').trim().toLowerCase()
+      }
+      for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || want[k])) base[i] = k === 'who' ? stored : want[k]
       const row = render(base.slice(0, table.headers.length))
       if (found === -1) lines.splice(table.end + 1, 0, row)
       else { lines[found] = row; action = 'updated' }
@@ -2074,9 +2095,18 @@ function logPerson(eng, text) {
     console.error(`refused: ${refusal}. Edit that row in stakeholders.md by hand and keep the <private> block whole.`)
     process.exit(1)
   }
+  // A new color is a trust change: log it under Signal history (and the CLI
+  // ledger) in the same write, so status and prep see it with a date.
+  const files = ['stakeholders.md']
+  if (/^(green|amber|red)$/.test(want.signal) && want.signal !== before) {
+    const entry = datedEntry(eng, new Date().toISOString().slice(0, 10), `${stored}: signal ${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`, want.signal)
+    withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
+    lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
+    files.push(SIGNAL_LEDGER)
+  }
   recordLastWrite(eng, 'stakeholders.md', snaps)
-  const hash = commitMemory(eng, 'log person', { files: ['stakeholders.md'] })
-  console.log(`${action} → stakeholders.md people table: ${masking.mask(who)}${hash ? ` @${hash}` : ''}`)
+  const hash = commitMemory(eng, 'log person', { files })
+  console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -2836,6 +2866,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const stated = meetingDateFromNotes(input)
   if (stated.strip) input = input.replace(/\r\n/g, '\n').replace(stated.strip, '')
   const date = meetingDate || stated.date || today
+  if (meetingDate && stated.date && meetingDate !== stated.date) {
+    // The notes date can sit in a <private> block or private front matter: never print it.
+    console.error(`warning: the notes date differs from --date ${meetingDate}; entries are dated ${meetingDate}`)
+  }
   if (dry && date !== today) console.log(`entries dated ${date} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
   const ctxLines = []
@@ -2888,11 +2922,18 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           if (!knownStatements.has('stakeholders.md')) knownStatements.set('stakeholders.md', recordStatementSet(eng, 'stakeholders.md'))
           if (current.includes(who) && knownStatements.get('stakeholders.md').has(normalizeStatement(`${who} signs off`))) { repeatedCtx++; continue }
         }
+        // A different name next to a recorded signer is kept as "also named";
+        // say so, with the signer who stays primary, so no change is silent.
+        const primary = proposedSigner((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '')
+        const bare = s => String(s || '').replace(/\s*\[source:[^\]]*\]/gi, '').trim()
+        const other = primary && bare(primary).toLowerCase() !== bare(who).toLowerCase() ? bare(primary) : ''
         if (dry) {
-          console.log(`→ success.md  **Stakeholder who signs off:** ${previewLine(who)}`)
+          console.log(other
+            ? `→ success.md  - also named: ${previewLine(who)} (signer on record stays ${previewLine(other)})`
+            : `→ success.md  **Stakeholder who signs off:** ${previewLine(who)}`)
           console.log(`→ stakeholders.md  ${previewLine(`- [${date}] ${who} signs off`)}`)
         } else {
-          setSigner(eng, who)
+          if (setSigner(eng, who) && other) console.log(`signer: ${masking.mask(other)} stays the signer on record; ${masking.mask(bare(who))} added as also named - edit success.md if ${masking.mask(bare(who))} now replaces ${masking.mask(other)}`)
           appendLogEntry(eng, 'contact', datedEntry(eng, date, `${who} signs off`), { skipCommit: true })
         }
         counts.signer++
@@ -3936,6 +3977,7 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
   }
   // A dated next action is a promise with a deadline; flag it even on day 1.
   if (s.nextOverdue) issues.push(`next action is overdue (due ${s.nextDue}) - do it, or set a new date under ## Next action in context.md`)
+  if (s.alsoNextOverdue.length) issues.push(`${s.alsoNextOverdue.length} "Also raised as next" line(s) in context.md overdue (due ${s.alsoNextOverdue.join(', ')}) - do it, or drop it`)
   if (fresh && !readiness) return issues
 
   if (s.phase === '?' || s.phase === 'unset') {
@@ -4223,14 +4265,23 @@ function formatValueLedgerLine(r) {
     else if (!body.includes(r.measured)) body = `${body} → ${r.measured}`
   }
   const head = body ? `${name}: ${body}` : name
+  // A superseded row keeps its review flag: a withdrawal conflict still matters.
+  if (r.superseded) return `${head} · superseded by a later row${r.acceptanceIssue ? `; ${r.acceptanceIssue}` : ''}`
   if (r.state === 'accepted') return `${head} · accepted by ${r.accepted}`
   const issue = r.acceptanceIssue ? `; ${r.acceptanceIssue}` : ''
   if (r.state === 'claimed') return `${head} · claimed, not yet accepted${issue}`
   return `${head} · not yet measured${issue}`
 }
 
+// The ledger is append-only: an earlier row for a slice that has a later row is
+// history, not a current claim. Mark it so a reader does not chase it.
+function markSupersededRows(rows) {
+  const key = r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  return rows.map((r, i) => (key(r) && rows.slice(i + 1).some(o => key(o) === key(r)) ? { ...r, superseded: true } : r))
+}
+
 function valueLedgerStatusLines(eng, opts = {}) {
-  const { rows } = parseValueLedger(eng)
+  const rows = markSupersededRows(parseValueLedger(eng).rows)
   if (!rows.length) return ['    value: none yet']
   const cap = opts.compact ? 1 : 8
   const lines = rows.slice(0, cap).map(r => `    ${formatValueLedgerLine(r)}`)
@@ -4239,6 +4290,35 @@ function valueLedgerStatusLines(eng, opts = {}) {
 }
 
 // AI in scope for ship/close hygiene - the FDE's own words, wherever they wrote them.
+// AI named as out of scope or a non-goal does not put AI in scope. A line is
+// excluded when it carries that label ("Out of scope: AI chatbot"), sits under
+// such a heading, or is a list item under a bare label line ("**Non-goals:**").
+const EXCLUDED_SCOPE_RE = /^(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__)?\s*(?:explicitly\s+|proposed\s+)?(?:out[- ]of[- ]scope|not\s+in\s+scope|non[- ]?goals?|not\s+goals?|exclusions?|excluded)\b/i
+function excludedScopeLine(lines, i) {
+  if (EXCLUDED_SCOPE_RE.test(lines[i].trim().replace(/^#+\s*/, ''))) return true
+  const item = /^\s*(?:[-*+]|\d+[.)])\s/
+  // A bare label line ("**Explicitly out of scope:**") owns the list below it.
+  if (item.test(lines[i])) {
+    for (let j = i - 1; j >= 0; j--) {
+      const t = lines[j].trim()
+      if (!t || item.test(t)) continue
+      if (EXCLUDED_SCOPE_RE.test(t) && /:\s*(?:\*\*|__)?\s*$/.test(t)) return true
+      break
+    }
+  }
+  // Everything under an out-of-scope or non-goals heading, to the next heading.
+  for (let j = i - 1; j >= 0; j--) {
+    const t = lines[j].trim()
+    if (/^#{1,6}\s/.test(t)) return EXCLUDED_SCOPE_RE.test(t.replace(/^#+\s*/, ''))
+  }
+  return false
+}
+
+function withoutExcludedScope(md) {
+  const lines = String(md || '').split('\n')
+  return lines.filter((_, i) => !excludedScopeLine(lines, i)).join('\n')
+}
+
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
   const trust = readClean(eng, 'trust-profile.md')
@@ -4262,7 +4342,7 @@ function engagementTouchesAI(eng) {
     readClean(eng, 'success.md'),
     readClean(eng, 'risks.md'),
     readClean(eng, 'assumptions.md'),
-  ].join('\n'))
+  ].map(md => withoutExcludedScope(stripTemplateNoise(md))).join('\n'))
   // No bare "prompt": "prompt response" / "prompt payment" is ordinary delivery
   // English and would fail every non-AI ship on a missing eval receipt.
   // "an AI triage assistant", "the AI drafts replies": AI as the thing being
@@ -4424,6 +4504,7 @@ function graphInputs(eng) {
   const cap = (list, label) => { if (list.length > graphLib.MAX_ROWS) { truncated.push(`${graphLib.MAX_ROWS} in ${label}`); return list.slice(0, graphLib.MAX_ROWS) } return list }
   const input = {
     sourceReference,
+    sourceReferences,
     acceptanceName: require('./lib/value-ledger').acceptanceName,
     stakeholders: graphStakeholders(eng),
     success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
@@ -4836,7 +4917,7 @@ function cmdStatus(args) {
       if (!fs.existsSync(eng)) continue
       const s = computeSignals(eng)
       const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
+      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
     }
   } else {
     const eng = resolveEngagement()
@@ -4846,7 +4927,7 @@ function cmdStatus(args) {
     }
     const s = computeSignals(eng)
     const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, valueLines: valueLedgerStatusLines(eng) })
+    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng) })
   }
   if (!rows.length) { console.log('no engagements yet'); return }
   // `new` sorts last: nothing to act on yet, unlike a green somebody confirmed.
@@ -4862,6 +4943,7 @@ function cmdStatus(args) {
     console.log(`  [${label.padEnd(6)}] ${r.name.padEnd(24)} phase:${(r.phase === '?' ? 'unset' : r.phase).padEnd(10)} updated:${r.updated.padEnd(8)} ${sig}${r.reason}`)
     if (r.memoryWarn) console.log(`           memory: ${r.memoryWarn}`)
     if (r.nextOverdue) console.log(`           next action overdue (due ${r.nextDue}) - do it or set a new date in context.md`)
+    if (r.alsoNextOverdue && r.alsoNextOverdue.length) console.log(`           also raised as next: ${r.alsoNextOverdue.length} overdue (due ${r.alsoNextOverdue.join(', ')}) - do it or drop it in context.md`)
     if (r.dirtyFiles && r.dirtyFiles.length) {
       console.log(`           ⚠ dirty (uncommitted manual edits): ${r.dirtyFiles.slice(0, 5).join(', ')}`)
     }
@@ -5333,7 +5415,7 @@ function printUsage() {
   fde resume --init <name> create + bind engagement for this workspace (rebind replaces)
   fde resume --bind        show what this workspace is bound to, and what resolves
   fde triage               TRIAGE block only (hooks / Cursor session entry)
-  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
+  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; decision and contact take --date YYYY-MM-DD; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
   fde log risk --retire    move matching open-risk bullets to ## Retired (--reason "<why>" [--owner <who>] go on the retired line)
   fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
   fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
