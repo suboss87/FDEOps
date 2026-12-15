@@ -1761,7 +1761,9 @@ test('the shipped delivery.md template cannot satisfy the eval-receipt gate it d
     path.join(eng, 'trust-profile.md'),
     '\n## AI policy\nCustomer approved an LLM-assisted reranker; no PHI may reach the model.\n'
   )
-  assert.equal(runFde(sandbox, ['log', 'phase', 'ship']).status, 0)
+  // AI in scope with no eval receipt: ship refuses unless --force.
+  assert.equal(runFde(sandbox, ['log', 'phase', 'ship']).status, 1)
+  assert.equal(runFde(sandbox, ['log', 'phase', 'ship', '--force']).status, 0)
 
   // delivery.md ships "**Eval receipt:** n/a unless AI touches the slice, else evals.md
   // pass + the HITL owner" - prose that documents the receipt, not a receipt.

@@ -223,6 +223,12 @@ function createTrustApi(deps) {
     const openRisks = countOpenRisks(eng)
     const nextAction = nextActionLine(ctx)
     const { due: nextDue, overdue: nextOverdue } = nextActionDue(ctx)
+    // An "Also raised as next" line keeps its due date: a second next action in
+    // the same notes is still a commitment, so its deadline is checked too.
+    const today = new Date().toISOString().slice(0, 10)
+    const alsoNextOverdue = ctx.split('\n').map(l => l.match(/^\s*[-*+]\s+Also raised as next:\s*(.+)$/i)).filter(Boolean)
+      .map(m => (m[1].replace(/\[source:[^\]]*\]/gi, '').match(/\b(?:by|due)\b:?\s*(\d{4}-\d{2}-\d{2})\b/i) || [])[1])
+      .filter(d => d && !Number.isNaN(Date.parse(d)) && d < today)
     let updated = 'never', ageDays = Infinity
     try {
       ageDays = Math.floor((Date.now() - fs.statSync(path.join(eng, 'context.md')).mtimeMs) / 86400000)
@@ -231,7 +237,7 @@ function createTrustApi(deps) {
     const dirty = memoryDirtyManual(eng)
     return {
       phase, trust, signalAge, stale, topRisk, reason, reasonKind, memoryWarn: mem.warn,
-      dirtyFiles: dirty, openRisks, nextAction, nextDue, nextOverdue, updated, ageDays,
+      dirtyFiles: dirty, openRisks, nextAction, nextDue, nextOverdue, alsoNextOverdue, updated, ageDays,
     }
   }
 
@@ -254,6 +260,7 @@ function createTrustApi(deps) {
     }
     if (s.nextAction) lines.push(`  next: ${s.nextAction}${s.nextOverdue ? `  [OVERDUE - due ${s.nextDue}]` : ''}`)
     else lines.push('  next: (none set - add under ## Next action in context.md)')
+    if (s.alsoNextOverdue.length) lines.push(`  also raised as next: ${s.alsoNextOverdue.length} OVERDUE (due ${s.alsoNextOverdue.join(', ')})`)
     return lines.join('\n')
   }
 
