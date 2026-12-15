@@ -1615,3 +1615,38 @@ test('an allow-replay preview says a retired risk will reopen', t => {
   assert.equal(f.run(['debrief', '--apply', '--allow-replay']).status, 0)
   assert.match(f.read('risks.md').split(/## Retired/)[0], /Vendor API rate limit blocks the nightly batch/)
 })
+
+test('ship compares the score with the highest stated bar', t => {
+  const f = fixture(t)
+  const receipt = body => fs.writeFileSync(path.join(f.eng, 'evals.md'), `# Evals\n\n- Critical fails: 0\n${body}\n- **Verdict:** SHIP\n`)
+  for (const body of ['- Pass rate 87% (target: 85%, threshold: 90%)', '- Golden: 17/20 pass (target 80%) against a 90% threshold', '- Threshold: 90%\n- Pass rate 87% (target: 85%)', '- Threshold: 90%\n- Score: 87%']) {
+    receipt(body)
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 1, body)
+    assert.match(out.stderr, /below the stated threshold \(90%\)/, body)
+  }
+  receipt('- Latency target: 300ms\n- Pass rate 92% (target: 85%, threshold: 90%)')
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+})
+
+test('a passed drill with an incidental did-not phrase counts as passed', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Runbook\n\n- Kill switch: tested 2026-12-14 - result: PASS, did not lose any writes\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  for (const line of ['- Kill switch: tested 2026-12-14 - did not work', '- Rollback drill: tested 2026-12-14 - did not roll back', '- Rollback drill: tested 2026-12-14 - did not complete']) {
+    fs.writeFileSync(path.join(f.eng, 'handoff.md'), `# Handoff\n\n## Runbook\n\n${line}\n`)
+    assert.match(f.run(['log', 'phase', 'close']).stderr, /handoff\.md has 1 kill switch or rollback drill line\(s\)/, line)
+  }
+})
+
+test('an older person signal keeps the current row evidence, role and notes', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Ops lead|red|call 2026-12-13: rollout unwanted|Escalate weekly']).status, 0)
+  const back = f.run(['log', 'person', 'Pia Rook|Ops|green|kickoff 2026-12-08|Friendly'])
+  assert.equal(back.status, 0, back.stderr)
+  assert.match(back.stdout, /older signal kept as history; red from 2026-12-13 stays current/)
+  const md = f.read('stakeholders.md')
+  assert.match(md, /\| Pia Rook \| Ops lead \| red \| call 2026-12-13: rollout unwanted \| Escalate weekly \|/)
+  assert.match(md, /- \[2026-12-08\] .*\[signal:green\] Pia Rook: signal green \(fde log person; older evidence: kickoff 2026-12-08\)/)
+})

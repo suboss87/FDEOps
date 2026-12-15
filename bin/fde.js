@@ -2141,7 +2141,7 @@ function logPerson(eng, text, onDate = null) {
     const table = withHeaders.find(b => colIndex(b.headers, cols.role) !== -1) || withHeaders[0]
     const render = cs => `| ${cs.map(c => String(c || '').replace(/\|/g, '\\|')).join(' | ')} |`
     if (!table) {
-      const row = render([who, role, want.signal, evidence, notes])
+      const row = render([who, role, want.signal, newerOnRecord ? '' : evidence, notes])
       const block = `${PEOPLE_HEADER}\n${PEOPLE_RULE}\n${row}\n`
       const hist = lines.findIndex(l => /^#{1,6}\s+Signal history\b/i.test(l.trim()))
       const at = hist === -1 ? lines.length - 1 : hist - 1
@@ -2168,7 +2168,10 @@ function logPerson(eng, text, onDate = null) {
         stored = (base[idx.who] || who).trim()
         before = idx.signal === -1 ? '' : String(base[idx.signal] || '').trim().toLowerCase()
       }
-      for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || want[k])) base[i] = k === 'who' ? stored : want[k]
+      // An older backfill keeps the row that belongs to the current color: only
+      // the color may change; its evidence goes to the history entry alone.
+      const keep = k => newerOnRecord && (found !== -1 ? k !== 'signal' : k === 'evidence')
+      for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || (want[k] && !keep(k)))) base[i] = k === 'who' ? stored : want[k]
       const row = render(base.slice(0, table.headers.length))
       if (found === -1) lines.splice(table.end + 1, 0, row)
       else { lines[found] = row; action = 'updated' }
@@ -2186,7 +2189,7 @@ function logPerson(eng, text, onDate = null) {
   if (newerOnRecord) {
     // The older evidence is history: logged on its own date, so the newer
     // signal stays current, and the table keeps the newer color.
-    const entry = datedEntry(eng, signalDate, `${stored}: signal ${incoming} (fde log person; older evidence)`, incoming)
+    const entry = datedEntry(eng, signalDate, `${stored}: signal ${incoming} (fde log person; older evidence${evidence ? `: ${evidence}` : ''})`, incoming)
     withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
     lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     files.push(SIGNAL_LEDGER)
@@ -4243,8 +4246,11 @@ function accessClearlyRevoked(text) {
 function drillClearlyDone(line) {
   const t = String(line || '')
   if (/\buntested\b|\bunverified\b|\bnot (?:yet )?(?:tested|verified|drilled|rehearsed|run)\b|\b(?:pending|tbd|unknown|failed)\b/i.test(t)) return false
-  // A dated test that did not pass is not a passed drill: "result: FAIL", "PARTIAL", "did not switch off".
-  if (/\b(?:fail|fails|failure|partial|partially)\b|\bdid\s*(?:not|n't)\b/i.test(t)) return false
+  // A dated test that did not pass is not a passed drill: "result: FAIL",
+  // "PARTIAL", "did not roll back". A "did not" counts only on the drill
+  // outcome; "PASS - did not lose any writes" is a pass.
+  if (/\b(?:fail|fails|failure|partial|partially)\b/i.test(t)) return false
+  if (/\bdid\s*(?:not|n't)\s+(?:pass|work|complete|succeed|finish|roll\s*back|rollback|restore|recover|revert|stop|switch|turn|cut|trigger|fire|run|take\s+effect|disable|halt)\b/i.test(t)) return false
   if (NEGATED_STATUS_RE.test(t)) return false
   return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && pastDated(t)
 }
@@ -4794,28 +4800,48 @@ function receiptFieldBlockers(receipt) {
   const worst = counts.length ? Math.max(...counts) : null
   if (worst !== null && worst > 0) out.push(`${worst} critical fail(s)`)
   if (unreadable) out.push('unreadable')
-  for (const line of lines) {
-    const t = line.replace(/\*\*|__/g, '')
-    // "threshold: 90%", "(target: 90%)", "minimum 18/20", "against a 90% threshold", "vs 90%".
-    const BAR = '(?:threshold|target|required|requirement|minimum|min|bar)'
-    const th = t.match(new RegExp(`\\b${BAR}\\b\\s*(?:of|is|at)?\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s*(%|\\/\\s*\\d+)?`, 'i')) ||
-      t.match(/\b(?:against|vs\.?|versus)\s+(?:a|an|the)?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/i)
-    if (!th) continue
-    const head = t.slice(0, th.index)
+  // Every stated bar counts: "(target: 85%, threshold: 90%)" needs 90%. A bar
+  // on its own line ("Threshold: 90%") applies to each score line.
+  const BAR = '(?:threshold|target|required|requirement|minimum|min|bar)'
+  const barRes = [
+    new RegExp(`\\b${BAR}\\b\\s*(?:of|is|at)?\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s*(%|\\/\\s*\\d+)?`, 'gi'),
+    /\b(?:against|vs\.?|versus)\s+(?:a|an|the)?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/gi,
+  ]
+  const barsOf = t => barRes.flatMap(rx => [...t.matchAll(rx)]).map(m => ({ index: m.index, v: Number(m[1]), unit: (m[2] || '').replace(/\s/g, ''), shown: `${m[1]}${(m[2] || '').replace(/\s/g, '')}` }))
+  const scoreOf = head => {
     const frac = head.match(/(\d+)\s*\/\s*(\d+)/)
     const pct = head.match(/(\d+(?:\.\d+)?)\s*%/)
-    let ratio = null, total = null, shown = ''
-    if (frac && Number(frac[2]) > 0) { ratio = Number(frac[1]) / Number(frac[2]); total = Number(frac[2]); shown = `${frac[1]}/${frac[2]}` }
-    else if (pct) { ratio = Number(pct[1]) / 100; shown = `${pct[1]}%` }
-    if (ratio === null) continue
-    const v = Number(th[1]), unit = (th[2] || '').replace(/\s/g, '')
-    let need
-    if (unit === '%') need = v / 100
-    else if (unit.startsWith('/')) need = v / Number(unit.slice(1) || 1)
-    else if (v <= 1) need = v
-    else if (total && v <= total) need = v / total
-    else need = v / 100
-    if (ratio < need) out.push(`a score of ${shown} below the stated threshold (${th[1]}${unit})`)
+    if (frac && Number(frac[2]) > 0) return { ratio: Number(frac[1]) / Number(frac[2]), total: Number(frac[2]), shown: `${frac[1]}/${frac[2]}` }
+    if (pct) return { ratio: Number(pct[1]) / 100, total: null, shown: `${pct[1]}%` }
+    return null
+  }
+  const needOf = (b, total) => b.unit === '%' ? b.v / 100
+    : b.unit.startsWith('/') ? b.v / Number(b.unit.slice(1) || 1)
+      : b.v <= 1 ? b.v
+        : total && b.v <= total ? b.v / total
+          : b.v / 100
+  const texts = lines.map(line => line.replace(/\*\*|__/g, ''))
+  // Standalone bars: a bar line with no score in front of its first bar.
+  const standalone = texts.flatMap(t => {
+    const bars = barsOf(t)
+    if (!bars.length) return []
+    const first = Math.min(...bars.map(b => b.index))
+    // Only a rate bar (90%, 18/20, 0.9) applies across lines; "target 300ms" does not.
+    return scoreOf(t.slice(0, first)) ? [] : bars.filter(b => b.unit || b.v <= 1)
+  })
+  for (const t of texts) {
+    const own = barsOf(t)
+    let score
+    if (own.length) score = scoreOf(t.slice(0, Math.min(...own.map(b => b.index))))
+    else if (standalone.length && /\b(?:score|pass(?:\s*rate)?|passed|accuracy|golden|precision|recall|f1)\b/i.test(t)) score = scoreOf(t)
+    if (!score) continue
+    const bars = own.length ? [...own, ...standalone] : standalone
+    let top = null
+    for (const b of bars) {
+      const need = needOf(b, score.total)
+      if (!top || need > top.need) top = { need, shown: b.shown }
+    }
+    if (top && score.ratio < top.need) out.push(`a score of ${score.shown} below the stated threshold (${top.shown})`)
   }
   return out
 }
