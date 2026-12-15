@@ -150,7 +150,9 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
   }
   function one(raw, file, usage) {
     const name = personPart(raw)
-    if (!name || NOT_A_PARTY.test(name)) return ''
+    // "nobody until Monday", "no one on weekends": a statement that no party
+    // holds the role, not a role called "nobody until Monday".
+    if (!name || NOT_A_PARTY.test(name) || /^(?:nobody|no one|none|unknown|tbd|unassigned)\b/i.test(name)) return ''
     const found = match(name)
     if (found) return tagRole(found, usage)
     // "Sam funds it": try the leading capitalised name, for matching only.

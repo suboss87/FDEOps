@@ -2504,7 +2504,18 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   // unsealed. They land verbatim in context.md instead: the preview a human
   // approves is exactly what --apply writes.
   const { clean: routable, blocks: inlinePrivate } = splitPrivate(input, { sealDangling: true })
-  const privateBlocks = [...inlinePrivate, ...sealed]
+  let privateBlocks = [...inlinePrivate, ...sealed]
+  let skippedMarkers = 0
+  // A sealed block already in context.md is not sealed again. Compare digests
+  // of the block text, so the content is never printed or routed.
+  if (!allowReplay && privateBlocks.length) {
+    const digest = block => crypto.createHash('sha256').update(String(block).replace(/\s+/g, ' ').trim()).digest('hex')
+    const stored = new Set(splitPrivate(readEng(eng, 'context.md')).blocks.map(digest))
+    const fresh = privateBlocks.filter(b => !stored.has(digest(b)))
+    repeatedCtx += privateBlocks.length - fresh.length
+    skippedMarkers = privateBlocks.length - fresh.length
+    privateBlocks = fresh
+  }
   for (const raw of routable.split('\n')) {
     let line = raw.trim()
     if (!line) continue
@@ -2521,6 +2532,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       if (type === 'signer') {
         const who = proposedSigner(body)
         if (!who) { ctxLines.push(line); continue }
+        // The same signer already named and logged: a replay, not news.
+        if (!allowReplay) {
+          const current = ((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '')
+          if (!knownStatements.has('stakeholders.md')) knownStatements.set('stakeholders.md', recordStatementSet(eng, 'stakeholders.md'))
+          if (current.includes(who) && knownStatements.get('stakeholders.md').has(normalizeStatement(`${who} signs off`))) { repeatedCtx++; continue }
+        }
         if (dry) {
           console.log(`→ success.md  **Stakeholder who signs off:** ${previewLine(who)}`)
           console.log(`→ stakeholders.md  ${previewLine(`- [${date}] ${who} signs off`)}`)
@@ -2535,7 +2552,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (dry) console.log(`→ context.md ## Next action  - ${previewLine(body)}`)
         else {
           // Only one line is the next action; an earlier one in the same notes stays as a note.
-          if (nextAction) ctxLines.push(`Also raised as next: ${nextAction}`)
+          if (nextAction) {
+            const also = `Also raised as next: ${nextAction}`
+            if (!allowReplay && knownContext.has(also.replace(/\s+/g, ' ').trim())) repeatedCtx++
+            else ctxLines.push(also)
+          }
           nextAction = body
         }
         counts.next++
@@ -2550,7 +2571,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       if (!allowReplay && !/\[source:[^\]]+\]/i.test(body)) {
         if (!knownStatements.has(LOG_FILES[type])) knownStatements.set(LOG_FILES[type], recordStatementSet(eng, LOG_FILES[type]))
-        if (knownStatements.get(LOG_FILES[type]).has(normalizeStatement(body))) { repeatedCtx++; continue }
+        // The record stores the signal token in front of the text; compare without it.
+        const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+        if (knownStatements.get(LOG_FILES[type]).has(normalizeStatement(plain))) { repeatedCtx++; continue }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -2561,6 +2584,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
     } else {
       if (findSecretHit(line) && !force) {
         console.error('skipped context line - looks like a secret. Redact it, or re-run with --force.')
+        continue
+      }
+      // The marker line of a sealed block that is already recorded goes with it.
+      if (skippedMarkers && line.replace(/^[-*+]\s+/, '') === PRIVATE_MARKER) {
+        skippedMarkers--
+        if (dry) console.log(`→ context.md  skip: ${PRIVATE_MARKER} block already sealed in the record`)
         continue
       }
       if (!allowReplay && !line.includes(PRIVATE_MARKER) && knownContext.has(line.replace(/\s+/g, ' ').trim())) { repeatedCtx++; continue }
@@ -2684,7 +2713,7 @@ function runDebrief(args, eng) {
     console.log('Prefix vocabulary (lines that route): decision:  risk:  delivery:  contact:  next:  signer:')
     console.log('Optional on a decision: [approved: Name YYYY-MM-DD]. Missing means unconfirmed.')
     console.log('Everything else → context.md. Keep the prefixes; the preview gate stays.\n')
-    routeDebriefInput(eng, clean, { dry: true, force, sealed: blocks })
+    routeDebriefInput(eng, clean, { dry: true, force, sealed: blocks, meetingDate })
     }, { maxBytes: 8000 })
     if (!apply) {
       console.log(`\nproposal saved → ${proposePath}`)
@@ -3362,14 +3391,20 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   // Outcome sits between ship and close: the readout is where an unaccepted
   // number does the most harm, so the acceptance gap stays visible there too.
   if (phase === 'ship' || phase === 'outcome' || phase === 'close') {
-    const value = claimedValueRows(eng)
+    const value = claimedValueRows(eng, { perBucket: phase === 'close' })
     if (value.claimed) {
       issues.push(
-        `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
+        `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${phase === 'close' ? ' in a value bucket with no accepted row' : ''}${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
       )
     }
   }
-  if ((phase === 'close' || phase === 'ship') && engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
+  // A NO-SHIP verdict blocks by itself: an eval was run, so AI is in scope,
+  // whatever words the rest of the record uses.
+  if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
+    issues.push(
+      `phase is ${phase} but the latest eval verdict in evals.md is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
+    )
+  } else if ((phase === 'close' || phase === 'ship') && engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
     issues.push(
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
       // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
@@ -3632,6 +3667,7 @@ function parseValueLedger(eng) {
     accepted: colIndex(table.headers, /accepted by/i),
     acceptanceStatus: colIndex(table.headers, /^acceptance status$/i),
     evidence: colIndex(table.headers, /evidence/i),
+    bucket: colIndex(table.headers, /bucket/i),
   }
   const cell = (row, i) => (i === -1 ? '' : String(row[i] || '').trim())
   const rows = []
@@ -3644,12 +3680,15 @@ function parseValueLedger(eng) {
     const evidence = cell(row, idx.evidence)
     const acceptanceStatus = idx.acceptanceStatus === -1 ? undefined : cell(row, idx.acceptanceStatus)
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
-    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state })
+    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket) })
   }
   return { rows: reconcileValueRows(rows, readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
 }
 
-function claimedValueRows(eng) {
+// perBucket (the close gate): close needs one customer acceptance per value
+// bucket, as the close method says, not one on every measured row. A bucket
+// with an accepted row does not block on its other measured rows.
+function claimedValueRows(eng, { perBucket = false } = {}) {
   const { rows, columnMissing } = parseValueLedger(eng)
   // The ledger is append-only: the latest row for a slice is its current state
   // (as in the graph). An earlier measured row must not outlive its acceptance.
@@ -3659,7 +3698,15 @@ function claimedValueRows(eng) {
     if (!key) { latest.set(Symbol('row'), r); continue }
     latest.delete(key); latest.set(key, r)
   }
-  return { claimed: [...latest.values()].filter(r => r.state === 'claimed').length, columnMissing }
+  // A row marked superseded was replaced by another; it awaits no acceptance.
+  const current = [...latest.values()].filter(r => !/\bsuperseded\b/i.test(`${r.accepted} ${r.acceptanceStatus || ''}`))
+  let claimed = current.filter(r => r.state === 'claimed')
+  if (perBucket) {
+    const bucketOf = r => String(r.bucket || '').trim().toLowerCase()
+    const acceptedBuckets = new Set(current.filter(r => r.state === 'accepted' && bucketOf(r)).map(bucketOf))
+    claimed = claimed.filter(r => !bucketOf(r) || !acceptedBuckets.has(bucketOf(r)))
+  }
+  return { claimed: claimed.length, columnMissing }
 }
 
 function formatValueLedgerLine(r) {
@@ -3694,6 +3741,8 @@ function engagementTouchesAI(eng) {
   const aiSec = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
     .split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
   if (aiSec.trim().length > 20) return true
+  // An eval verdict (SHIP or NO-SHIP) means a model was evaluated for this work.
+  if (latestEvalVerdict(eng)) return true
   // Not **AI code policy:** - that field is about the FDE's own agent writing
   // code ("permitted with human review"), which every engagement now has. AI in
   // the shipped product is a different claim, and only the record's own words
@@ -3710,6 +3759,10 @@ function engagementTouchesAI(eng) {
   ].join('\n'))
   // No bare "prompt": "prompt response" / "prompt payment" is ordinary delivery
   // English and would fail every non-AI ship on a missing eval receipt.
+  // "an AI triage assistant", "the AI drafts replies": AI as the thing being
+  // built, in capitals. Case-sensitive, so "said" or "aim" never match, and
+  // legend lines are dropped, so template guidance ("unless AI touches") does not.
+  if (/\b(?:an?|the|our|their|this|new)\s+AI\b|\bAI[- ](?:assistant|agent|model|feature|workflow|classifier|chatbot|copilot|triage|pilot|system|service|powered|generated|drafted|drafts|output|answers?|replies)\b/.test(stripLegendLines(blob))) return true
   return /\bAI in scope\b|\b(llm|rag|embedding|model card|model output|model drift|agentic|openai|anthropic|vector database|vector db|fine-tun\w*|hallucinat\w*)\b|\bmodel inference\b|\binference (?:api|endpoint|server|engine)\b|\b(?:system|model|user)\s+prompts?\b|\bprompt (?:engineering|injection|template)/i.test(blob)
 }
 
@@ -3730,14 +3783,20 @@ function workspaceAIHit(eng) {
   return null
 }
 
+// The latest **Verdict:** in evals.md (SHIP | NO-SHIP, per the template), or ''.
+function latestEvalVerdict(eng) {
+  const e = stripTemplateNoise(readClean(eng, 'evals.md'))
+  const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(NO-SHIP|SHIP)\b/gi)]
+  return verdicts.length ? verdicts[verdicts.length - 1][1].toUpperCase() : ''
+}
+
 function hasEvalReceipt(eng) {
   const evalsPath = path.join(eng, 'evals.md')
   if (fs.existsSync(evalsPath)) {
     const e = stripTemplateNoise(readClean(eng, 'evals.md'))
-    // The latest **Verdict:** (SHIP | NO-SHIP, per the template) decides: a run
-    // date or passing rows under a NO-SHIP verdict are not a receipt.
-    const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(NO-SHIP|SHIP)\b/gi)]
-    if (verdicts.length && /^NO-SHIP$/i.test(verdicts[verdicts.length - 1][1])) return false
+    // The latest verdict decides: a run date or passing rows under a NO-SHIP
+    // verdict are not a receipt.
+    if (latestEvalVerdict(eng) === 'NO-SHIP') return false
     // Empty G1 stub + "Pass / fail" heading is not a receipt - need a real verdict/run/result.
     if (/\*\*Verdict:\*\*\s*SHIP\b/i.test(e) || /(?:^|\n)\s*-\s*\*\*Verdict:\*\*\s*SHIP\b/i.test(e)) return true
     if (/\bLast run:\s*\d{4}-\d{2}-\d{2}/i.test(e)) return true

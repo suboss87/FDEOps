@@ -447,7 +447,88 @@ test('a NO-SHIP eval verdict is not an eval receipt for close', t => {
   fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\nLast run: 2026-12-14\n\n- **Verdict:** NO-SHIP\n')
   const blocked = f.run(['log', 'phase', 'close'])
   assert.equal(blocked.status, 1)
-  assert.match(blocked.stderr, /AI in scope but no eval receipt/)
+  assert.match(blocked.stderr, /latest eval verdict in evals\.md is NO-SHIP/)
+  assert.doesNotMatch(blocked.stderr, /no eval receipt/)
+})
+
+test('a NO-SHIP verdict blocks close without any AI keyword in the record', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\n- **Verdict:** SHIP\n\n## Rerun\n\n- **Verdict:** NO-SHIP\n')
+  const blocked = f.run(['log', 'phase', 'close'])
+  assert.equal(blocked.status, 1)
+  assert.match(blocked.stderr, /NO-SHIP/)
+  assert.equal(f.run(['log', 'phase', 'close', '--force']).status, 0)
+  assert.match(f.run(['doctor']).stdout, /latest eval verdict in evals\.md is NO-SHIP/)
+})
+
+test('a brief that asks for an AI feature puts AI in scope without the phrase', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'brief.md'), '\nWe need an AI triage assistant for dispute emails.\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /AI in scope but no eval receipt/)
+})
+
+test('replaying the same unsourced notes adds no contact, signer, private block or extra next', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  const body = [
+    'contact: Mei Chen REPLAY_CONTACT is supportive of the pilot',
+    'signer: Priya Okafor',
+    'next: REPLAY_FIRST_NEXT export the sample',
+    'next: book the readout',
+    '<private>REPLAY_SEALED salary band detail</private>', '',
+  ].join('\n')
+  const apply = () => {
+    fs.writeFileSync(notes, body)
+    assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+    assert.equal(f.run(['debrief', '--apply']).status, 0)
+  }
+  apply(); apply()
+  const count = (file, re) => (f.read(file).match(re) || []).length
+  assert.equal(count('stakeholders.md', /REPLAY_CONTACT/g), 1)
+  assert.equal(count('stakeholders.md', /Priya Okafor signs off/g), 1)
+  assert.equal(count('context.md', /Also raised as next: REPLAY_FIRST_NEXT/g), 1)
+  assert.equal(count('context.md', /REPLAY_SEALED/g), 1)
+})
+
+test('tidy --apply commits an untracked folder it blesses', t => {
+  const f = fixture(t)
+  fs.mkdirSync(path.join(f.eng, 'retrospectives'), { recursive: true })
+  fs.writeFileSync(path.join(f.eng, 'retrospectives', '2026-12-15-acme.md'), '# Retro\n- lesson one\n')
+  const out = f.run(['tidy', '--apply'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /bless retrospectives\//)
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: f.eng, encoding: 'utf8' }).stdout
+  assert.doesNotMatch(status, /retrospectives/)
+})
+
+test('close needs one accepted row per value bucket and skips superseded rows', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'fast lane | cost-save | 20% faster | 18% faster | Priya Okafor 2026-12-15 | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'slow lane | cost-save | 10% faster | 9% faster | pending | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'old metric | risk-mitigation | 5 fewer errors | 4 fewer errors | superseded by new metric | run log 2026-12-13 [source: ci run 2026-12-13] | none']).status, 0)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /measured but not accepted/)
+})
+
+test('debrief --date says the date came from --date', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: DATED_FLAGMSG keep it small [source: m 2026-12-09]\n')
+  assert.match(f.run(['debrief', '--smart', notes, '--date', '2026-12-09']).stdout, /meeting date from --date/)
+})
+
+test('a source written as "kickoff call" keeps the word kickoff', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'use the RCPTX connector, agreed on the kickoff call 2026-12-10']).status, 0)
+  assert.match(f.run(['receipts', 'RCPTX']).stdout, /\[source: kickoff call 2026-12-10\]/)
+})
+
+test('an operating-map cell that says nobody notices makes no role node', t => {
+  const f = fixture(t)
+  const p = path.join(f.eng, 'terrain.md')
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/(\| Exception \/ break[^\n]*\n\|[-| ]+\|\n)/, '$1| Fraud dispute on a weekend | nobody until Monday | sits in the fraud inbox | fraud inbox | payment to a fraud account | discovery 2026-12-09 |\n| Dispute in wrong queue | receiving agent | forwards by email | disputes mailbox | 1.5 days | discovery 2026-12-09 |\n'))
+  const graph = f.run(['graph']).stdout
+  assert.match(graph, /receiving agent/)
+  assert.doesNotMatch(graph, /nobody until Monday/)
 })
 
 test('status shows the latest signal when two people share the worst level on one day', t => {

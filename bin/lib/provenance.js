@@ -14,7 +14,9 @@ function sourceReference(value) {
   if (url) return url[0]
   const id = text.match(/\b(?:PR\s*#\s*\d+|commit\s+[a-f0-9]{7,40}|(?:transcript|meeting|email|run)\s*(?:id\s*)?:\s*[\w][\w./#-]*)/i)
   if (id && !PLACEHOLDER.test(id[0].split(':').pop().trim())) return id[0]
-  const dated = text.match(/\b(?:meeting|call|email|transcript)\b[^\n|]{0,60}\b\d{4}-\d{2}-\d{2}\b/i)
+  // Keep one qualifier word in front ("kickoff call", "steering meeting"), but
+  // not a preposition or article ("on the call").
+  const dated = text.match(/(?:\b(?!(?:on|in|at|the|a|an|from|during|per|via|by|of|to|and|agreed|said|confirmed)\b)[A-Za-z][\w-]*\s+)?\b(?:meeting|call|email|transcript)\b[^\n|]{0,60}\b\d{4}-\d{2}-\d{2}\b/i)
   if (dated) return dated[0]
   const file = text.match(/(?:^|[\s(])((?:[\w.-]+\/)*[\w.-]+\.(?:md|txt|csv|json|pdf|png|html|log))(?:$|[\s)#])/i)
   return file ? file[1] : ''
