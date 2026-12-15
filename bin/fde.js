@@ -779,10 +779,43 @@ function datedEntry(eng, date, text, signal) {
 const {
   ensureMemoryGit,
   memoryDirtyManual,
-  commitMemory,
+  commitMemory: commitMemoryRaw,
   memoryHead,
   memoryGitHealthy,
 } = createMemoryApi({ fs, path, gitBinOk, writeOwnerIfMissing, atomicWriteFile })
+
+// Every memory commit is tied to the undo stack, so --undo only ever takes back
+// the latest change. A commit that belongs to the top undo record stamps it with
+// its hash. Any other commit (owner set, tidy, redact, session capture) pushes a
+// barrier: undo then refuses instead of reaching past it to an older write.
+// Hook-driven housekeeping (capture, preserve) is not a user change: it moves
+// the top record's commit forward and never blocks undo.
+const HOUSEKEEPING_COMMITS = new Set(['session capture', 'context preserve'])
+function commitMemory(eng, message, opts = {}) {
+  const housekeeping = HOUSEKEEPING_COMMITS.has(String(message || ''))
+  const headBefore = housekeeping ? memoryHead(eng) : ''
+  const hash = commitMemoryRaw(eng, message, opts)
+  if (!hash || /^undo\b/.test(String(message || ''))) return hash
+  try {
+    withFileLock(path.join(eng, LAST_WRITE), () => {
+      const stack = readUndoStack(eng)
+      const top = stack[stack.length - 1]
+      if (!top) return
+      const recFiles = top.files && typeof top.files === 'object' ? Object.keys(top.files) : [top.file].filter(Boolean)
+      const committed = Array.isArray(opts.files) ? opts.files : []
+      if (!top.head && !top.barrier && recFiles.some(f => committed.includes(f))) top.head = hash
+      else if (housekeeping) {
+        // Move forward only from the record's own commit. After a hand commit
+        // the record keeps its hash, so undo still refuses to cross it.
+        if (top.head && headBefore && headBefore === top.head) top.head = hash
+        else return
+      }
+      else stack.push({ barrier: true, label: String(message || 'memory write').slice(0, 72), head: hash, at: new Date().toISOString() })
+      writeUndoStack(eng, stack)
+    }, { soft: true })
+  } catch (_) {}
+  return hash
+}
 
 // Pull the body under a "## Heading" up to the next "##" (or EOF).
 // opts.lastNonEmpty: when duplicate headings exist (common skill trap: template
@@ -1235,6 +1268,7 @@ function decisionRightsRows(md) {
 const {
   personFromSignalText,
   signalSubjectKey,
+  signalFullKey,
   isSignalNameNoise,
   nextActionLine,
   computeSignals,
@@ -1735,8 +1769,31 @@ function cmdLogUndo({ skip = false } = {}) {
       meta = stack.pop()
       if (!meta) throw new Error('nothing to undo - no prior fde log/debrief write recorded')
       rest = stack
+      // Undo takes back only the latest change. A barrier (a write undo does not
+      // cover), or a memory commit made after this record, stops it.
+      if (!skip) {
+        const head = memoryHead(eng)
+        const latest = meta.barrier ? meta.label
+          : (meta.head && head && head !== meta.head ? (gitLogHash(eng, [], '%s') || 'a later memory commit') : '')
+        if (latest) throw new Error(`the latest change (${latest}) cannot be undone with fde log --undo; nothing changed`)
+      }
       if (meta.debrief && !meta.files) { meta.files = meta.debrief; meta.label = 'debrief' }
       if (skip) { writeUndoStack(eng, rest); return }
+      if (meta.phase && typeof meta.phase === 'object') {
+        const target = path.join(eng, 'context.md')
+        withFileLock(target, () => {
+          const md = readEng(eng, 'context.md')
+          const now = (md.match(/\*\*Phase:\*\*\s*.*/i) || [])[0]
+          if (!now || now.trim() !== String(meta.phase.to).trim()) throw new Error('cannot undo the phase change - the Phase line in context.md changed after it. Run fde log --undo --skip to move past it.')
+          const after = meta.phase.from
+            ? md.replace(/\*\*Phase:\*\*\s*.*/i, () => meta.phase.from)
+            : md.replace(/\n*\*\*Phase:\*\*\s*.*\n?/i, '\n')
+          atomicWriteFile(target, after, { soft: true })
+        }, { soft: true })
+        meta.files = { 'context.md': {} }
+        writeUndoStack(eng, rest)
+        return
+      }
       if (meta.files && typeof meta.files === 'object') {
         const entries = Object.entries(meta.files)
         if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
@@ -1788,19 +1845,33 @@ function cmdLogUndo({ skip = false } = {}) {
     console.error(e.message)
     process.exit(1)
   }
+  // The undo restores the state the next record wrote: stamp it with the undo commit.
+  const restamp = hash => {
+    if (!hash) return
+    withFileLock(metaPath, () => {
+      const stack = readUndoStack(eng)
+      const top = stack[stack.length - 1]
+      if (top && top.head) { top.head = hash; writeUndoStack(eng, stack) }
+    })
+  }
   if (skip) {
+    // The skipped step stays in the record by choice: the next step's check
+    // starts from the current memory commit.
+    restamp(memoryHead(eng))
     console.log(`skipped the last ${meta.label === 'debrief' ? 'debrief' : 'write'} in the undo history; its entries stay in the record`)
     return
   }
   if (meta.files) {
     const files = Object.keys(meta.files)
     const hash = commitMemory(eng, meta.label === 'debrief' ? 'undo debrief' : `undo ${meta.label || 'write'}`, { files })
+    restamp(hash)
     console.log(`undid last ${meta.label === 'debrief' ? 'debrief' : 'write'} → restored ${files.join(', ')}${hash ? ` @${hash}` : ''}`)
     return
   }
   const undoFiles = [meta.file]
   if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
   const hash = commitMemory(eng, `undo ${meta.file}`, { files: undoFiles })
+  restamp(hash)
   console.log(`undid last write → ${meta.file}${hash ? ` @${hash}` : ''}`)
 }
 
@@ -1872,7 +1943,7 @@ function cmdLog(args) {
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -2126,9 +2197,12 @@ function openCriticalAssumptions(eng) {
 function setContextPhase(eng, phase) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'context.md')
+  let from = null, changed = false
   withFileLock(p, () => {
     let md = readEng(eng, 'context.md')
     if (!md) md = '# Engagement context\n\n'
+    const before = md
+    from = (md.match(/\*\*Phase:\*\*\s*.*/i) || [])[0] || null
     if (/\*\*Phase:\*\*/i.test(md)) {
       md = md.replace(/\*\*Phase:\*\*\s*.*/i, `**Phase:** ${phase}`)
     } else {
@@ -2138,8 +2212,13 @@ function setContextPhase(eng, phase) {
     if (/\*\*Last updated:\*\*/i.test(md)) {
       md = md.replace(/\*\*Last updated:\*\*[ \t]*.*/i, `**Last updated:** ${today}`)
     }
+    changed = before !== md
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
+  // A phase change is one undo step. It records only the Phase line, not the
+  // whole file, so a hook that appends to context.md (capture, preserve) never
+  // blocks it: undo puts the old Phase line back while the new one is in place.
+  if (changed) pushUndo(eng, { phase: { from, to: `**Phase:** ${phase}` }, file: 'context.md', label: `phase ${phase}`, at: new Date().toISOString() })
   const hash = commitMemory(eng, `phase ${phase}`, { files: ['context.md'] })
   // Proactive warn at the moment it matters - don't wait for Monday hygiene.
   if (phase === 'ship' || phase === 'close') {
@@ -2466,7 +2545,12 @@ function proposedSigner(body) {
 function printDebriefReview(text, eng) {
   text = masking.restore(text)
   const repeats = repeatedDebriefStatements(eng, text)
-  if (repeats.length) console.log(`REPLAY WARNING: ${repeats.length} source-backed statement(s) already recorded. Review newer facts and next action; applying again requires --allow-replay.\n`)
+  if (repeats.length) {
+    const live = repeats.length - repeats.retired.length
+    console.log(`REPLAY WARNING: ${repeats.length} source-backed statement(s) already recorded. Review newer facts and next action.${live ? ' Applying the repeats again requires --allow-replay, or remove them from the proposal.' : ''}${repeats.retired.length ? ' A retired risk is skipped on apply; --allow-replay reopens it.' : ''}`)
+    for (const r of repeats) console.log(`  - ${clipLine(masking.mask(r), 120)}${repeats.retired.includes(r) ? ' (retired risk)' : ''}`)
+    console.log('')
+  }
   const buckets = { decided: [], asked: [], scope: [], delivery: [], open: [], next: [], signer: [] }
   for (const raw of String(text || '').split('\n')) {
     const line = raw.trim().replace(/^[-*+]\s+/, '')
@@ -2773,7 +2857,7 @@ function earlierNextActions(eng) {
 }
 
 function repeatedDebriefStatements(eng, input) {
-  const repeats = []
+  const repeats = [], retired = []
   const records = new Map()
   const normalize = normalizeStatement
   for (const raw of splitPrivate(input, { sealDangling: true }).clean.split('\n')) {
@@ -2792,10 +2876,45 @@ function repeatedDebriefStatements(eng, input) {
     // A retired risk is recorded too: the replay must not reopen it.
     if (file === 'risks.md') {
       if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
-      if (records.get('risks.md#retired').has(retiredRiskKey(body))) repeats.push(body)
+      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) { repeats.push(body); retired.push(body) }
     }
   }
+  repeats.retired = retired
   return repeats
+}
+
+// A smart proposal drops risk lines that match a retired risk: the apply skips
+// them anyway, and keeping them would only force --allow-replay. The dropped
+// lines are listed in the REPLAY WARNING.
+function dropRetiredRiskLines(eng, text) {
+  const set = retiredRiskSet(eng)
+  // Read public lines with the same parser the rest of debrief uses: comments
+  // and <private> blocks are gone from `clean`. A line is dropped only when every
+  // copy of it in the notes is public (the counts match), so a sealed or
+  // commented copy is never touched and never printed.
+  const clean = splitPrivate(text, { sealDangling: true }).clean.split('\n')
+  const count = (lines, l) => lines.reduce((n, x) => n + (x === l ? 1 : 0), 0)
+  const original = String(text || '').split('\n')
+  const risky = new Set()
+  for (const l of clean) {
+    if (l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) continue
+    const m = l.trim().replace(/^[-*+]\s+/, '').match(/^risk:\s*(.+)$/i)
+    if (!m || !set.has(retiredRiskKey(m[1].replace(/\[signal:(red|amber|green)\]/i, '').trim()))) continue
+    if (count(clean, l) === count(original, l)) risky.add(l)
+  }
+  const dropped = []
+  const kept = original.filter(l => {
+    if (!risky.has(l)) return true
+    dropped.push(l.trim().replace(/^[-*+]\s+/, '').replace(/^risk:\s*/i, ''))
+    return false
+  })
+  return { text: kept.join('\n'), dropped }
+}
+function printDroppedRetired(dropped) {
+  if (!dropped.length) return
+  console.log(`REPLAY WARNING: ${dropped.length} risk line(s) match a retired risk and were left out of the proposal (--allow-replay on the notes reopens them):`)
+  for (const d of dropped) console.log(`  - ${clipLine(masking.mask(d), 120)}`)
+  console.log('')
 }
 
 function isIsoDate(text) {
@@ -2858,7 +2977,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
     }, undefined, { undoable: true })
   }
   const repeats = repeatedDebriefStatements(eng, input)
-  if (repeats.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
+  // A retired-risk match is skipped below, so it alone never forces --allow-replay.
+  if (repeats.length > repeats.retired.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
   const d = new Date()
   const today = d.toISOString().slice(0, 10)
   // Dated entries take the meeting date: --date first, then the date the notes
@@ -3133,10 +3253,13 @@ function runDebrief(args, eng) {
     // rewritten into a routed line ("risk: # ... review 2026-12-10") and lose it.
     const stated = meetingDateFromNotes(input)
     const proposeDate = meetingDate || stated.date
-    const proposed = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
+    const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
+    // --allow-replay keeps a retired-risk line: the person chose to reopen it.
+    const { text: proposed, dropped } = allowReplay ? { text: smartText, dropped: [] } : dropRetiredRiskLines(eng, smartText)
     const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
+    printDroppedRetired(dropped)
     printDebriefReview(clean, eng)
     console.log('Prefix vocabulary (lines that route): decision:  risk:  delivery:  contact:  next:  signer:')
     console.log('Optional on a decision: [approved: Name YYYY-MM-DD]. Missing means unconfirmed.')
@@ -3251,7 +3374,7 @@ function cmdIngest(args) {
   if (!['stage', 'list', 'propose', 'apply'].includes(sub)) {
     console.error('usage: fde ingest stage [--source NAME] [--title TEXT] [--force] [file|-]\n' +
       '       fde ingest list\n' +
-      '       fde ingest propose <id>\n' +
+      '       fde ingest propose <id> [--allow-replay]\n' +
       '       fde ingest apply')
     process.exit(1)
   }
@@ -3290,6 +3413,9 @@ function cmdIngest(args) {
   }
 
   if (sub === 'propose') {
+    const replayAt = args.indexOf('--allow-replay')
+    const allowReplay = replayAt !== -1
+    if (allowReplay) args.splice(replayAt, 1)
     const id = args[0]
     if (!id) { console.error('usage: fde ingest propose <id>'); process.exit(1) }
     const item = resolveInboxItem(eng, id)
@@ -3309,10 +3435,13 @@ function cmdIngest(args) {
       process.exit(1)
     }
     let proposal
-    try { proposal = writeProposal(eng, smartProposeText(input)) } catch (error) { console.error(error.message); process.exitCode = 1; return }
+    const ingestSmart = smartProposeText(input)
+    const { text: ingestText, dropped } = allowReplay ? { text: ingestSmart, dropped: [] } : dropRetiredRiskLines(eng, ingestSmart)
+    try { proposal = writeProposal(eng, ingestText) } catch (error) { console.error(error.message); process.exitCode = 1; return }
     const { proposePath, clean, blocks } = proposal
     boundedDebriefPreview(eng, () => {
     console.log(`INGEST PROPOSE from ${path.basename(item)} (via:${source})\n`)
+    printDroppedRetired(dropped)
     printDebriefReview(clean, eng)
     routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks })
     })
@@ -3489,7 +3618,10 @@ function cmdHandoff(args, label = 'Handoff') {
   }
   const success = stripTemplateNoise(readClean(eng, 'success.md'))
   const signer = ((success.match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').trim()
-  const ledger = parseValueLedger(eng).rows
+  // A superseded row is history, not a live claim: list it apart, marked.
+  const ledgerAll = markSupersededRows(parseValueLedger(eng).rows)
+  const ledger = ledgerAll.filter(r => !r.superseded)
+  const superseded = ledgerAll.filter(r => r.superseded)
   const rowText = r => `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; accepted by ${r.accepted || '(missing)'}; evidence ${r.evidence || '(missing)'}`
   const decisions = datedDecisions(readClean(eng, 'decisions.md'))
   const selected = decisions.slice(-8)
@@ -3504,7 +3636,7 @@ function cmdHandoff(args, label = 'Handoff') {
     `## Signer and success - success.md\nSigner: ${signer || '(missing; do not infer)'}\n${success || '(missing)'}`,
     `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${extractRisks(eng).map(r => '- ' + r.text).join('\n') || '(none recorded; not proof of no risk)'}`,
     label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}` : '',
-    `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}`,
+    `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}${superseded.length ? `\n\n## Superseded value rows - replaced by a later row for the same slice\n${superseded.map(r => rowText(r) + ' [superseded]' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n')}` : ''}`,
     `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.`,
     `## Gaps before relying on this packet\n${gaps.map(g => '- ' + g).join('\n') || '(no deterministic lint gaps; human review still required)'}`,
   ], parsed.maxBytes)
@@ -3832,12 +3964,21 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     issues.push(
       `phase is ${phase} but the latest eval verdict in evals.md is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
+  } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
+    for (const b of evalReceiptBlockers(eng)) issues.push(`phase is ${phase} but the eval receipt shows ${b} under a SHIP verdict - eval-pack.md allows SHIP only with zero critical fails and the agreed threshold met; fix and re-run the eval`)
   } else if ((phase === 'close' || phase === 'ship') && engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
     issues.push(
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
       // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
       (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
     )
+  }
+  // close.md: every value bucket in the ledger needs an accepted row, an
+  // unmeasured one too, and a ledger with no rows has nothing accepted at all.
+  if (phase === 'close') {
+    const gap = unacceptedValueBuckets(eng)
+    if (gap.noRows) issues.push('the value ledger in delivery.md has no rows - close needs at least one row accepted by someone on the customer side')
+    else if (gap.buckets.length) issues.push(`${gap.buckets.length} value bucket(s) in the delivery.md ledger have no accepted row (${gap.buckets.join(', ')}) - close needs a customer-side acceptance in each bucket`)
   }
   if (phase === 'close') issues.push(...closeRecordChecks(eng).issues)
   return issues
@@ -3883,8 +4024,12 @@ function closeRecordChecks(eng) {
   else if (shipPhaseLogged(eng) && !receipts.some(b => valueLedgerRowCount(b))) {
     issues.push('a ship phase was logged but the Ship receipts table in delivery.md is empty - record the audit and eval receipt for the shipped path before close')
   }
-  const runbook = readClean(eng, 'runbook.md')
-  if (!runbook.trim()) hints.push('no runbook.md - record the kill switch and rollback drill as verified, failed or untested')
+  // The runbook skill proposes its guide into handoff.md, so the runbook, kill
+  // switch, rollback and drill sections there count with runbook.md.
+  const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)]].filter(([, t]) => t.trim())
+  const runbook = runbookFiles.map(([, t]) => t).join('\n\n')
+  const runbookWhere = runbookFiles.length === 2 ? 'runbook.md and handoff.md have' : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
+  if (!runbook.trim()) hints.push('no runbook.md or runbook section in handoff.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
     // A kill switch or rollback drill line passes only when it says tested,
     // verified or drilled with a date; any other status blocks, an empty one too.
@@ -3893,11 +4038,22 @@ function closeRecordChecks(eng) {
     // A drill report in the rollback.md format (## Rollback drill - <date>,
     // then Result: PASS / FAIL / PARTIAL) is judged as one report: it passes
     // with a date and a Result or Outcome of PASS, or a dated "rehearsed by" line.
+    // A kill switch line is always a drill line: with no dated tested status it is
+    // untested. A plain rollback description (no kill switch, no drill words) is
+    // exempt only when a dated, passed drill is on record elsewhere in the runbook.
+    const killSwitch = l => /\bkill[- ]?switch\b/i.test(l)
+    const plainRollback = []
+    let passedDrill = false
     const untested = []
     let report = null
+    // A "## Kill switch" section with steps but no dated tested line is untested too.
+    let ksSection = null
     const endReport = () => {
       if (report && !(report.dated && report.pass)) untested.push(report.heading)
+      else if (report) passedDrill = true
       report = null
+      if (ksSection && !ksSection.done) untested.push(ksSection.heading)
+      ksSection = null
     }
     for (const l of stripTemplateNoise(runbook).split('\n')) {
       const t = l.trim()
@@ -3907,6 +4063,7 @@ function closeRecordChecks(eng) {
           report = { heading: t, dated: /\d{4}-\d{2}-\d{2}/.test(t), pass: false }
           continue
         }
+        if (killSwitch(t)) { ksSection = { heading: t, done: drillClearlyDone(t) }; continue }
       }
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
@@ -3915,12 +4072,36 @@ function closeRecordChecks(eng) {
         else if (/\brehearsed by\b/i.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)) { report.pass = true; report.dated = true }
         continue
       }
-      if (drill(l) && !drillClearlyDone(l)) untested.push(l)
+      if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t)) continue
+      if (ksSection && drillClearlyDone(l)) ksSection.done = true
+      if (drill(l) || killSwitch(l)) {
+        if (drillClearlyDone(l)) passedDrill = true
+        else untested.push(l)
+      } else if (/\b(?:rollback|roll back)\b/i.test(l)) plainRollback.push(l)
     }
     endReport()
-    if (untested.length) issues.push(`runbook.md has ${untested.length} kill switch or rollback drill line(s) not marked tested, verified or drilled with a date - rehearse it with the receiving team before close`)
+    if (!passedDrill) untested.push(...plainRollback)
+    if (untested.length) issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) not marked tested, verified or drilled with a date - rehearse it with the receiving team before close`)
   }
   return { issues, hints }
+}
+
+// Sections of handoff.md headed runbook, kill switch, rollback or drill, each
+// with its heading so a drill report keeps its date.
+function handoffRunbookSections(handoff) {
+  const out = []
+  let cur = null, level = 0
+  for (const l of stripTemplateNoise(handoff || '').split('\n')) {
+    const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
+    if (h && (!cur || h[1].length <= level)) {
+      cur = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i.test(h[2]) ? [l] : null
+      level = h[1].length
+      if (cur) out.push(cur)
+      continue
+    }
+    if (cur) cur.push(l)
+  }
+  return out.map(b => b.join('\n')).join('\n\n')
 }
 
 // Revoked, removed or closed, with a date or evidence, and not a request,
@@ -4115,6 +4296,7 @@ function findAmbiguousStakeholders(eng) {
     if (name && name.length >= 2 && !/^anon:/i.test(name)) forms.push(name)
   }
   const byKey = new Map()
+  const fullOf = new Map()
   for (const name of forms) {
     const key = signalSubjectKey(name)
     if (!key || key.startsWith('anon:')) continue
@@ -4122,6 +4304,7 @@ function findAmbiguousStakeholders(eng) {
     if (!norm || norm.length < 2) continue
     if (!byKey.has(key)) byKey.set(key, new Set())
     byKey.get(key).add(norm)
+    if (!fullOf.has(norm)) fullOf.set(norm, signalFullKey(name))
   }
   const clusters = []
   for (const [key, set] of byKey) {
@@ -4136,8 +4319,12 @@ function findAmbiguousStakeholders(eng) {
       continue
     }
     // Or two multi-token forms that share first token but differ later (Denise Chen / Denise C.)
+    // Two different full names (Marek Oduya / Marek Lindqvist) are two people,
+    // not an alias: only a form with no full last name, or two forms with the
+    // same full-name key, make a cluster.
     if (list.length >= 2 && list.every(f => f.split(/\s+/).length >= 2)) {
-      clusters.push({ key, forms: list })
+      const fulls = list.map(f => fullOf.get(f) || key)
+      if (fulls.some(k => k === key) || new Set(fulls).size < fulls.length) clusters.push({ key, forms: list })
     }
   }
   return clusters
@@ -4257,6 +4444,27 @@ function claimedValueRows(eng, { perBucket = false } = {}) {
   return { claimed: claimed.length, columnMissing }
 }
 
+// Value buckets in the ledger with no accepted row, judged on the latest row
+// for each slice. A row with no bucket counts under its slice name.
+function unacceptedValueBuckets(eng) {
+  const { rows } = parseValueLedger(eng)
+  if (!rows.length) return { noRows: true, buckets: [] }
+  const latest = new Map()
+  for (const r of rows) {
+    const key = String(r.slice || r.promised || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    if (!key) { latest.set(Symbol('row'), r); continue }
+    latest.delete(key); latest.set(key, r)
+  }
+  const groups = new Map()
+  for (const r of latest.values()) {
+    const name = String(r.bucket || '').trim() || String(r.slice || r.promised || 'value').trim()
+    const k = name.toLowerCase()
+    if (!groups.has(k)) groups.set(k, { name, accepted: false })
+    if (r.state === 'accepted') groups.get(k).accepted = true
+  }
+  return { noRows: false, buckets: [...groups.values()].filter(g => !g.accepted).map(g => clipLine(masking.mask(g.name), 40)) }
+}
+
 function formatValueLedgerLine(r) {
   const name = r.slice || 'value'
   let body = r.promised || ''
@@ -4374,6 +4582,40 @@ function latestEvalVerdict(eng) {
   const e = stripTemplateNoise(readClean(eng, 'evals.md'))
   const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(NO-SHIP|SHIP)\b/gi)]
   return verdicts.length ? verdicts[verdicts.length - 1][1].toUpperCase() : ''
+}
+
+// The receipt fields of the latest verdict in evals.md (eval-pack.md, step 6):
+// "**Critical fails (must be 0):** N" and "**Golden:** P/T pass (threshold: X)".
+// A SHIP verdict with critical fails above 0, or a score under the stated
+// threshold, is not a pass.
+function evalReceiptBlockers(eng) {
+  const e = stripTemplateNoise(readClean(eng, 'evals.md'))
+  const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(?:NO-SHIP|SHIP)\b/gi)]
+  if (!verdicts.length) return []
+  const last = verdicts[verdicts.length - 1]
+  const prev = verdicts.length > 1 ? verdicts[verdicts.length - 2] : null
+  const start = prev ? prev.index + prev[0].length : 0
+  const after = e.slice(last.index + last[0].length)
+  const nextHead = after.search(/\n#{1,6}\s|\*\*Verdict:\*\*/i)
+  const receipt = e.slice(start, last.index) + after.slice(0, nextHead < 0 ? after.length : nextHead)
+  const out = []
+  const crit = [...receipt.matchAll(/(?:^|\n)\s*(?:[-*+]\s+)?(?:\*\*)?Critical fail(?:s|ures)?[^*:\n]*:(?:\*\*)?\s*(\d+)/gi)].pop()
+  if (crit && Number(crit[1]) > 0) out.push(`${crit[1]} critical fail(s)`)
+  const golden = [...receipt.matchAll(/(?:^|\n)\s*(?:[-*+]\s+)?(?:\*\*)?(?:Golden|Score)[^*:\n]*:(?:\*\*)?\s*(\d+)\s*\/\s*(\d+)[^\n]*?threshold\s*:?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/gi)].pop()
+  if (golden) {
+    const pass = Number(golden[1]), total = Number(golden[2]), t = Number(golden[3]), unit = (golden[4] || '').replace(/\s/g, '')
+    if (total > 0) {
+      const ratio = pass / total
+      let need
+      if (unit === '%') need = t / 100
+      else if (unit.startsWith('/')) need = t / Number(unit.slice(1) || 1)
+      else if (t <= 1) need = t
+      else if (t <= total) need = t / total
+      else need = t / 100
+      if (ratio < need) out.push(`a score of ${pass}/${total} below the stated threshold (${golden[3]}${unit})`)
+    }
+  }
+  return out
 }
 
 function hasEvalReceipt(eng) {
@@ -5420,7 +5662,7 @@ function printUsage() {
   fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
   fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
-  fde log --undo           step back one write (up to 10): the last CLI log entry, or the whole last debrief; --skip drops a step that can no longer be undone
+  fde log --undo           step back one write (up to 10): the last CLI log entry, phase change or whole debrief; refuses when a later change (owner set, tidy, redact, a hand commit) is on top; --skip drops that step and keeps its change
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
     --review              inspect the pending REVIEW after editing, without replacing it
