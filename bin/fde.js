@@ -497,11 +497,28 @@ function refuseSecret(kind, hit) {
   )
 }
 
-function recordLastWrite(eng, file, entry) {
+// .last-write keeps the most recent writes as a stack, so --undo can step back
+// more than once. An older single-record file reads as a stack of one.
+const UNDO_DEPTH = 10
+function readUndoStack(eng) {
+  let meta
+  try { meta = JSON.parse(fs.readFileSync(path.join(eng, LAST_WRITE), 'utf8')) } catch (_) { return [] }
+  if (meta && Array.isArray(meta.stack)) return meta.stack
+  return meta && typeof meta === 'object' ? [meta] : []
+}
+function writeUndoStack(eng, stack) {
   const p = path.join(eng, LAST_WRITE)
-  withFileLock(p, () => {
-    atomicWriteFile(p, JSON.stringify({ file, entry, at: new Date().toISOString() }) + '\n')
-  })
+  if (!stack.length) { try { fs.unlinkSync(p) } catch (_) {} return }
+  atomicWriteFile(p, JSON.stringify({ stack: stack.slice(-UNDO_DEPTH) }) + '\n')
+}
+function pushUndo(eng, rec, { locked = false } = {}) {
+  const write = () => writeUndoStack(eng, [...readUndoStack(eng), rec])
+  if (locked) write(); else withFileLock(path.join(eng, LAST_WRITE), write)
+}
+function recordLastWrite(eng, file, entry) {
+  // Inside a debrief, the debrief records one snapshot for all its writes.
+  if (debriefTransactionActive) return
+  pushUndo(eng, { file, entry, at: new Date().toISOString() })
 }
 
 function removeExactEntryLine(md, entry) {
@@ -1595,12 +1612,13 @@ function cmdLogUndo() {
   const eng = resolveEngagement({ forWrite: true })
   if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
   const metaPath = path.join(eng, LAST_WRITE)
-  let meta
+  let meta, rest = []
   try {
     withFileLock(metaPath, () => {
-      try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) } catch (_) {
-        throw new Error('nothing to undo - no prior fde log/debrief write recorded')
-      }
+      const stack = readUndoStack(eng)
+      meta = stack.pop()
+      if (!meta) throw new Error('nothing to undo - no prior fde log/debrief write recorded')
+      rest = stack
       if (meta.debrief && typeof meta.debrief === 'object') {
         const entries = Object.entries(meta.debrief)
         if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
@@ -1618,7 +1636,7 @@ function cmdLogUndo() {
             else atomicWriteFile(target, Buffer.from(rec.before, 'base64'), { mode: rec.mode || undefined, soft: true })
           }, { soft: true })
         }
-        try { fs.unlinkSync(metaPath) } catch (_) {}
+        writeUndoStack(eng, rest)
         return
       }
       if (!Object.values(LOG_FILES).includes(meta.file) || !meta.entry) {
@@ -1639,7 +1657,7 @@ function cmdLogUndo() {
           if (led != null) atomicWriteFile(ledgerPath, led.endsWith('\n') ? led : led + '\n', { soft: true })
         }, { soft: true })
       }
-      try { fs.unlinkSync(metaPath) } catch (_) {}
+      writeUndoStack(eng, rest)
     })
   } catch (e) {
     console.error(e.message)
@@ -2248,7 +2266,7 @@ function recordDebriefUndo(eng, snapshots) {
     }
   }
   if (!Object.keys(files).length) return
-  atomicWriteFile(path.join(eng, LAST_WRITE), JSON.stringify({ debrief: files, at: new Date().toISOString() }) + '\n')
+  pushUndo(eng, { debrief: files, at: new Date().toISOString() }, { locked: true })
 }
 
 function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md',
@@ -2365,6 +2383,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const date = d.toISOString().slice(0, 10)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
   const ctxLines = []
+  let repeatedCtx = 0
+  const knownContext = new Set(String(readClean(eng, 'context.md') || '').split('\n')
+    .filter(l => /^\s*[-*+]\s+/.test(l)).map(l => l.replace(/^\s*[-*+]\s+/, '').replace(/\s+/g, ' ').trim()))
   let nextAction = ''
   if (!dry) ensureMemoryGit(eng)
   // Sealed blocks are pulled out before routing, so a <private> block's interior
@@ -2423,9 +2444,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         console.error('skipped context line - looks like a secret. Redact it, or re-run with --force.')
         continue
       }
+      if (!allowReplay && !line.includes(PRIVATE_MARKER) && knownContext.has(line.replace(/\s+/g, ' ').trim())) { repeatedCtx++; continue }
       ctxLines.push(line)
     }
   }
+  if (repeatedCtx) console.log(`skipped ${repeatedCtx} context line${repeatedCtx === 1 ? '' : 's'} already in context.md (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
   if (nextAction && !dry) setNextAction(eng, nextAction)
   if (ctxLines.length || privateBlocks.length) {
     const stamp = `${date} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`

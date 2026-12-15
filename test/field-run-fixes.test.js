@@ -88,6 +88,27 @@ test('a failed debrief keeps the undo record of the last write', t => {
   assert.doesNotMatch(f.read('decisions.md'), /LOGGED_D|DEBRIEF_D/)
 })
 
+test('undo steps back through more than one write', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'UNDO_FIRST unsourced']).status, 0)
+  assert.equal(f.run(['log', 'contact', 'UNDO_SECOND met [source: call 2026-12-15]']).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('decisions.md'), /UNDO_FIRST/)
+  assert.equal(f.run(['log', '--undo']).status, 1)
+})
+
+test('a plain note applied again is not added to context twice', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  for (let i = 0; i < 2; i++) {
+    fs.writeFileSync(notes, 'Coffee machine REPLAY_PLAIN is broken.\n')
+    assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+    assert.equal(f.run(['debrief', '--apply']).status, 0)
+  }
+  assert.equal(f.read('context.md').split('REPLAY_PLAIN').length - 1, 1)
+})
+
 test('the FDE AI tool policy alone does not put AI in the shipped product', t => {
   const f = fixture(t)
   fs.appendFileSync(path.join(f.eng, 'trust-profile.md'), '\n## AI policy\nStatus: permitted-with-review (repo only)\nSource: Mara, 2026-12-15\n')

@@ -143,6 +143,8 @@ test('separate smart review, dry-run and ingest previews remain bounded', t => {
     assert.match(result.stdout, /omitted/)
   }
   assert.equal(f.run(['debrief', '--apply']).status, 0)
+  // New notes: lines already applied are skipped as repeats, which would empty the preview.
+  fs.writeFileSync(f.notes, Array.from({ length: 2500 }, (_, i) => `Ingest note ${i}: someone discussed the system.`).join('\n'))
   assert.equal(f.run(['ingest', 'stage', f.notes, '--source', 'manual', '--title', 'large-notes']).status, 0)
   const inbox = path.join(path.dirname(f.eng), '.inbox')
   const id = fs.readdirSync(inbox).find(file => file.endsWith('.md'))
