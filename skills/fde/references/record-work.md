@@ -27,6 +27,9 @@ The CLI uses local files and Git, without network calls. Install it on the FDE's
 | sponsor update / defend the number | `fde defend` |
 | successor / rotation / portable handoff | `fde handoff` (stdout; `--out new-file.md` only after export requested) |
 | they went quiet | Review evidence with `rescue.md`; confirm a signal change before `fde log contact "…" --signal amber\|green\|red` |
+| the customer accepted the number | after confirmation, `fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: …]` |
+| add or update a stakeholder | after confirmation, `fde log person "Who\|Role\|Signal\|Last evidence\|Notes"` |
+| close out a risk | `fde log risk --retire <text> --reason "<why>" [--owner <who>]` |
 | fieldbook page | `fde dashboard` (`--all` portfolio, `--open` to open the file) |
 | clean up the fieldbook | `fde doctor` - never auto-rewrite |
 | scrub a secret | `fde redact <term>` then `--apply` after confirm |

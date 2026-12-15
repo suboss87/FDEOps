@@ -594,3 +594,76 @@ test('a backfilled approval dated before a withdrawal stays in doubt', t => {
   assert.equal(f.run(['debrief', notes, '--date', '2026-12-01']).status, 0)
   assert.match(f.run(['status', '--current']).stdout, /conflicting withdrawal/)
 })
+
+test('fde log accept records a customer acceptance that status and close read', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer failures | 18% fewer failures | pending | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  const unknown = f.run(['log', 'accept', 'no such slice', 'Priya Okafor, 2026-12-14'])
+  assert.equal(unknown.status, 1); assert.match(unknown.stderr, /Known slices: "retry slice"/)
+  const role = f.run(['log', 'accept', 'retry slice', 'Finance team, 2026-12-14'])
+  assert.equal(role.status, 1); assert.match(role.stderr, /not a person name/)
+  const ok = f.run(['log', 'accept', 'retry slice', 'Priya Okafor, 2026-12-14', '[source: readout 2026-12-14]'])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.match(f.read('delivery.md'), /\| retry slice \| cost-save \|[^\n]*\| Priya Okafor 2026-12-14 \|[^\n]*\[source: readout 2026-12-14\]/)
+  assert.match(f.run(['status']).stdout, /accepted by Priya Okafor/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /measured but not accepted/)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('delivery.md'), /Priya Okafor 2026-12-14/)
+})
+
+test('fde log person adds or updates a people row and leaves other tables alone', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), [
+    '# Stakeholders', '',
+    '## Decision rights',
+    '| Decision | Who decides | Status |',
+    '|---|---|---|',
+    '| Approve go-live | Mara Lin | confirmed |', '',
+    '## People',
+    '| Who | Role | Signal | Last evidence | Notes |',
+    '|---|---|---|---|---|',
+    '| Mara Lin | Sponsor | green | kickoff 2026-12-10 | wants a weekly demo |', '',
+    '## Signal history', '- [2026-12-10] [@fde] [signal:green] Mara Lin happy', '',
+  ].join('\n'))
+  const before = f.read('stakeholders.md')
+  assert.equal(f.run(['log', 'person', 'Mei Chen|Ops lead|amber|call 2026-12-12|worried about export']).status, 0)
+  assert.equal(f.run(['log', 'person', 'Mara Lin|Sponsor|red|call 2026-12-13|budget cut']).status, 0)
+  const after = f.read('stakeholders.md')
+  assert.match(after, /\| Mei Chen \| Ops lead \| amber \| call 2026-12-12 \| worried about export \|/)
+  assert.match(after, /\| Mara Lin \| Sponsor \| red \| call 2026-12-13 \| budget cut \|/)
+  assert.doesNotMatch(after, /wants a weekly demo/)
+  assert.match(after, /\| Approve go-live \| Mara Lin \| confirmed \|/)
+  assert.match(after, /- \[2026-12-10\] \[@fde\] \[signal:green\] Mara Lin happy/)
+  assert.equal(f.run(['log', 'person', 'Lee|Ops|purple||']).status, 1)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.read('stakeholders.md'), before)
+})
+
+test('fde log person creates the people table when it is missing', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), '# Stakeholders\n\n## Signal history\n- [2026-12-10] [@fde] [signal:green] Mara Lin happy\n')
+  assert.equal(f.run(['log', 'person', 'Mara Lin|Sponsor|green|kickoff 2026-12-10|']).status, 0)
+  assert.match(f.read('stakeholders.md'), /\| Who \| Role \| Signal \| Last evidence \| Notes \|\n\|[-|]+\|\n\| Mara Lin \| Sponsor \| green \| kickoff 2026-12-10 \|  \|\n[\s\S]*## Signal history/)
+})
+
+test('fde log risk --retire records the reason and new owner', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'RETIRE_ME vendor API rate limit unknown [source: m 2026-12-15]']).status, 0)
+  const out = f.run(['log', 'risk', '--retire', 'RETIRE_ME', '--reason', 'vendor confirmed 600 rpm', '--owner', 'Mei Chen'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(f.read('risks.md'), /## Retired[\s\S]*\(retired\)[^\n]*RETIRE_ME[^\n]*\[reason: vendor confirmed 600 rpm\] \[owner: Mei Chen\]/)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('risks.md'), /\(retired\)[^\n]*RETIRE_ME/)
+  const bare = f.run(['log', 'risk', '--retire', 'RETIRE_ME'])
+  assert.equal(bare.status, 0); assert.match(bare.stdout, /no --reason/)
+})
+
+test('the new writers refuse secret-looking text', t => {
+  const f = fixture(t)
+  const person = f.run(['log', 'person', 'Mara Lin|Sponsor|green|key AKIAIOSFODNN7EXAMPLE|'])
+  assert.equal(person.status, 1); assert.match(person.stderr, /refused: log text looks like/)
+  assert.equal(f.run(['log', 'risk', 'SECRET_RISK open item [source: m 2026-12-15]']).status, 0)
+  const retire = f.run(['log', 'risk', '--retire', 'SECRET_RISK', '--reason', 'key AKIAIOSFODNN7EXAMPLE'])
+  assert.equal(retire.status, 1); assert.match(retire.stderr, /refused: log text looks like/)
+})

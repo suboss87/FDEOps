@@ -14,6 +14,7 @@
  *   fde resume --init <n>   create + bind an engagement for this workspace
  *   fde triage              deterministic TRIAGE block (hooks / Cursor entry)
  *   fde log <type> <text>   structured append (decision|risk|delivery|contact)
+ *   fde log accept|person   ledger acceptance row; stakeholders people-table row
  *   fde debrief [file]      meeting notes → structured memory (stdin if no file)
  *   fde debrief --smart     propose routing from messy notes; --apply commits it
  *   fde debrief --date D    date entries with the meeting date D (YYYY-MM-DD)
@@ -1015,7 +1016,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
   if (!skipCommit) commitMemory(eng, 'log delivery', { files: ['delivery.md'] })
 }
 
-function retireOpenRisks(eng, needle) {
+function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
   const n = String(needle || '').toLowerCase()
   if (!n) return 0
   const p = path.join(eng, 'risks.md')
@@ -1041,9 +1042,11 @@ function retireOpenRisks(eng, needle) {
     let out = kept.join('\n')
     if (!/^#{1,6}\s+Retired\b/im.test(out)) out = out.replace(/\n*$/, '\n\n## Retired\n')
     const stamp = new Date().toISOString().slice(0, 10)
+    // Why it left the open list, and who holds it now, travel with the line.
+    const why = [reason && `[reason: ${stripControlChars(reason).replace(/[\]\n]/g, ' ').trim()}]`, owner && `[owner: ${stripControlChars(owner).replace(/[\]\n]/g, ' ').trim()}]`].filter(Boolean).join(' ')
     const block = retired.map(l => {
       const body = l.trim().replace(/^-\s*/, '')
-      return `- [${stamp}] (retired) ${body}`
+      return `- [${stamp}] (retired) ${body}${why ? ` ${why}` : ''}`
     }).join('\n')
     out = appendUnderSection(out, 'Retired', block)
     atomicWriteFile(p, out.endsWith('\n') ? out : out + '\n')
@@ -1757,9 +1760,29 @@ function cmdLog(args) {
   let retire = false
   const retireIdx = args.indexOf('--retire')
   if (retireIdx !== -1) { retire = true; args.splice(retireIdx, 1) }
+  // Value flags: --reason / --owner (risk --retire), --date (accept).
+  const takeOpt = name => {
+    const i = args.indexOf(name)
+    if (i === -1) return null
+    const v = args[i + 1]
+    if (v === undefined || v.startsWith('--')) { console.error(`${name} needs a value`); process.exit(1) }
+    args.splice(i, 2)
+    return v
+  }
+  const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
+  if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
+  if (onDate !== null && type !== 'accept') { console.error('--date only applies to: fde log accept'); process.exit(1) }
   const eng = resolveEngagement({ forWrite: true })
   if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (type === 'accept' || type === 'person') {
+    const hit = findSecretHit(args.slice(1).join(' '))
+    if (hit && !force) { refuseSecret('log text', hit); process.exit(1) }
+    if (hit && force) console.error(`warning: logging possible ${hit} (--force)`)
+    if (type === 'accept') logAccept(eng, args.slice(1), onDate)
+    else logPerson(eng, text)
+    return
+  }
 
   // fde log phase <land|discover|plan|ship|outcome|close> - advances portfolio phase (prove → outcome)
   if (type === 'phase') {
@@ -1798,17 +1821,25 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text>\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes"\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
   if (hit && !force) { refuseSecret('log text', hit); process.exit(1) }
   if (hit && force) console.error(`warning: logging possible ${hit} (--force)`)
   if (retire) {
-    const n = retireOpenRisks(eng, text)
+    for (const extra of [reason, owner]) {
+      const h = extra && findSecretHit(extra)
+      if (h && !force) { refuseSecret('log text', h); process.exit(1) }
+    }
+    ensureMemoryGit(eng)
+    const snaps = snapshotFiles(eng, ['risks.md'])
+    const n = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
     if (!n) { console.error(`no open risk matched ${JSON.stringify(masking.mask(text))}`); process.exit(1) }
+    recordLastWrite(eng, 'risks.md', snaps)
     const hash = commitMemory(eng, 'retire risk', { files: ['risks.md'] })
     console.log(`retired ${n} risk(s) → risks.md${hash ? ` @${hash}` : ''}`)
+    if (!reason) console.log('  note: no --reason, so the retired line does not say why. Add --reason "<why>" [--owner <who>] next time.')
     return
   }
   if (type === 'delivery' && text.includes('|')) {
@@ -1837,6 +1868,112 @@ function cmdLog(args) {
   if (type === 'contact' && !signal) {
     console.log('  note: no --signal, so trust is unchanged - prep and status show people who carry a signal.')
   }
+}
+
+// fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...] [--date YYYY-MM-DD]
+// The ledger is append-only: acceptance is a new row that copies the latest
+// row for the slice and names who accepted it. Readers take the latest row.
+function logAccept(eng, rest, onDate) {
+  const usage = 'usage: fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]'
+  const slice = String(rest[0] || '').trim()
+  let tail = rest.slice(1).join(' ')
+  const source = (tail.match(/\[source:[^\]]*\]/i) || [])[0] || ''
+  tail = tail.replace(/\[source:[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim()
+  if (!slice || !tail) { console.error(usage); process.exit(1) }
+  const stated = (tail.match(/\b(\d{4}-\d{2}-\d{2})\b/) || [])[1] || ''
+  const who = tail.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const today = new Date().toISOString().slice(0, 10)
+  const date = onDate || stated || today
+  if (!isIsoDate(date) || date > today) { console.error(`${usage}\nthe acceptance date must be a real date, not in the future`); process.exit(1) }
+  if (!looksLikePersonName(who)) {
+    console.error(`refused: "${clipLine(masking.mask(who), 60)}" is not a person name - acceptance needs the named customer-side person, not a team or role.\n${usage}`)
+    process.exit(1)
+  }
+  const { rows } = parseValueLedger(eng)
+  const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const latest = [...rows].reverse().find(r => key(r.slice) === key(slice))
+  if (!latest) {
+    const known = [...new Set(rows.map(r => r.slice).filter(Boolean))]
+    console.error(`refused: no value ledger row for slice "${clipLine(masking.mask(slice), 60)}". Known slices: ${known.length ? known.map(s => `"${s}"`).join(', ') : '(none - add one with fde log delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback")'}`)
+    process.exit(1)
+  }
+  if (latest.state === 'unmeasured') {
+    console.error(`refused: slice "${latest.slice}" has no measured result yet - log the measurement first; acceptance accepts a measured number`)
+    process.exit(1)
+  }
+  const evidence = [latest.evidence, source].filter(Boolean).join(' ')
+  appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date: today })
+  const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
+  const hash = memoryHead(eng)
+  console.log(`logged → delivery.md (value ledger): ${latest.slice} accepted by ${who} ${date}${hash ? ` @${hash}` : ''}`)
+  if (now && now.state !== 'accepted') {
+    console.log(`  note: the row still reads as ${now.state}${now.acceptanceIssue ? ` (${now.acceptanceIssue})` : ''}${now.evidenceMissing ? ' - Evidence has no source; add [source: who, date]' : ''}`)
+  }
+}
+
+// The people table in stakeholders.md: the first table with a Who/Name column
+// and a Role column (else the first with Who/Name), never the decision-rights table.
+const PEOPLE_HEADER = '| Who | Role | Signal | Last evidence | Notes |'
+const PEOPLE_RULE = '|-----|------|--------|---------------|-------|'
+function logPerson(eng, text) {
+  const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown)'
+  const cells = String(text || '').split('|').map(c => stripControlChars(c).replace(/\s+/g, ' ').trim())
+  const [who, role = '', signal = '', evidence = '', notes = ''] = cells
+  if (!who || cells.length > 5) { console.error(usage); process.exit(1) }
+  if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
+  const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
+  const cols = { who: /name|who/i, role: /^role$/i, signal: /stance|signal/i, evidence: /evidence/i, notes: /notes?/i }
+  ensureMemoryGit(eng)
+  const p = path.join(eng, 'stakeholders.md')
+  const snaps = snapshotFiles(eng, ['stakeholders.md'])
+  let action = 'added'
+  withFileLock(p, () => {
+    let md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
+    const lines = md.split('\n')
+    // Table blocks with their line ranges; skip lines inside HTML comments.
+    const blocks = []
+    let inComment = false
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim()
+      if (inComment) { if (t.includes('-->')) inComment = false; continue }
+      if (t.startsWith('<!--') && !t.includes('-->')) { inComment = true; continue }
+      if (/^\|.*\|$/.test(t)) {
+        const last = blocks[blocks.length - 1]
+        if (last && last.end === i - 1) last.end = i
+        else blocks.push({ start: i, end: i })
+      }
+    }
+    const withHeaders = blocks.map(b => ({ ...b, headers: tableCells(lines[b.start].trim()) }))
+      .filter(b => colIndex(b.headers, cols.who) !== -1 && colIndex(b.headers, RIGHTS_DECISION) === -1)
+    const table = withHeaders.find(b => colIndex(b.headers, cols.role) !== -1) || withHeaders[0]
+    const render = cs => `| ${cs.map(c => String(c || '').replace(/\|/g, '\\|')).join(' | ')} |`
+    if (!table) {
+      const row = render([who, role, want.signal, evidence, notes])
+      const block = `${PEOPLE_HEADER}\n${PEOPLE_RULE}\n${row}\n`
+      const hist = lines.findIndex(l => /^#{1,6}\s+Signal history\b/i.test(l.trim()))
+      if (hist === -1) md = `${md.replace(/\n*$/, '\n\n')}${block}`
+      else { lines.splice(hist, 0, block); md = lines.join('\n') }
+    } else {
+      const idx = Object.fromEntries(Object.entries(cols).map(([k, rx]) => [k, colIndex(table.headers, rx)]))
+      let found = -1
+      for (let i = table.start + 1; i <= table.end; i++) {
+        const t = lines[i].trim()
+        if (isTableSep(t)) continue
+        if ((tableCells(t)[idx.who] || '').trim().toLowerCase() === who.toLowerCase()) { found = i; break }
+      }
+      const base = found === -1 ? table.headers.map(() => '') : tableCells(lines[found].trim())
+      while (base.length < table.headers.length) base.push('')
+      for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || want[k])) base[i] = want[k]
+      const row = render(base.slice(0, table.headers.length))
+      if (found === -1) lines.splice(table.end + 1, 0, row)
+      else { lines[found] = row; action = 'updated' }
+      md = lines.join('\n')
+    }
+    atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
+  })
+  recordLastWrite(eng, 'stakeholders.md', snaps)
+  const hash = commitMemory(eng, 'log person', { files: ['stakeholders.md'] })
+  console.log(`${action} → stakeholders.md people table: ${who}${hash ? ` @${hash}` : ''}`)
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -3687,6 +3824,7 @@ function parseValueLedger(eng) {
     acceptanceStatus: colIndex(table.headers, /^acceptance status$/i),
     evidence: colIndex(table.headers, /evidence/i),
     bucket: colIndex(table.headers, /bucket/i),
+    rollback: colIndex(table.headers, /rollback/i),
   }
   const cell = (row, i) => (i === -1 ? '' : String(row[i] || '').trim())
   const rows = []
@@ -3699,7 +3837,7 @@ function parseValueLedger(eng) {
     const evidence = cell(row, idx.evidence)
     const acceptanceStatus = idx.acceptanceStatus === -1 ? undefined : cell(row, idx.acceptanceStatus)
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
-    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date) })
+    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback) })
   }
   return { rows: reconcileValueRows(rows, readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
 }
@@ -4856,7 +4994,9 @@ function printUsage() {
   fde resume --bind        show what this workspace is bound to, and what resolves
   fde triage               TRIAGE block only (hooks / Cursor session entry)
   fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
-  fde log risk --retire    move matching open-risk bullets to ## Retired
+  fde log risk --retire    move matching open-risk bullets to ## Retired (--reason "<why>" [--owner <who>] go on the retired line)
+  fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
+  fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, or the whole last debrief; --skip drops a step that can no longer be undone
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
