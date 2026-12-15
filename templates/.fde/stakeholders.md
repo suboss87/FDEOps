@@ -3,10 +3,10 @@
 <!-- Champions, blockers, veto power. Trust signals: quiet = escalate.
      One row per real person - if Denise / Denise Chen / D. Chen appear, consolidate. -->
 
-| Name | Role | Stance | Notes |
-|------|------|--------|-------|
+| Who | Role | Signal | Last evidence | Notes |
+|-----|------|--------|---------------|-------|
 
-**Stance:** `champion` · `neutral` · `resistant`
+**Signal:** `green` · `amber` · `red` · `unknown` - from observed evidence, not title
 
 **Trust signal:** green | amber | red  
 **Last trust check:**
@@ -17,5 +17,5 @@
      fde status/receipts read the LATEST dated [signal:...] token in this section
      to drive the trust column - do not delete this heading, and if you rewrite
      this file as an artifact, keep this section's entries intact.
-     Prefer the same Name spelling as the table so trust keys don't fork. -->
+     Prefer the same Who spelling as the table so trust keys don't fork. -->
 

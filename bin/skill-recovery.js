@@ -53,7 +53,7 @@ module.exports = {
     ['Scope is agreed but acceptance is not', 'Name who accepts, against which test, before work continues.'],
   ],
   options: [
-    ['Only one option looks viable', 'Still give a cheaper and a bolder option, and say why each loses.'],
+    ['Only one option looks viable', 'Do not invent options. State what ruled out each alternative and what evidence would reopen it.'],
     ['The customer has already chosen', 'Show the trade-offs of their choice honestly; record that they decided.'],
     ['Cost or effort figures are guesses', 'Label them as estimates with a range, and name what would firm them up.'],
   ],

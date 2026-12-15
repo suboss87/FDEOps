@@ -40,7 +40,7 @@ Production work includes the actual data path, permissions, failure recovery, re
 
 ## Artifact
 
-**`prototype-log.md`** - what was built, shown, the actual reaction, what was learned (including kills - a killed prototype that saved three weeks is a win worth recording).
+**`prototype-log.md`** - what was built, shown, the actual reaction, what was learned (including kills - a killed prototype that saved three weeks is a win worth recording). Init does not create it: on the first confirmed save, add one `## YYYY-MM-DD - <option>` section per test with `Plan`, `Result` and `Learned` lines.
 
 **`business-case.md`** - scored use case, cost of inaction, success metrics, trade-offs, the 3-sentence pitch. `plan` builds around this file.
 

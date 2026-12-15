@@ -63,7 +63,7 @@ Tag each customization built in the engagement: `one-off` (this customer only), 
 
 ## Artifact
 
-**`patterns.md`** - candidates and evidence for this engagement, indexed by stage and situation trigger. A cross-client export is separate and explicitly approved, to a user-chosen destination: remove names, identifiers, distinctive operational details, secrets, and confidential code or data. Keep source receipts in the original record and export only permitted generalizations with their limits and counterexamples.
+**`patterns.md`** - candidates and evidence for this engagement, indexed by stage and situation trigger. Init does not create it: on the first confirmed save, add one `## <stage> - <situation trigger>` section per candidate with its evidence, limits and counterexamples. A cross-client export is separate and explicitly approved, to a user-chosen destination: remove names, identifiers, distinctive operational details, secrets, and confidential code or data. Keep source receipts in the original record and export only permitted generalizations with their limits and counterexamples.
 
 **`retrospectives/YYYY-MM-DD-<engagement>.md`** - reference to which patterns were extracted from this engagement.
 

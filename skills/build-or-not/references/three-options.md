@@ -18,7 +18,7 @@ Compare materially different, defensible alternatives. Three is a useful present
 
 Alternatives should differ materially in architecture, operating model, scope, cost, or reversibility. Do not label the same plan good / medium / bad or manufacture an unsafe option to favor your recommendation.
 
-Each option must be one the FDE would genuinely recommend under different circumstances. If you cannot defend an option, replace it - padding is visible.
+Each option must be one the FDE would genuinely recommend under different circumstances. If you cannot defend an option, replace or drop it - padding is visible.
 
 For each option, name:
 - which surviving blocks it is built from
