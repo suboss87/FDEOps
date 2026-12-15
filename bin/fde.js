@@ -31,6 +31,7 @@
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const crypto = require('crypto')
 const { execSync, execFileSync } = require('child_process')
 const { createMemoryApi } = require('./lib/memory')
 const { pendingSummary } = require('./lib/follow-through')
@@ -494,10 +495,7 @@ function refuseSecret(kind, hit) {
   )
 }
 
-// While a debrief applies, every entry it writes joins one batch, so one undo removes them all.
-let writeBatch = null
 function recordLastWrite(eng, file, entry) {
-  if (writeBatch) { writeBatch.push({ file, entry }); return }
   const p = path.join(eng, LAST_WRITE)
   withFileLock(p, () => {
     atomicWriteFile(p, JSON.stringify({ file, entry, at: new Date().toISOString() }) + '\n')
@@ -1545,24 +1543,22 @@ function cmdLogUndo() {
       try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) } catch (_) {
         throw new Error('nothing to undo - no prior fde log/debrief write recorded')
       }
-      if (Array.isArray(meta.batch)) {
-        const allowed = new Set([...Object.values(LOG_FILES), 'context.md'])
-        if (!meta.batch.length || meta.batch.some(item => !allowed.has(item.file) || !item.entry)) throw new Error('corrupt .last-write - cannot undo')
-        meta.missed = []
-        for (const item of [...meta.batch].reverse()) {
-          const target = path.join(eng, item.file)
+      if (meta.debrief && typeof meta.debrief === 'object') {
+        const entries = Object.entries(meta.debrief)
+        if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
+        const changed = entries.filter(([file, rec]) => {
+          const target = path.join(eng, file)
+          const now = fs.existsSync(target) ? fs.readFileSync(target) : null
+          const hash = now ? crypto.createHash('sha256').update(now).digest('hex') : null
+          return hash !== rec.after
+        }).map(([file]) => file)
+        if (changed.length) throw new Error(`cannot undo the last debrief - ${changed.join(', ')} changed after it. Remove its entries by hand.`)
+        for (const [file, rec] of entries) {
+          const target = path.join(eng, file)
           withFileLock(target, () => {
-            const after = removeExactEntryLine(readEng(eng, item.file), item.entry)
-            if (after == null) { meta.missed.push(item); return }
-            atomicWriteFile(target, after.endsWith('\n') ? after : after + '\n', { soft: true })
+            if (rec.before === null) { try { fs.unlinkSync(target) } catch (_) {} }
+            else atomicWriteFile(target, Buffer.from(rec.before, 'base64'), { mode: rec.mode || undefined, soft: true })
           }, { soft: true })
-          if (/\[signal:(red|amber|green)\]/i.test(item.entry)) {
-            const ledgerPath = path.join(eng, SIGNAL_LEDGER)
-            withFileLock(ledgerPath, () => {
-              const led = removeExactEntryLine(readEng(eng, SIGNAL_LEDGER), item.entry)
-              if (led != null) atomicWriteFile(ledgerPath, led.endsWith('\n') ? led : led + '\n', { soft: true })
-            }, { soft: true })
-          }
         }
         try { fs.unlinkSync(metaPath) } catch (_) {}
         return
@@ -1591,12 +1587,10 @@ function cmdLogUndo() {
     console.error(e.message)
     process.exit(1)
   }
-  if (Array.isArray(meta.batch)) {
-    const files = [...new Set(meta.batch.map(item => item.file)), SIGNAL_LEDGER]
+  if (meta.debrief) {
+    const files = Object.keys(meta.debrief)
     const hash = commitMemory(eng, 'undo debrief', { files })
-    const done = meta.batch.length - meta.missed.length
-    console.log(`undid last debrief → ${done} entr${done === 1 ? 'y' : 'ies'} in ${[...new Set(meta.batch.map(item => item.file))].join(', ')}${hash ? ` @${hash}` : ''}`)
-    if (meta.missed.length) console.log(`not found (edited by hand?), remove manually: ${meta.missed.map(item => `${item.file}: ${item.entry}`).join('; ')}`)
+    console.log(`undid last debrief → restored ${files.join(', ')}${hash ? ` @${hash}` : ''}`)
     return
   }
   const undoFiles = [meta.file]
@@ -2145,8 +2139,31 @@ function readSealedProposal(eng) {
 // A debrief touches several records. Acquire every cooperating writer's lock
 // before the first append, and restore snapshots if an ordinary write fails.
 // This is not a power-loss transaction; no history is deleted or reset.
+// After a successful debrief, the undo record holds each changed record file as it was
+// before, plus a hash of what the debrief wrote. Undo restores a file only while it still
+// holds exactly what the debrief wrote, so a later edit is never overwritten.
+const DEBRIEF_UNDO_FILES = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER]
+function recordDebriefUndo(eng, snapshots) {
+  const files = {}
+  for (const file of DEBRIEF_UNDO_FILES) {
+    const target = path.join(eng, file)
+    if (!snapshots.has(target)) continue
+    const before = snapshots.get(target)
+    const now = fs.existsSync(target) ? fs.readFileSync(target) : null
+    if (before && now && before.bytes.equals(now)) continue
+    if (!before && !now) continue
+    files[file] = {
+      before: before ? before.bytes.toString('base64') : null,
+      mode: before ? before.mode : null,
+      after: now ? crypto.createHash('sha256').update(now).digest('hex') : null,
+    }
+  }
+  if (!Object.keys(files).length) return
+  atomicWriteFile(path.join(eng, LAST_WRITE), JSON.stringify({ debrief: files, at: new Date().toISOString() }) + '\n')
+}
+
 function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md',
-  'success.md', 'context.md', SIGNAL_LEDGER, LAST_WRITE, DEBRIEF_PROPOSE, DEBRIEF_PRIVATE, DEBRIEF_SEAL]) {
+  'success.md', 'context.md', SIGNAL_LEDGER, LAST_WRITE, DEBRIEF_PROPOSE, DEBRIEF_PRIVATE, DEBRIEF_SEAL], { undoable = false } = {}) {
   files = files.slice().sort()
   const snapshots = new Map()
   function lockAt(index) {
@@ -2165,7 +2182,11 @@ function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'de
       snapshots.set(target, fs.existsSync(target) ? { bytes: fs.readFileSync(target), mode: fs.statSync(target).mode & 0o777 } : null)
     }
     debriefTransactionActive = true
-    try { return apply() } catch (error) {
+    try {
+      const result = apply()
+      if (undoable) recordDebriefUndo(eng, snapshots)
+      return result
+    } catch (error) {
       const failed = []
       for (const [target, previous] of snapshots) {
         try {
@@ -2247,7 +2268,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         }
       }
       return result
-    })
+    }, undefined, { undoable: true })
   }
   const repeats = repeatedDebriefStatements(eng, input)
   if (repeats.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
@@ -2324,10 +2345,6 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       const bullets = ctxLines.length ? `${ctxLines.map(l => `- ${l}`).join('\n')}\n` : ''
       const sealed = privateBlocks.length ? sealedText(privateBlocks) : ''
       lockedAppendFile(path.join(eng, 'context.md'), `\n## Debrief - ${stamp}\n${bullets}${sealed}`)
-      if (writeBatch && !sealed) {
-        writeBatch.push({ file: 'context.md', entry: `## Debrief - ${stamp}` })
-        ctxLines.forEach(l => writeBatch.push({ file: 'context.md', entry: `- ${l}` }))
-      }
     }
   }
   return { counts, ctxLines, date, nextAction, privateBlocks }
@@ -2431,17 +2448,7 @@ function runDebrief(args, eng) {
   }
 
   const route = () => routeDebriefInput(eng, input, { dry, force, sealed, allowReplay })
-  if (!dry) writeBatch = []
-  let routed
-  try { routed = boundedDebriefPreview(eng, route, { proposal: false, maxBytes: smart ? 4000 : 12000 }) } finally {
-    const batch = writeBatch
-    writeBatch = null
-    if (batch && batch.length) {
-      const metaPath = path.join(eng, LAST_WRITE)
-      withFileLock(metaPath, () => atomicWriteFile(metaPath, JSON.stringify({ batch, at: new Date().toISOString() }) + '\n'))
-    }
-  }
-  const { counts, ctxLines, privateBlocks } = routed
+  const { counts, ctxLines, privateBlocks } = boundedDebriefPreview(eng, route, { proposal: false, maxBytes: smart ? 4000 : 12000 })
   if (!dry) {
     const hash = commitMemory(eng, 'debrief', {
       files: ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER],
