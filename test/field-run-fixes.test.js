@@ -1298,3 +1298,48 @@ test('a kill switch section with steps and no dated tested line blocks close', t
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Kill switch\n\n1. Open the flag console.\n2. Set triage_ai to off.\n\nVerified by Mei Chen on 2026-12-10.\n')
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
 })
+
+test('a hook capture after a phase change never blocks undo of the phase', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'phase', 'discover']).status, 0)
+  assert.equal(f.run(['preserve']).status, 0)
+  assert.match(f.read('context.md'), /fdeops context preserved/)
+  const undo = f.run(['log', '--undo'])
+  assert.equal(undo.status, 0, undo.stderr)
+  assert.doesNotMatch(f.read('context.md'), /\*\*Phase:\*\* discover/)
+  assert.match(f.read('context.md'), /fdeops context preserved/)
+})
+
+test('a hook commit after a hand commit does not let undo cross the hand commit', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'Use nightly batch ZetaCross [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  fs.appendFileSync(path.join(f.eng, 'risks.md'), '\nhand note ZetaHandRisk\n')
+  const commit = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'hand edit'], { cwd: f.eng })
+  assert.equal(commit.status, 0)
+  assert.equal(f.run(['preserve']).status, 0)
+  const undo = f.run(['log', '--undo'])
+  assert.equal(undo.status, 1)
+  assert.match(undo.stderr, /cannot be undone with fde log --undo; nothing changed/)
+  assert.match(f.read('decisions.md'), /ZetaCross/)
+})
+
+test('--allow-replay keeps a retired-risk line in the smart proposal', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'Carrier API rate limit may stall the sync [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  assert.equal(f.run(['log', 'risk', '--retire', 'Carrier API rate limit', '--reason', 'limit raised']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'risk: Carrier API rate limit may stall the sync [source: Ana Ruiz, 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes, '--allow-replay']).status, 0)
+  assert.match(fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8'), /Carrier API rate limit may stall the sync/)
+})
+
+test('a closing marker inside a comment never exposes a sealed retired risk', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'Carrier API rate limit may stall the sync [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  assert.equal(f.run(['log', 'risk', '--retire', 'Carrier API rate limit', '--reason', 'limit raised']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '<private>\n<!-- </private> -->\nrisk: Carrier API rate limit may stall the sync [source: SealedCommentZeta, 2026-12-12]\n</private>\ndecision: Use the nightly batch ZetaComment [source: Ana Ruiz, 2026-12-11]\n')
+  const smart = f.run(['debrief', '--smart', notes])
+  assert.equal(smart.status, 0, smart.stderr)
+  assert.doesNotMatch(smart.stdout + smart.stderr, /SealedCommentZeta/)
+})

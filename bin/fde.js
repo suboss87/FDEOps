@@ -792,6 +792,8 @@ const {
 // the top record's commit forward and never blocks undo.
 const HOUSEKEEPING_COMMITS = new Set(['session capture', 'context preserve'])
 function commitMemory(eng, message, opts = {}) {
+  const housekeeping = HOUSEKEEPING_COMMITS.has(String(message || ''))
+  const headBefore = housekeeping ? memoryHead(eng) : ''
   const hash = commitMemoryRaw(eng, message, opts)
   if (!hash || /^undo\b/.test(String(message || ''))) return hash
   try {
@@ -802,7 +804,12 @@ function commitMemory(eng, message, opts = {}) {
       const recFiles = top.files && typeof top.files === 'object' ? Object.keys(top.files) : [top.file].filter(Boolean)
       const committed = Array.isArray(opts.files) ? opts.files : []
       if (!top.head && !top.barrier && recFiles.some(f => committed.includes(f))) top.head = hash
-      else if (HOUSEKEEPING_COMMITS.has(String(message || ''))) { if (!top.head) return; top.head = hash }
+      else if (housekeeping) {
+        // Move forward only from the record's own commit. After a hand commit
+        // the record keeps its hash, so undo still refuses to cross it.
+        if (top.head && headBefore && headBefore === top.head) top.head = hash
+        else return
+      }
       else stack.push({ barrier: true, label: String(message || 'memory write').slice(0, 72), head: hash, at: new Date().toISOString() })
       writeUndoStack(eng, stack)
     }, { soft: true })
@@ -1772,6 +1779,21 @@ function cmdLogUndo({ skip = false } = {}) {
       }
       if (meta.debrief && !meta.files) { meta.files = meta.debrief; meta.label = 'debrief' }
       if (skip) { writeUndoStack(eng, rest); return }
+      if (meta.phase && typeof meta.phase === 'object') {
+        const target = path.join(eng, 'context.md')
+        withFileLock(target, () => {
+          const md = readEng(eng, 'context.md')
+          const now = (md.match(/\*\*Phase:\*\*\s*.*/i) || [])[0]
+          if (!now || now.trim() !== String(meta.phase.to).trim()) throw new Error('cannot undo the phase change - the Phase line in context.md changed after it. Run fde log --undo --skip to move past it.')
+          const after = meta.phase.from
+            ? md.replace(/\*\*Phase:\*\*\s*.*/i, () => meta.phase.from)
+            : md.replace(/\n*\*\*Phase:\*\*\s*.*\n?/i, '\n')
+          atomicWriteFile(target, after, { soft: true })
+        }, { soft: true })
+        meta.files = { 'context.md': {} }
+        writeUndoStack(eng, rest)
+        return
+      }
       if (meta.files && typeof meta.files === 'object') {
         const entries = Object.entries(meta.files)
         if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
@@ -2175,10 +2197,12 @@ function openCriticalAssumptions(eng) {
 function setContextPhase(eng, phase) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'context.md')
-  const snaps = snapshotFiles(eng, ['context.md'])
+  let from = null, changed = false
   withFileLock(p, () => {
     let md = readEng(eng, 'context.md')
     if (!md) md = '# Engagement context\n\n'
+    const before = md
+    from = (md.match(/\*\*Phase:\*\*\s*.*/i) || [])[0] || null
     if (/\*\*Phase:\*\*/i.test(md)) {
       md = md.replace(/\*\*Phase:\*\*\s*.*/i, `**Phase:** ${phase}`)
     } else {
@@ -2188,11 +2212,13 @@ function setContextPhase(eng, phase) {
     if (/\*\*Last updated:\*\*/i.test(md)) {
       md = md.replace(/\*\*Last updated:\*\*[ \t]*.*/i, `**Last updated:** ${today}`)
     }
+    changed = before !== md
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
-  // A phase change is one undo step: --undo restores context.md as it was.
-  const files = undoRecordFrom(eng, snaps, ['context.md'])
-  if (Object.keys(files).length) pushUndo(eng, { files, label: `phase ${phase}`, at: new Date().toISOString() })
+  // A phase change is one undo step. It records only the Phase line, not the
+  // whole file, so a hook that appends to context.md (capture, preserve) never
+  // blocks it: undo puts the old Phase line back while the new one is in place.
+  if (changed) pushUndo(eng, { phase: { from, to: `**Phase:** ${phase}` }, file: 'context.md', label: `phase ${phase}`, at: new Date().toISOString() })
   const hash = commitMemory(eng, `phase ${phase}`, { files: ['context.md'] })
   // Proactive warn at the moment it matters - don't wait for Monday hygiene.
   if (phase === 'ship' || phase === 'close') {
@@ -2862,19 +2888,24 @@ function repeatedDebriefStatements(eng, input) {
 // lines are listed in the REPLAY WARNING.
 function dropRetiredRiskLines(eng, text) {
   const set = retiredRiskSet(eng)
+  // Read public lines with the same parser the rest of debrief uses: comments
+  // and <private> blocks are gone from `clean`. A line is dropped only when every
+  // copy of it in the notes is public (the counts match), so a sealed or
+  // commented copy is never touched and never printed.
+  const clean = splitPrivate(text, { sealDangling: true }).clean.split('\n')
+  const count = (lines, l) => lines.reduce((n, x) => n + (x === l ? 1 : 0), 0)
+  const original = String(text || '').split('\n')
+  const risky = new Set()
+  for (const l of clean) {
+    if (l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) continue
+    const m = l.trim().replace(/^[-*+]\s+/, '').match(/^risk:\s*(.+)$/i)
+    if (!m || !set.has(retiredRiskKey(m[1].replace(/\[signal:(red|amber|green)\]/i, '').trim()))) continue
+    if (count(clean, l) === count(original, l)) risky.add(l)
+  }
   const dropped = []
-  // Never touch a line inside a <private> block or a comment: a sealed note is
-  // kept whole and never printed.
-  let depth = 0, inComment = false
-  const kept = String(text || '').split('\n').filter(raw => {
-    const sealed = depth > 0 || inComment || raw.includes(PRIVATE_MARKER) || /<!--|-->/.test(raw)
-    for (const m of raw.matchAll(PRIVATE_TAG)) depth = m[1] ? Math.max(0, depth - 1) : depth + 1
-    if (/<!--/.test(raw) && !/-->/.test(raw.slice(raw.lastIndexOf('<!--')))) inComment = true
-    else if (/-->/.test(raw)) inComment = false
-    if (sealed || /<\s*\/?\s*private\b/i.test(raw)) return true
-    const m = raw.trim().replace(/^[-*+]\s+/, '').match(/^risk:\s*(.+)$/i)
-    if (!m || !set.has(retiredRiskKey(m[1].replace(/\[signal:(red|amber|green)\]/i, '').trim()))) return true
-    dropped.push(m[1].trim())
+  const kept = original.filter(l => {
+    if (!risky.has(l)) return true
+    dropped.push(l.trim().replace(/^[-*+]\s+/, '').replace(/^risk:\s*/i, ''))
     return false
   })
   return { text: kept.join('\n'), dropped }
@@ -3223,7 +3254,8 @@ function runDebrief(args, eng) {
     const stated = meetingDateFromNotes(input)
     const proposeDate = meetingDate || stated.date
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
-    const { text: proposed, dropped } = dropRetiredRiskLines(eng, smartText)
+    // --allow-replay keeps a retired-risk line: the person chose to reopen it.
+    const { text: proposed, dropped } = allowReplay ? { text: smartText, dropped: [] } : dropRetiredRiskLines(eng, smartText)
     const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
@@ -3342,7 +3374,7 @@ function cmdIngest(args) {
   if (!['stage', 'list', 'propose', 'apply'].includes(sub)) {
     console.error('usage: fde ingest stage [--source NAME] [--title TEXT] [--force] [file|-]\n' +
       '       fde ingest list\n' +
-      '       fde ingest propose <id>\n' +
+      '       fde ingest propose <id> [--allow-replay]\n' +
       '       fde ingest apply')
     process.exit(1)
   }
@@ -3381,6 +3413,9 @@ function cmdIngest(args) {
   }
 
   if (sub === 'propose') {
+    const replayAt = args.indexOf('--allow-replay')
+    const allowReplay = replayAt !== -1
+    if (allowReplay) args.splice(replayAt, 1)
     const id = args[0]
     if (!id) { console.error('usage: fde ingest propose <id>'); process.exit(1) }
     const item = resolveInboxItem(eng, id)
@@ -3400,7 +3435,8 @@ function cmdIngest(args) {
       process.exit(1)
     }
     let proposal
-    const { text: ingestText, dropped } = dropRetiredRiskLines(eng, smartProposeText(input))
+    const ingestSmart = smartProposeText(input)
+    const { text: ingestText, dropped } = allowReplay ? { text: ingestSmart, dropped: [] } : dropRetiredRiskLines(eng, ingestSmart)
     try { proposal = writeProposal(eng, ingestText) } catch (error) { console.error(error.message); process.exitCode = 1; return }
     const { proposePath, clean, blocks } = proposal
     boundedDebriefPreview(eng, () => {
