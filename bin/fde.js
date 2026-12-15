@@ -1014,14 +1014,21 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
       const values = new Map(byHeader.map(([h, v]) => [key(h), v]))
       row = render(headers.map(h => values.get(key(h))))
     } else if (headers) {
-      // Template-order cells land under the ledger's own column names. When a
-      // value has no column to go to, keep the template order rather than drop it.
+      // Template-order cells land under the ledger's own column names, also in a
+      // legacy ledger with no Date column. Template order is the fallback only
+      // when no header names a ledger role.
       const roles = [/^date$/i, /slice/i, /bucket/i, /promised/i, /measured/i, /accepted by/i, /evidence/i, /rollback/i]
       const vals = [date, ...Array.from({ length: 7 }, (_, i) => String(cells[i] || '').trim())]
       const at = roles.map(rx => colIndex(headers, rx))
-      if (vals.every((v, i) => !v || at[i] !== -1)) {
+      // A value whose role has no column (a "What" column for Slice) takes the
+      // next unnamed column, left to right, so nothing is dropped.
+      const free = headers.map((_, c) => c).filter(c => !at.includes(c))
+      // The row date is ours, not the FDE's: a ledger with no Date column drops it.
+      const unplaced = vals.map((v, i) => (i > 0 && v && at[i] === -1 ? i : -1)).filter(i => i !== -1)
+      if (at.some(i => i !== -1) && unplaced.length <= free.length) {
         const out = headers.map(() => '')
         at.forEach((c, i) => { if (c !== -1) out[c] = vals[i] })
+        unplaced.forEach((i, k) => { out[free[k]] = vals[i] })
         row = render(out)
       }
     }
@@ -1044,26 +1051,31 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
 
 function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
   const n = String(needle || '').toLowerCase()
-  if (!n) return 0
+  if (!n) return { n: 0, blocked: 0 }
   const p = path.join(eng, 'risks.md')
   return withFileLock(p, () => {
     const md = readEng(eng, 'risks.md')
-    if (!md) return 0
+    if (!md) return { n: 0, blocked: 0 }
     const retired = []
     const kept = []
     let inRetired = false
     // Table rows with a Risk column count as open risks (extractRisks), so they
     // retire too: the row leaves the table and goes under Retired as a line.
-    // Lines in comments or <private> blocks, and rows holding a marker, stay.
-    let inComment = false, depth = 0, table = null
+    // A matching line that opens, closes or sits inside a comment or <private>
+    // block is refused: moving it would break the block and expose its text.
+    let inComment = false, depth = 0, table = null, blocked = 0
     for (const raw of md.split('\n')) {
       const t = raw.trim()
-      const sealed = depth > 0 || inComment || hasPrivateTag(raw)
+      const sealed = depth > 0 || inComment || hasPrivateTag(raw) || /<!--|-->/.test(raw)
       for (const m of raw.matchAll(PRIVATE_TAG)) depth = m[1] ? Math.max(0, depth - 1) : depth + 1
       if (inComment) { if (t.includes('-->')) inComment = false }
-      else if (t.includes('<!--') && !t.includes('-->')) inComment = true
+      else if (t.lastIndexOf('<!--') > t.lastIndexOf('-->')) inComment = true
       if (/^#{1,6}\s+Retired\b/i.test(t)) { inRetired = true; kept.push(raw); continue }
       if (!/^\|/.test(t)) table = null
+      if (!inRetired && sealed) {
+        const bare = t.replace(PRIVATE_TAG, '').replace(/<!--|-->/g, '').trim()
+        if (/^[-*+|]/.test(bare) && bare.toLowerCase().includes(n)) blocked++
+      }
       if (!inRetired && !sealed) {
         const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
         if (m && m[1].toLowerCase().includes(n)) {
@@ -1079,7 +1091,8 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
             const risk = String(cs[table.risk] || '').trim()
             const closed = table.status !== -1 && /^(closed|resolved|retired)$/i.test(String(cs[table.status] || '').trim())
             if (risk && !closed && risk.toLowerCase().includes(n)) {
-              retired.push(risk)
+              // The whole row travels: risk first, then every other filled cell.
+              retired.push([risk, ...cs.filter((c, i) => i !== table.risk && String(c || '').trim()).map(c => String(c).trim())].join(' | '))
               continue
             }
           }
@@ -1087,7 +1100,7 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
       }
       kept.push(raw)
     }
-    if (!retired.length) return 0
+    if (blocked || !retired.length) return { n: 0, blocked }
     let out = kept.join('\n')
     if (!/^#{1,6}\s+Retired\b/im.test(out)) out = out.replace(/\n*$/, '\n\n## Retired\n')
     const stamp = new Date().toISOString().slice(0, 10)
@@ -1096,7 +1109,7 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
     const block = retired.map(body => `- [${stamp}] (retired) ${body}${why ? ` ${why}` : ''}`).join('\n')
     out = appendUnderSection(out, 'Retired', block)
     atomicWriteFile(p, out.endsWith('\n') ? out : out + '\n')
-    return retired.length
+    return { n: retired.length, blocked: 0 }
   })
 }
 
@@ -1888,7 +1901,11 @@ function cmdLog(args) {
     }
     ensureMemoryGit(eng)
     const snaps = snapshotFiles(eng, ['risks.md'])
-    const n = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
+    const { n, blocked } = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
+    if (blocked) {
+      console.error(`refused: ${blocked} matching line(s) in risks.md open, close or sit inside a comment or <private> block - moving them would break the block. Edit those lines in risks.md by hand; nothing was retired.`)
+      process.exit(1)
+    }
     if (!n) { console.error('no open risk matched that text'); process.exit(1) }
     recordLastWrite(eng, 'risks.md', snaps)
     const hash = commitMemory(eng, 'retire risk', { files: ['risks.md'] })
@@ -3740,18 +3757,27 @@ function closeRecordChecks(eng) {
   const handoff = readClean(eng, 'handoff.md')
   if (!handoff.trim()) hints.push('no handoff.md - close.md asks for an ## Access table with each grant and the check that shows it is revoked')
   else {
-    const tables = parseMdTables(stripTemplateNoise(handoff))
-    const grant = /\b(?:access|grants?|accounts?|api keys?|keys?|tokens?|oauth|connectors?|webhooks?|credentials?|jobs?)\b/i
-    const open = /^(?:open|unrevoked|not revoked|active|pending|requested)\b/i
-    const accessTables = tables.filter(t => t.headers.some(h => grant.test(h)) || t.rows.some(r => r.some(c => grant.test(c))))
-    if (!accessTables.length) hints.push('handoff.md has no access table - list each grant the FDE holds and who revokes it')
+    // The exit access table lives under ## Access (close.md); grants and
+    // credentials sections count too. Every row there is a grant the FDE holds.
+    const lines = stripTemplateNoise(handoff).split('\n')
+    const bodies = []
+    let cur = null
+    for (const l of lines) {
+      const h = l.trim().match(/^#{1,6}\s+(.*)$/)
+      if (h) { cur = /\b(?:access|grants?|credentials?)\b/i.test(h[1]) ? [] : null; if (cur) bodies.push(cur); continue }
+      if (cur) cur.push(l)
+    }
+    const tables = bodies.flatMap(b => parseMdTables(b.join('\n')))
+    if (!tables.length) hints.push('handoff.md has no access table under ## Access - list each grant the FDE holds, who revokes it and the check that should now fail')
+    const open = /^(?:open|unrevoked|not revoked|active|pending|requested|live|in use)\b/i
+    // Giving the receiving team its own access is handover work, not FDE access left open.
+    const handover = /\b(?:give|grant|provision|set up|add|onboard)\b.{0,60}\b(?:receiving team|successor|customer team|their team|new owner|operators?)\b|\b(?:receiving team|successor)\b.{0,40}\baccess\b/i
     let n = 0
-    for (const t of accessTables) {
-      const tableIsAccess = t.headers.some(h => grant.test(h))
-      // A status column decides when there is one; else any cell may say open.
+    for (const t of tables) {
+      // A status or revocation column decides when there is one; else any cell.
       const statusCols = t.headers.map((h, i) => /status|state|revok/i.test(h) ? i : -1).filter(i => i !== -1)
       for (const r of t.rows) {
-        if (!tableIsAccess && !r.some(c => grant.test(c))) continue
+        if (handover.test(r.join(' '))) continue
         const cells = statusCols.length ? statusCols.map(i => r[i] || '') : r
         if (cells.some(c => open.test(String(c).trim()) || /\b(?:unrevoked|not (?:yet )?revoked)\b/i.test(c))) n++
       }
