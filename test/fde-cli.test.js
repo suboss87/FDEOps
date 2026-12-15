@@ -1700,7 +1700,9 @@ test('phase ship/close warns when open risks remain', () => {
   assert.equal(runFde(sandbox, ['resume', '--init', 'phasewarn']).status, 0)
   const eng = engagementPath(sandbox, 'phasewarn')
   fs.writeFileSync(path.join(eng, 'risks.md'), '# Risks\n- [2026-07-01] cutover window still unsigned\n')
-  const phase = runFde(sandbox, ['log', 'phase', 'close'])
+  // close refuses while risks are open; --force moves on and still warns.
+  assert.equal(runFde(sandbox, ['log', 'phase', 'close']).status, 1)
+  const phase = runFde(sandbox, ['log', 'phase', 'close', '--force'])
   assert.equal(phase.status, 0, phase.stderr)
   assert.match(phase.stderr, /open risk/i)
 })

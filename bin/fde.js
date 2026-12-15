@@ -16,6 +16,7 @@
  *   fde log <type> <text>   structured append (decision|risk|delivery|contact)
  *   fde debrief [file]      meeting notes → structured memory (stdin if no file)
  *   fde debrief --smart     propose routing from messy notes; --apply commits it
+ *   fde debrief --date D    date entries with the meeting date D (YYYY-MM-DD)
  *   fde prep [label]        grounded walk-in brief from existing .fde/ only
  *   fde doctor              deterministic memory lint (stale signals, gaps)
  *   fde tidy [--apply]      propose safe consolidations; apply only with --apply (was: garden)
@@ -963,7 +964,7 @@ function valueLedgerRowCount(body) {
   return t.rows.filter(r => r.some(c => String(c || '').trim())).length
 }
 
-function appendValueLedgerRow(eng, cells, { skipCommit = false } = {}) {
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '' } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
@@ -971,7 +972,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false } = {}) {
   withFileLock(p, () => {
     let md = readEng(eng, 'delivery.md')
     if (!md) md = '# Delivery log\n\n## Value ledger\n\n'
-    const date = new Date().toISOString().slice(0, 10)
+    const date = rowDate || new Date().toISOString().slice(0, 10)
     const cols = []
     for (let i = 0; i < 7; i++) cols.push((cells[i] || '').replace(/\|/g, '\\|').trim() || ' ')
     row = `| ${date} | ${cols.join(' | ')} |`
@@ -1135,8 +1136,12 @@ function tableRowSources(md) {
 // above the people table, so the first table is not always the people table:
 // read every table with a Name/Who column and a Role column, and fall back to
 // tables with only a Name/Who column when no table has both.
+// A decision-rights table ("Decision | Who decides | Status") names people too,
+// but its rows are decisions: it is read by decisionRightsRows, never as people.
+const RIGHTS_DECISION = /^decisions?\b/i
+const RIGHTS_DECIDER = /who decides|decider|decided by|person or mechanism|accountable|^owner$/i
 function stakeholderRows(md) {
-  const tables = parseMdTables(md).filter(t => colIndex(t.headers, /name|who/i) !== -1)
+  const tables = parseMdTables(md).filter(t => colIndex(t.headers, /name|who/i) !== -1 && colIndex(t.headers, RIGHTS_DECISION) === -1)
   const withRole = tables.filter(t => colIndex(t.headers, /^role$/i) !== -1)
   const rows = []
   for (const { headers, rows: body } of withRole.length ? withRole : tables) {
@@ -1146,6 +1151,18 @@ function stakeholderRows(md) {
       if (!name) continue
       const cell = key => idx[key] === -1 ? '' : (cs[idx[key]] || '').trim()
       rows.push({ name, role: cell('role'), stance: cell('stance'), note: cell('note') })
+    }
+  }
+  return rows
+}
+function decisionRightsRows(md) {
+  const rows = []
+  for (const t of parseMdTables(md)) {
+    const idx = { decision: colIndex(t.headers, RIGHTS_DECISION), decider: colIndex(t.headers, RIGHTS_DECIDER), status: colIndex(t.headers, /status/i) }
+    if (idx.decision === -1 || idx.decider === -1) continue
+    for (const cs of t.rows) {
+      const cell = key => idx[key] === -1 ? '' : (cs[idx[key]] || '').trim()
+      if (cell('decision')) rows.push({ decision: cell('decision'), decider: cell('decider'), status: cell('status') })
     }
   }
   return rows
@@ -1758,15 +1775,24 @@ function cmdLog(args) {
     const current = parsePhase(readClean(eng, 'context.md'))
     const gated = (LATE.includes(phase) && !LATE.includes(current)) || (phase === 'plan' && current !== 'plan')
     const blocking = gated ? openCriticalAssumptions(eng) : []
-    if (blocking.length && !force) {
-      console.error(
-        `refused: ${blocking.length} CRITICAL assumption(s) still OPEN in assumptions.md block ${phase}:\n` +
-        blocking.map(a => `  - ${clipLine(masking.mask(a), 120)}`).join('\n') + '\n' +
-        'Test them (or mark them TESTING / PARKED with a reason), or pass --force if moving on is intentional.'
-      )
+    // Entering close: the close checks doctor runs for phase close must pass.
+    const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close') : []
+    if ((blocking.length || closing.length) && !force) {
+      const parts = []
+      if (blocking.length) {
+        parts.push(`${blocking.length} CRITICAL assumption(s) still OPEN in assumptions.md block ${phase}:\n` +
+          blocking.map(a => `  - ${clipLine(masking.mask(a), 120)}`).join('\n') + '\n' +
+          'Test them (or mark them TESTING / PARKED with a reason).')
+      }
+      if (closing.length) {
+        parts.push(`${closing.length} close check(s) still fail (fde doctor shows the same after the move):\n` +
+          closing.map(i => `  - ${clipLine(maskDisplay(i), 200)}`).join('\n'))
+      }
+      console.error(`refused: ${parts.join('\n')}\nResolve them, or pass --force if moving on is intentional.`)
       process.exit(1)
     }
     if (blocking.length) console.error(`warning: moving to ${phase} with ${blocking.length} CRITICAL assumption(s) still OPEN (--force)`)
+    if (closing.length) console.error(`warning: moving to close with ${closing.length} close check(s) still failing (--force)`)
     const hash = setContextPhase(eng, phase)
     console.log(`phase → ${phase}${PHASE_ALIASES[requested] ? ` (${requested} is the older name for ${phase})` : ''}${hash ? ` @${hash}` : ''}`)
     return
@@ -2404,13 +2430,41 @@ function repeatedDebriefStatements(eng, input) {
   return repeats
 }
 
-function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = false }) {
+function isIsoDate(text) {
+  const s = String(text || '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(`${s}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
+// The meeting date the notes state about themselves: front matter `date:`, or a
+// first line `date: YYYY-MM-DD` or a heading such as `# Kickoff 2026-12-10`.
+// Dates inside routed lines or [source: ...] tags are never used. A future
+// date is not a meeting that happened, so it is ignored. `strip` is the text
+// to drop before routing (front matter or the date: line - metadata, not notes).
+function meetingDateFromNotes(text) {
+  const s = String(text || '').replace(/\r\n/g, '\n')
+  const today = new Date().toISOString().slice(0, 10)
+  const ok = d => isIsoDate(d) && d <= today
+  const front = s.match(/^---\n([\s\S]*?)\n---\n/)
+  if (front) {
+    const d = (front[1].match(/^date:\s*(\d{4}-\d{2}-\d{2})\s*$/mi) || [])[1]
+    return ok(d) ? { date: d, strip: front[0] } : { date: '', strip: '' }
+  }
+  const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
+  const line = (first.match(/^date:\s*(\d{4}-\d{2}-\d{2})$/i) || [])[1]
+  if (line) return ok(line) ? { date: line, strip: first } : { date: '', strip: '' }
+  const heading = (first.match(/^#{1,6}\s+.*?\b(\d{4}-\d{2}-\d{2})\b/) || [])[1]
+  return ok(heading) ? { date: heading, strip: '' } : { date: '', strip: '' }
+}
+
+function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = false, meetingDate = '' }) {
   input = masking.restore(input)
   masking.mask(splitPrivate(input, { sealDangling: true }).clean)
   if (!dry && !debriefTransactionActive) {
     ensureMemoryGit(eng)
     return withDebriefRecords(eng, () => {
-      const result = routeDebriefInput(eng, input, { dry, force, sealed, allowReplay })
+      const result = routeDebriefInput(eng, input, { dry, force, sealed, allowReplay, meetingDate })
       // Consuming the review is part of the write. If cleanup fails, restoring
       // both the records and proposal makes the next explicit apply safe.
       for (const file of [DEBRIEF_PROPOSE, DEBRIEF_PRIVATE, DEBRIEF_SEAL]) {
@@ -2424,7 +2478,13 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const repeats = repeatedDebriefStatements(eng, input)
   if (repeats.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
   const d = new Date()
-  const date = d.toISOString().slice(0, 10)
+  const today = d.toISOString().slice(0, 10)
+  // Dated entries take the meeting date: --date first, then the date the notes
+  // state about themselves; otherwise the apply date. Never a guessed date.
+  const stated = meetingDateFromNotes(input)
+  if (stated.strip) input = input.replace(/\r\n/g, '\n').replace(stated.strip, '')
+  const date = meetingDate || stated.date || today
+  if (dry && date !== today) console.log(`entries dated ${date} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
   const ctxLines = []
   let repeatedCtx = 0
@@ -2478,7 +2538,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       if (type === 'delivery' && body.includes('|')) {
         const cells = deliveryCells(body)
         if (dry) console.log(`→ delivery.md ## Value ledger  ${previewLine(body)}`)
-        else appendValueLedgerRow(eng, cells, { skipCommit: true })
+        else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
         counts.delivery++
         continue
       }
@@ -2504,7 +2564,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   if (repeatedCtx) console.log(`skipped ${repeatedCtx} line${repeatedCtx === 1 ? '' : 's'} already in the record (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
   if (nextAction && !dry) setNextAction(eng, nextAction)
   if (ctxLines.length || privateBlocks.length) {
-    const stamp = `${date} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const stamp = date === today ? `${date} ${clock}` : `${date} (applied ${today} ${clock})`
     if (dry) ctxLines.forEach(l => console.log(`→ context.md  - ${previewLine(l)}`))
     else {
       const bullets = ctxLines.length ? `${ctxLines.map(l => `- ${l}`).join('\n')}\n` : ''
@@ -2561,6 +2622,16 @@ function runDebrief(args, eng) {
   let force = false
   const forceIdx = args.indexOf('--force')
   if (forceIdx !== -1) { force = true; args.splice(forceIdx, 1) }
+  // --date YYYY-MM-DD: the meeting date, for notes that do not state one.
+  let meetingDate = ''
+  const dateIdx = args.indexOf('--date')
+  if (dateIdx !== -1) {
+    meetingDate = args[dateIdx + 1] || ''
+    if (!isIsoDate(meetingDate) || meetingDate > new Date().toISOString().slice(0, 10)) {
+      throw new Error('usage: fde debrief ... --date YYYY-MM-DD (the meeting date: a real date, not in the future)')
+    }
+    args.splice(dateIdx, 2)
+  }
 
   const replaceIdx = args.indexOf('--replace-proposal')
   const replace = replaceIdx !== -1
@@ -2593,7 +2664,10 @@ function runDebrief(args, eng) {
   }
 
     if (smart) {
-    const { proposePath, clean, blocks } = writeProposal(eng, smartProposeText(input), { replace })
+    // The proposal carries --date as its first line, so --apply (a separate
+    // command that reads only the proposal) dates entries the same way.
+    const proposed = smartProposeText(input)
+    const { proposePath, clean, blocks } = writeProposal(eng, meetingDate ? `date: ${meetingDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
     printDebriefReview(clean, eng)
@@ -2612,7 +2686,7 @@ function runDebrief(args, eng) {
     sealed = blocks
   }
 
-  const route = () => routeDebriefInput(eng, input, { dry, force, sealed, allowReplay })
+  const route = () => routeDebriefInput(eng, input, { dry, force, sealed, allowReplay, meetingDate })
   const { counts, ctxLines, privateBlocks } = boundedDebriefPreview(eng, route, { proposal: false, maxBytes: smart ? 4000 : 12000 })
   if (!dry) {
     const hash = commitMemory(eng, 'debrief', {
@@ -3258,6 +3332,43 @@ function successContractIssues(success) {
   return issues
 }
 
+// The ship / outcome / close checks, for a given phase. doctor reads them for
+// the phase in context.md; `fde log phase close` reads them for the phase it is
+// about to set, and refuses while any remain (--force moves on).
+function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
+  const issues = []
+  // Open, owned risks are normal mid-ship (triage already shows the count every
+  // session). The gate is close: nothing still live when you call the embed done.
+  if (phase === 'close' && openRisks > 0) {
+    issues.push(
+      `phase is close with ${openRisks} open risk(s) - retire, hand off, or move still-live ones before calling the embed done`
+    )
+  }
+  if ((phase === 'close' || phase === 'ship') && !hasValueBucket(eng)) {
+    issues.push(
+      `phase is ${phase} with no value bucket (cost-save | risk-mitigation | revenue-uplift) in success.md or delivery value ledger`
+    )
+  }
+  // Outcome sits between ship and close: the readout is where an unaccepted
+  // number does the most harm, so the acceptance gap stays visible there too.
+  if (phase === 'ship' || phase === 'outcome' || phase === 'close') {
+    const value = claimedValueRows(eng)
+    if (value.claimed) {
+      issues.push(
+        `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
+      )
+    }
+  }
+  if ((phase === 'close' || phase === 'ship') && engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
+    issues.push(
+      `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
+      // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
+      (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
+    )
+  }
+  return issues
+}
+
 function collectDoctorIssues(eng, { readiness = false } = {}) {
   const issues = []
   const s = computeSignals(eng)
@@ -3283,6 +3394,8 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
       issues.push(`${f} is not a regular file - reads come back empty and every write fails; remove it and re-run any fde write`)
     }
   }
+  // A dated next action is a promise with a deadline; flag it even on day 1.
+  if (s.nextOverdue) issues.push(`next action is overdue (due ${s.nextDue}) - do it, or set a new date under ## Next action in context.md`)
   if (fresh && !readiness) return issues
 
   if (s.phase === '?' || s.phase === 'unset') {
@@ -3334,36 +3447,9 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
       'duplicate ## Next action headings in context.md - fill the first (template) section and remove extras; triage reads the last non-empty'
     )
   }
-  // Open, owned risks are normal mid-ship (triage already shows the count every
-  // session). The gate is close: nothing still live when you call the embed done.
-  if (s.phase === 'close' && s.openRisks > 0) {
-    issues.push(
-      `phase is close with ${s.openRisks} open risk(s) - retire, hand off, or move still-live ones before calling the embed done`
-    )
-  }
-  if ((s.phase === 'close' || s.phase === 'ship') && !hasValueBucket(eng)) {
-    issues.push(
-      `phase is ${s.phase} with no value bucket (cost-save | risk-mitigation | revenue-uplift) in success.md or delivery value ledger`
-    )
-  }
-  // Outcome sits between ship and close: the readout is where an unaccepted
-  // number does the most harm, so the acceptance gap stays visible there too.
-  if (s.phase === 'ship' || s.phase === 'outcome' || s.phase === 'close') {
-    const value = claimedValueRows(eng)
-    if (value.claimed) {
-      issues.push(
-        `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
-      )
-    }
-  }
+  issues.push(...phaseGateIssues(eng, s.phase, s.openRisks))
   if (s.phase === 'close' || s.phase === 'ship') {
-    if (engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
-      issues.push(
-        `phase is ${s.phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
-        // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
-        (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
-      )
-    } else if (!engagementTouchesAI(eng)) {
+    if (!engagementTouchesAI(eng)) {
       const hit = workspaceAIHit(eng)
       if (hit) {
         issues.push(
@@ -3754,6 +3840,7 @@ function graphInputs(eng) {
     stakeholders: graphStakeholders(eng),
     success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
     decisions: datedDecisions(readClean(eng, 'decisions.md')),
+    decisionRights: decisionRightsRows(stripTemplateNoise(readClean(eng, 'stakeholders.md'))),
     valueRows: parseValueLedger(eng).rows,
     risks: extractRisks(eng),
     riskOwners: tableRecords(riskTable && colIndex(riskTable.headers, /^risk$/i) !== -1 ? riskTable : null, { risk: /^risk$/i, owner: /^owner$/i }),
@@ -3763,7 +3850,7 @@ function graphInputs(eng) {
     terms: tableRecords(pick(/^term$/i), { term: /^term$/i, where: /team|system/i, meaning: /meaning/i, evidence: /evidence/i }),
     conflicts: tableRecords(pick(/^conflict$/i), { conflict: /^conflict$/i, sources: /sources/i, decider: /decides/i, next: /next/i, status: /status/i }),
   }
-  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
+  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['decisionRights', 'the decision-rights table'],['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
     input[key] = cap(input[key], label)
   }
   input.truncated = [...new Set(truncated)]
@@ -4161,7 +4248,7 @@ function cmdStatus(args) {
       if (!fs.existsSync(eng)) continue
       const s = computeSignals(eng)
       const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
+      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
     }
   } else {
     const eng = resolveEngagement()
@@ -4171,7 +4258,7 @@ function cmdStatus(args) {
     }
     const s = computeSignals(eng)
     const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, valueLines: valueLedgerStatusLines(eng) })
+    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, valueLines: valueLedgerStatusLines(eng) })
   }
   if (!rows.length) { console.log('no engagements yet'); return }
   // `new` sorts last: nothing to act on yet, unlike a green somebody confirmed.
@@ -4186,6 +4273,7 @@ function cmdStatus(args) {
     const sig = r.signalAge != null ? `signal ${r.signalAge}d old${r.stale ? ' (STALE - reconfirm)' : ''}  ` : ''
     console.log(`  [${label.padEnd(6)}] ${r.name.padEnd(24)} phase:${(r.phase === '?' ? 'unset' : r.phase).padEnd(10)} updated:${r.updated.padEnd(8)} ${sig}${r.reason}`)
     if (r.memoryWarn) console.log(`           memory: ${r.memoryWarn}`)
+    if (r.nextOverdue) console.log(`           next action overdue (due ${r.nextDue}) - do it or set a new date in context.md`)
     if (r.dirtyFiles && r.dirtyFiles.length) {
       console.log(`           ⚠ dirty (uncommitted manual edits): ${r.dirtyFiles.slice(0, 5).join(', ')}`)
     }
@@ -4659,13 +4747,14 @@ function printUsage() {
   fde triage               TRIAGE block only (hooks / Cursor session entry)
   fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
   fde log risk --retire    move matching open-risk bullets to ## Retired
-  fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close)
+  fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, or the whole last debrief; --skip drops a step that can no longer be undone
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
     --review              inspect the pending REVIEW after editing, without replacing it
     --allow-replay        explicitly apply already recorded sourced statements after review
     --replace-proposal    explicitly discard a pending review when proposing different notes
+    --date YYYY-MM-DD     meeting date for dated entries (default: a date: line, front matter or first heading in the notes, else today)
   fde ingest stage …       stage raw pull into <engagement>/.inbox/ (not .fde/)
   fde ingest list          list staged inbox items
   fde ingest propose <id>  smart-propose a staged item → .debrief-propose (confirm before apply)

@@ -144,6 +144,18 @@ function createTrustApi(deps) {
     return ''
   }
 
+  // The due date of the next action, when the line names one with "by" or
+  // "due" ("by 2026-12-03", "(due 2026-12-03)", "due: 2026-12-03"). A date in
+  // a [source: ...] tag or in prose is when something was said, not a deadline.
+  // Overdue compares with today's UTC date only; due today is not overdue.
+  function nextActionDue(ctx, today = new Date().toISOString().slice(0, 10)) {
+    const body = sectionBody(ctx, 'Next action', { lastNonEmpty: true })
+    const line = body.split('\n').map(raw => raw.trim().replace(/^[-*]\s+/, '')).find(Boolean) || ''
+    const m = line.replace(/\[source:[^\]]*\]/gi, '').match(/\b(?:by|due)\b:?\s*(\d{4}-\d{2}-\d{2})\b/i)
+    if (!m || Number.isNaN(Date.parse(m[1]))) return { due: '', overdue: false }
+    return { due: m[1], overdue: m[1] < today }
+  }
+
   function computeSignals(eng) {
     // readClean, not readEng: status/dashboard echo topRisk and stakeholder lines
     // to the terminal and the rendered HTML - a <private> risk must never surface.
@@ -153,10 +165,15 @@ function createTrustApi(deps) {
     const phase = parsePhase(ctx)
     // Latest signal PER stakeholder, then worst-of those actives.
     // Global "latest wins" let a green from person B hide a sponsor crisis on A.
+    // seq is the line position: on one date, a later line is the newer signal.
+    // Without it, two people at the same level on the same day tied, and the
+    // person who appeared first in the file kept an older line on screen.
     const byPerson = new Map()
+    let seq = 0
     for (const l of signalText.split('\n')) {
       const sm = l.match(/\[signal:(red|amber|green)\]/i)
       if (!sm) continue
+      seq++
       const date = (l.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || ''
       const text = l.replace(/^\s*-\s*/, '')
         .replace(/\[signal:(red|amber|green)\]/i, '')
@@ -165,12 +182,13 @@ function createTrustApi(deps) {
         .trim()
       const key = signalSubjectKey(text)
       const prev = byPerson.get(key)
-      if (!prev || date >= prev.date) byPerson.set(key, { date, sig: sm[1].toLowerCase(), text })
+      if (!prev || date >= prev.date) byPerson.set(key, { date, seq, sig: sm[1].toLowerCase(), text })
     }
     const RANK = { red: 0, amber: 1, green: 2 }
+    const newer = (a, b) => a.date > b.date || (a.date === b.date && a.seq > b.seq)
     let worst = null
     for (const s of byPerson.values()) {
-      if (!worst || RANK[s.sig] < RANK[worst.sig] || (RANK[s.sig] === RANK[worst.sig] && s.date >= worst.date)) {
+      if (!worst || RANK[s.sig] < RANK[worst.sig] || (RANK[s.sig] === RANK[worst.sig] && newer(s, worst))) {
         worst = s
       }
     }
@@ -204,6 +222,7 @@ function createTrustApi(deps) {
     const reasonKind = mem.warn && trustReason === mem.warn ? 'memory' : trustReason ? 'trust' : mem.warn ? 'memory' : topRisk ? 'risk' : ''
     const openRisks = countOpenRisks(eng)
     const nextAction = nextActionLine(ctx)
+    const { due: nextDue, overdue: nextOverdue } = nextActionDue(ctx)
     let updated = 'never', ageDays = Infinity
     try {
       ageDays = Math.floor((Date.now() - fs.statSync(path.join(eng, 'context.md')).mtimeMs) / 86400000)
@@ -212,7 +231,7 @@ function createTrustApi(deps) {
     const dirty = memoryDirtyManual(eng)
     return {
       phase, trust, signalAge, stale, topRisk, reason, reasonKind, memoryWarn: mem.warn,
-      dirtyFiles: dirty, openRisks, nextAction, updated, ageDays,
+      dirtyFiles: dirty, openRisks, nextAction, nextDue, nextOverdue, updated, ageDays,
     }
   }
 
@@ -233,7 +252,7 @@ function createTrustApi(deps) {
       lines.push(`  ⚠ memory dirty (uncommitted manual edits): ${s.dirtyFiles.slice(0, 5).join(', ')}${s.dirtyFiles.length > 5 ? '…' : ''}`)
       lines.push('    review before relying on the ledger - fde writes will not auto-commit these')
     }
-    if (s.nextAction) lines.push(`  next: ${s.nextAction}`)
+    if (s.nextAction) lines.push(`  next: ${s.nextAction}${s.nextOverdue ? `  [OVERDUE - due ${s.nextDue}]` : ''}`)
     else lines.push('  next: (none set - add under ## Next action in context.md)')
     return lines.join('\n')
   }
@@ -246,6 +265,7 @@ function createTrustApi(deps) {
     parsePhase,
     countOpenRisks,
     nextActionLine,
+    nextActionDue,
     computeSignals,
     resumeTriage,
   }
