@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.8.5 - 2026-12-15
+
+- A superseded or withdrawn ledger row no longer makes a newer re-accepted row for the same slice read as claimed, so close can pass after a normal re-measurement. Rows are ordered by their date, so an older approval added later stays in doubt.
+- Replaying the current next action is not reported as routed. Close refusal reasons end with an ellipsis when clipped.
+
 ## 5.8.4 - 2026-12-15
 
 - A NO-SHIP eval verdict blocks `fde log phase close` and shows in `fde doctor`, with no other AI wording needed. The refusal names the verdict.
