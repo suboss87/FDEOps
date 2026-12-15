@@ -34,6 +34,8 @@ A sponsor update separating promises, results and acceptance. Run this when the 
 
 **Always draft in SCQA.** One page maximum.
 
+Write the sponsor page in the sponsor's words.
+
 Then add, still on the same page:
 
 1. **Value this week** - from the value ledger: promised → measured (or "pending") → **accepted by whom**, with evidence citation.

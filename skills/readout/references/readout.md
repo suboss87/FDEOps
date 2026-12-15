@@ -21,6 +21,8 @@
 | **Q - Question / Ask** | The one decision or help you need from them. When they must choose, give two or three options with the cost and consequence of each, your recommendation, and the date the choice starts to cost | decisions.md, access/sign-off needs |
 | **A - Answer** | What you recommend / what happens next week (≤3 bullets) | plan Now lane, delivery promised→measured |
 
+Write the sponsor page in the sponsor's words. Record labels such as value ledger, kill list or file names stay in the FDE's notes, not on the page. When the ask is a renewal or expansion, propose the criteria that would justify it; do not leave the sponsor to invent them.
+
 Then add, still on the same page:
 1. **Value this week** - from the value ledger: promised → measured (or "pending") → **accepted by whom**, with evidence citation. An unaccepted measurement stays labeled as measured but unaccepted; do not present it as realized or accepted value. Preserve the actual decision needed: it may be funding a bounded test to resolve uncertainty, rather than asking for sign-off on evidence that does not yet exist.
 2. **Are they using it?** - Situation must say whether the workaround is still open: spreadsheet still running, shadow paste still happening, named operator completed Tuesday's job on the new path without you at the keyboard. If the old path remains live, report its role and remaining effort. Parallel operation may be a deliberate control; do not demand its removal without evidence and authority. Frame the next ask around the actual blocker or uncertainty.
