@@ -29,6 +29,10 @@ function valueState({ measured, accepted, acceptanceStatus, evidence }) {
   if (withdrawalMention({ measured, accepted, acceptanceStatus, evidence })) return 'claimed'
   if (!measured || PENDING_CELL_RE.test(measured)) return 'unmeasured'
   if (!acceptanceName(accepted) || !evidenceSource(evidence)) return 'claimed'
+  // An acceptance dated only in the future (UTC) has not happened yet.
+  const dates = String(accepted || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []
+  const today = new Date().toISOString().slice(0, 10)
+  if (dates.length && dates.every(d => d > today)) return 'claimed'
   // Explicit status is authoritative when the column exists. Unknown values
   // fail closed. Existing name-only ledgers remain readable during migration.
   if (acceptanceStatus !== undefined) {

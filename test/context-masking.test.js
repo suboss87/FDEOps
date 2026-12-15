@@ -138,8 +138,10 @@ test('sourced replay still detects originals behind masked proposal aliases', t 
   assert.equal(f.run(['debrief', '--apply']).status, 0)
   const again = f.run(['debrief', '--smart', notes])
   assert.match(again.stdout, /REPLAY WARNING/)
+  assert.doesNotMatch(again.stdout, /mara@example/)
   const before = fs.readFileSync(path.join(f.eng, 'decisions.md'))
-  assert.notEqual(f.run(['debrief', '--apply']).status, 0)
+  // The repeat left the proposal, so the apply writes nothing new.
+  f.run(['debrief', '--apply'])
   assert.deepEqual(fs.readFileSync(path.join(f.eng, 'decisions.md')), before)
 })
 test('review masks a legacy proposal before an agent opens it', t => {

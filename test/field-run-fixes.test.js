@@ -1343,3 +1343,186 @@ test('a closing marker inside a comment never exposes a sealed retired risk', t 
   assert.equal(smart.status, 0, smart.stderr)
   assert.doesNotMatch(smart.stdout + smart.stderr, /SealedCommentZeta/)
 })
+
+test('ship reads critical fails and score wordings beyond the template', t => {
+  const f = fixture(t)
+  const receipt = body => fs.writeFileSync(path.join(f.eng, 'evals.md'), `# Evals\n\n## Pass / fail (this ship)\n${body}\n- **Verdict:** SHIP\n`)
+  for (const body of ['- Critical failures - 2', '- 2 critical fails (G1, G7)', '| Field | Value |\n|---|---|\n| Critical fails | 2 |', '- **Critical fails (must be 0):** two']) {
+    receipt(body)
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 1, body)
+    assert.match(out.stderr, /eval receipt shows 2 critical fail\(s\)/, body)
+  }
+  receipt('- Critical fails: 0\n- Score: 88% (threshold 90%)')
+  const low = f.run(['log', 'phase', 'ship'])
+  assert.equal(low.status, 1)
+  assert.match(low.stderr, /a score of 88% below the stated threshold \(90%\)/)
+  for (const body of ['- Regression set: 2 critical fails', '- Run 3 had 2 critical failures', '- 2 critical fails (G1, G7)\n- No critical fails in the held-out set']) {
+    receipt(body)
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 1, body)
+    assert.match(out.stderr, /eval receipt shows 2 critical fail\(s\)/, body)
+  }
+  receipt('- Critical fails: see the run log')
+  const unread = f.run(['log', 'phase', 'ship'])
+  assert.equal(unread.status, 1)
+  assert.match(unread.stderr, /cannot read the critical-fail count/)
+  assert.equal(f.run(['log', 'phase', 'ship', '--force']).status, 0)
+})
+
+test('ship passes a SHIP receipt with zero critical fails in any wording', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\n- No critical fails\n- Critical failures - none\n- Score: 95% (threshold 90%)\n- **Verdict:** SHIP\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 0, out.stderr)
+})
+
+test('close treats a negated tested or revoked status as not done', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch drill: verified: no, 2026-12-11\n- Rollback drill: tested? no (2026-12-11)\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 2 kill switch or rollback drill line\(s\)/)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Status |\n|---|---|\n| Prod API key | revoked: no, 2026-12-11 |\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch drill: verified - no regressions, 2026-12-10\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+})
+
+test('close does not count a future tested, revoked or accepted date', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch drill: tested 2999-03-01\n')
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Status |\n|---|---|\n| Prod API key | revoked 2999-03-02 |\n')
+  const out = f.run(['log', 'phase', 'close'])
+  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\)/)
+  assert.match(out.stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), '# Delivery\n\n## Value ledger\n\n| Date | Slice | Bucket | Promised | Measured | Accepted by | Evidence | Rollback |\n|---|---|---|---|---|---|---|---|\n| 2026-12-01 | retry slice | cost-save | 20% | 18% | Priya Okafor 2999-01-01 | [source: readout 2026-12-01] | revert |\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /value bucket\(s\) in the delivery\.md ledger have no accepted row/)
+})
+
+test('plan, ship and close refusals exit non-zero; warnings with --force exit 0', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'assumptions.md'), '# Assumptions\n\n| # | Assumption | Kind | Blast radius | How we test | Status | Evidence |\n|---|---|---|---|---|---|---|\n| A1 | Carrier API is stable | FACT | CRITICAL | load test | OPEN | |\n')
+  for (const phase of ['plan', 'ship', 'close']) {
+    const out = f.run(['log', 'phase', phase])
+    assert.match(out.stderr, /refused/, phase)
+    assert.notEqual(out.status, 0, phase)
+  }
+  const forced = f.run(['log', 'phase', 'plan', '--force'])
+  assert.match(forced.stderr, /warning/)
+  assert.equal(forced.status, 0)
+})
+
+test('a smart proposal leaves out source-backed lines already recorded, so a plain apply writes the new ones', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'Use the nightly batch ZetaDup [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: Use the nightly batch ZetaDup [source: Ana Ruiz, 2026-12-10]\n<private>\ndecision: Use the nightly batch ZetaDup [source: Ana Ruiz, 2026-12-10]\n</private>\nnext: Send the export spec to Mei ZetaNewNext\n')
+  const smart = f.run(['debrief', '--smart', notes])
+  assert.equal(smart.status, 0, smart.stderr)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  assert.match(f.read('context.md'), /ZetaNewNext/)
+  fs.writeFileSync(notes, 'decision: Use the nightly batch ZetaDup [source: Ana Ruiz, 2026-12-10]\nnext: Book the review ZetaNext2\n')
+  const again = f.run(['debrief', '--smart', notes])
+  assert.match(again.stdout, /1 source-backed line\(s\) already in the record were left out of the proposal/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('context.md'), /ZetaNext2/)
+  assert.equal(f.read('decisions.md').split('ZetaDup').length - 1, 1)
+})
+
+test('doctor gives no alias hint when a bare first name matches two full names', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'Use the nightly batch [source: kickoff, 2026-12-01]']).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), '# Stakeholders\n\n| Who | Role | Signal | Last evidence | Notes |\n|---|---|---|---|---|\n| Odile Frank | Sponsor | green | kickoff | |\n| Odile Mbeki | Ops lead | green | kickoff | |\n| Odile | Ops | green | kickoff | |\n\n## Signal history\n')
+  const out = f.run(['doctor'])
+  assert.doesNotMatch(out.stdout + out.stderr, /same person/)
+})
+
+test('a signer with a role suffix on record is the same signer', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'success.md'), '# Success\n\n**Stakeholder who signs off:** Odile Frank, Director of Operations\n')
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'signer: Odile Frank\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout, /also named/)
+  assert.doesNotMatch(f.read('success.md'), /also named/)
+})
+
+test('"<Name> signs off on ..." and "<Name> will sign off ..." name a signer', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Priya Anand signs off on the pilot result.\n')
+  const smart = f.run(['debrief', '--smart', notes, '--dry-run'])
+  assert.doesNotMatch(smart.stdout, /named signer[^\n]*not detected/)
+  assert.match(smart.stdout, /Priya Anand/)
+  fs.writeFileSync(notes, 'Priya Anand will sign off on the rollout.\n')
+  const will = f.run(['debrief', '--smart', notes, '--replace-proposal'])
+  assert.doesNotMatch(will.stdout, /named signer[^\n]*not detected/)
+  assert.match(will.stdout, /Priya Anand/)
+  fs.writeFileSync(notes, 'Priya Anand will sign off once the pilot passes.\n')
+  assert.doesNotMatch(f.run(['debrief', '--smart', notes, '--replace-proposal']).stdout, /named signer[^\n]*not detected/)
+  fs.writeFileSync(notes, 'Priya Anand signs off on the budget.\n')
+  assert.match(f.run(['debrief', '--smart', notes, '--replace-proposal']).stdout, /named signer[^\n]*not detected/)
+})
+
+test('doctor does not count a superseded pending row as an unmeasured outcome', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer | pending | pending | pending | revert']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer | 18% fewer | pending | run log [source: ci 2026-12-14] | revert']).status, 0)
+  assert.equal(f.run(['log', 'accept', 'retry slice', 'Priya Okafor, 2026-12-14', '[source: readout 2026-12-14]']).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'success.md'), '# Success\n\n**Stakeholder who signs off:** Priya Okafor\n')
+  const out = f.run(['doctor'])
+  assert.doesNotMatch(out.stdout, /do first:[^\n]*(?:not yet measured|missing evidence)/)
+})
+
+test('a signer line next to a TBD signer field does not call TBD the signer on record', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'success.md'), '# Success\n\n**Stakeholder who signs off:** TBD\n')
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'signer: Dana Okafor\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout, /TBD stays the signer/)
+})
+
+test('a repeated decision does not drop a new risk with the same sourced words', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]\nrisk: Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+  const proposal = fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8')
+  assert.match(proposal, /^risk: Carrier API limit ZetaRoute/m)
+  assert.doesNotMatch(proposal, /^decision: Carrier API limit ZetaRoute/m)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('risks.md'), /ZetaRoute/)
+})
+
+test('critical fails with qualifier words and an unreadable label next to a zero both refuse', t => {
+  const f = fixture(t)
+  const receipt = body => fs.writeFileSync(path.join(f.eng, 'evals.md'), `# Evals\n\n${body}\n- **Verdict:** SHIP\n`)
+  receipt('- Critical fails this run: 2')
+  const two = f.run(['log', 'phase', 'ship'])
+  assert.equal(two.status, 1)
+  assert.match(two.stderr, /eval receipt shows 2 critical fail\(s\)/)
+  receipt('- Critical fails this run: see log')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /cannot read the critical-fail count/)
+  receipt('- Critical fails (held-out): 0\n- Critical fails overall: see the run log')
+  const mixed = f.run(['log', 'phase', 'ship'])
+  assert.equal(mixed.status, 1)
+  assert.match(mixed.stderr, /cannot read the critical-fail count/)
+})
+
+test('a private opener split across lines keeps its retired risk sealed and unprinted', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'Carrier API rate limit may stall the sync [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  assert.equal(f.run(['log', 'risk', '--retire', 'Carrier API rate limit', '--reason', 'limit raised']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  for (const opener of ['<\nprivate>', '<private\n>', '<private data-note="x">']) {
+    fs.writeFileSync(notes, `${opener}\nrisk: Carrier API rate limit may stall the sync [source: SplitOpenerZeta, 2026-12-12]\n</private>\ndecision: Use the nightly batch ZetaSplit [source: Ana Ruiz, 2026-12-11]\n`)
+    const smart = f.run(['debrief', '--smart', notes, '--replace-proposal'])
+    assert.equal(smart.status, 0, smart.stderr)
+    assert.doesNotMatch(smart.stdout + smart.stderr, /SplitOpenerZeta/, opener)
+    assert.doesNotMatch(fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8'), /SplitOpenerZeta/, opener)
+  }
+})
