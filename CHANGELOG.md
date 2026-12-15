@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.8.3 - 2026-12-15
+
+- Decision-rights rows in `stakeholders.md` show in `fde graph` as decisions linked to who decides. A row with no known decider is a gap.
+- `fde log phase close` refuses while the close checks block: open risks, no value bucket, value measured but not accepted, or AI in scope without a passing eval. `--force` moves on with a warning. A NO-SHIP verdict is not an eval receipt, and only the latest ledger row for each slice counts.
+- A next action with a past "by" or "due" date is flagged by `fde doctor`, `fde status` and the triage view.
+- Debrief entries take the meeting date from `--date`, a `date:` line or the first heading, not the day you apply them. Private blocks stay sealed when the notes start with a date.
+- `fde status` shows the newest signal when two people share the worst level on the same day.
+
 ## 5.8.2 - 2026-12-15
 
 - `fde log --undo` steps back through the last 10 writes and restores the exact bytes. A debrief is one step. When a file changed after a log entry, undo removes just that entry; `--skip` moves past a step that can no longer be undone.
