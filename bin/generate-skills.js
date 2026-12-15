@@ -90,17 +90,21 @@ function coreSteps(section) {
   // A lead-in ending with a colon introduced a table, quote or code block that the
   // skeleton leaves out. A named step keeps its lead-in and points to the full method,
   // so the step still says what to do; an unnamed lead-in is dropped with its block.
+  // Only a bullet that follows can be the content a title or lead-in introduced. A numbered
+  // item that follows is a sibling step, which means the nested content was left out.
+  const numbered = item => item?.kind === 'item' && /^\d+\.\s/.test(item.text)
+  const introduces = i => items[i + 1]?.kind === 'item' && !(numbered(items[i]) && numbered(items[i + 1]))
   const kept = items.flatMap((item, i) => {
     // A step that is only a bold title keeps its title. With nothing after it, it points to
     // the full method, so the step is never a bare name.
     const title = item.kind !== 'heading' && item.text.match(/^((?:\d+\.\s+|[-*]\s+)?)\*\*([^*]*[^*:])\s*:?\*\*$/)
     if (title) {
       const text = `${title[1]}**${title[2]}**`
-      return [{ ...item, text: items[i + 1]?.kind === 'item' ? text : `${text} See the full method.` }]
+      return [{ ...item, text: introduces(i) ? text : `${text} See the full method.` }]
     }
-    if (item.kind === 'heading' || !/:\**$/.test(item.text) || items[i + 1]?.kind === 'item') return [item]
+    if (item.kind === 'heading' || !/:\**$/.test(item.text) || introduces(i)) return [item]
     const lead = item.text.match(/^((?:\d+\.\s+|[-*]\s+)?\*\*[^*]+[^:*]\*\*)\s/)
-    if (!lead) return []
+    if (!lead) return numbered(item) ? [{ ...item, text: `${item.text.replace(/:(\**)$/, '$1')} (see the full method).` }] : []
     const rest = item.text.slice(lead[0].length).replace(/:(\**)$/, '$1').trim()
     return [{ ...item, text: rest ? `${lead[1]} ${rest} (see the full method).` : `${lead[1]} See the full method.` }]
   })

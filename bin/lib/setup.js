@@ -65,7 +65,7 @@ function readTerms(file) {
 }
 function nextStep(value) {
   const start = {
-    new: 'Clarify the client problem, one measurable outcome, and who will accept it. Start with land.',
+    new: 'Clarify the client problem, one measurable outcome, and who will accept it. Start with brief.',
     daily: 'Resume the current client and choose one action from the existing blockers. Start with triage.',
     takeover: 'Check the existing evidence, open risks and previous commitments before changing anything. Start with audit.',
   }

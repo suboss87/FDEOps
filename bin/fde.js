@@ -31,6 +31,7 @@
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const crypto = require('crypto')
 const { execSync, execFileSync } = require('child_process')
 const { createMemoryApi } = require('./lib/memory')
 const { pendingSummary } = require('./lib/follow-through')
@@ -1542,6 +1543,26 @@ function cmdLogUndo() {
       try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) } catch (_) {
         throw new Error('nothing to undo - no prior fde log/debrief write recorded')
       }
+      if (meta.debrief && typeof meta.debrief === 'object') {
+        const entries = Object.entries(meta.debrief)
+        if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
+        const changed = entries.filter(([file, rec]) => {
+          const target = path.join(eng, file)
+          const now = fs.existsSync(target) ? fs.readFileSync(target) : null
+          const hash = now ? crypto.createHash('sha256').update(now).digest('hex') : null
+          return hash !== rec.after
+        }).map(([file]) => file)
+        if (changed.length) throw new Error(`cannot undo the last debrief - ${changed.join(', ')} changed after it. Remove its entries by hand.`)
+        for (const [file, rec] of entries) {
+          const target = path.join(eng, file)
+          withFileLock(target, () => {
+            if (rec.before === null) { try { fs.unlinkSync(target) } catch (_) {} }
+            else atomicWriteFile(target, Buffer.from(rec.before, 'base64'), { mode: rec.mode || undefined, soft: true })
+          }, { soft: true })
+        }
+        try { fs.unlinkSync(metaPath) } catch (_) {}
+        return
+      }
       if (!Object.values(LOG_FILES).includes(meta.file) || !meta.entry) {
         throw new Error('corrupt .last-write - cannot undo')
       }
@@ -1565,6 +1586,12 @@ function cmdLogUndo() {
   } catch (e) {
     console.error(e.message)
     process.exit(1)
+  }
+  if (meta.debrief) {
+    const files = Object.keys(meta.debrief)
+    const hash = commitMemory(eng, 'undo debrief', { files })
+    console.log(`undid last debrief → restored ${files.join(', ')}${hash ? ` @${hash}` : ''}`)
+    return
   }
   const undoFiles = [meta.file]
   if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
@@ -1658,7 +1685,7 @@ function setContextPhase(eng, phase) {
     }
     const today = new Date().toISOString().slice(0, 10)
     if (/\*\*Last updated:\*\*/i.test(md)) {
-      md = md.replace(/\*\*Last updated:\*\*\s*.*/i, `**Last updated:** ${today}`)
+      md = md.replace(/\*\*Last updated:\*\*[ \t]*.*/i, `**Last updated:** ${today}`)
     }
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
@@ -2112,8 +2139,31 @@ function readSealedProposal(eng) {
 // A debrief touches several records. Acquire every cooperating writer's lock
 // before the first append, and restore snapshots if an ordinary write fails.
 // This is not a power-loss transaction; no history is deleted or reset.
+// After a successful debrief, the undo record holds each changed record file as it was
+// before, plus a hash of what the debrief wrote. Undo restores a file only while it still
+// holds exactly what the debrief wrote, so a later edit is never overwritten.
+const DEBRIEF_UNDO_FILES = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER]
+function recordDebriefUndo(eng, snapshots) {
+  const files = {}
+  for (const file of DEBRIEF_UNDO_FILES) {
+    const target = path.join(eng, file)
+    if (!snapshots.has(target)) continue
+    const before = snapshots.get(target)
+    const now = fs.existsSync(target) ? fs.readFileSync(target) : null
+    if (before && now && before.bytes.equals(now)) continue
+    if (!before && !now) continue
+    files[file] = {
+      before: before ? before.bytes.toString('base64') : null,
+      mode: before ? before.mode : null,
+      after: now ? crypto.createHash('sha256').update(now).digest('hex') : null,
+    }
+  }
+  if (!Object.keys(files).length) return
+  atomicWriteFile(path.join(eng, LAST_WRITE), JSON.stringify({ debrief: files, at: new Date().toISOString() }) + '\n')
+}
+
 function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md',
-  'success.md', 'context.md', SIGNAL_LEDGER, LAST_WRITE, DEBRIEF_PROPOSE, DEBRIEF_PRIVATE, DEBRIEF_SEAL]) {
+  'success.md', 'context.md', SIGNAL_LEDGER, LAST_WRITE, DEBRIEF_PROPOSE, DEBRIEF_PRIVATE, DEBRIEF_SEAL], { undoable = false } = {}) {
   files = files.slice().sort()
   const snapshots = new Map()
   function lockAt(index) {
@@ -2132,7 +2182,11 @@ function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'de
       snapshots.set(target, fs.existsSync(target) ? { bytes: fs.readFileSync(target), mode: fs.statSync(target).mode & 0o777 } : null)
     }
     debriefTransactionActive = true
-    try { return apply() } catch (error) {
+    try {
+      const result = apply()
+      if (undoable) recordDebriefUndo(eng, snapshots)
+      return result
+    } catch (error) {
       const failed = []
       for (const [target, previous] of snapshots) {
         try {
@@ -2214,7 +2268,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         }
       }
       return result
-    })
+    }, undefined, { undoable: true })
   }
   const repeats = repeatedDebriefStatements(eng, input)
   if (repeats.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
@@ -3362,7 +3416,10 @@ function valueLedgerStatusLines(eng, opts = {}) {
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
   const trust = readClean(eng, 'trust-profile.md')
+  // The ## AI policy section that earn-trust writes is the FDE's own permission to use
+  // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
   const aiSec = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
+    .split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
   if (aiSec.trim().length > 20) return true
   // Not **AI code policy:** - that field is about the FDE's own agent writing
   // code ("permitted with human review"), which every engagement now has. AI in
@@ -4440,10 +4497,10 @@ function printUsage() {
   fde resume --init <name> create + bind engagement for this workspace (rebind replaces)
   fde resume --bind        show what this workspace is bound to, and what resolves
   fde triage               TRIAGE block only (hooks / Cursor session entry)
-  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "a|b|c" writes the value ledger; --force to allow secret-like text)
+  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text)
   fde log risk --retire    move matching open-risk bullets to ## Retired
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close)
-  fde log --undo           remove the last CLI log/debrief entry from memory
+  fde log --undo           remove the last CLI log entry, or every entry of the last debrief
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
     --review              inspect the pending REVIEW after editing, without replacing it

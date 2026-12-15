@@ -63,7 +63,7 @@ Not hold-scope (that's someone adding).
 1. **Acknowledge immediately.** Don't pretend the old brief still applies.
 2. **Protect what's already delivered.** Identify what remains live and useful with evidence.
 3. **Assess salvageability.** What from the current work applies to the new direction?
-4. **Consider applicable paths (same pattern as wrong-brief)**
+4. **Consider applicable paths (same pattern as wrong-brief)** See the full method.
 5. **Reset the artifacts.** Update `success.md` (new definition of success), `reality.md` (new context), `brief.md` (new direction).
 6. **Agree the next checkpoint.** Show what can be reused, what needs verification and what authority the new direction requires.
 
