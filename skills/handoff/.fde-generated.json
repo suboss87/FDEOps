@@ -2,12 +2,14 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "ca90f07a210a7666d6472bb69b192b183c674a3d1ebe209447de47fd8b2327ef",
+    "SKILL.md": "fa42047206f07e6ec23b87c9f759ce95e3e4c5f2ff531ac88b46b94c14432290",
     "agents/openai.yaml": "93ac049cf1a9d0fdfdf67d34ca6d3dd33800e91334f38bb303828eab8c4b3aaf",
-    "references/close.md": "968e3ba425e0767aeea550e9ce40ee47efd163b256507f779c1fd3a85230a15d",
+    "references/close.md": "53c194bca516e8fe21316968bbbc0d270ee66e6d0912db1d0e8ce05bda3898a9",
     "references/domain-map.md": "31f43f860119c0cd0b02e7e492d8d4530a82280468d17907915e3084128b6e33",
     "references/encode-pattern.md": "c8073d4d84db3728b27ebef7ca16c18b992ba5fb2c797043944dd4307474d579",
     "references/land.md": "b9e55572a347793c3eabf66017fb2084bd07d91003af24b7c38852ad3863eb78",
-    "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd"
+    "references/runbook.md": "cc143f23f3097fea907f29b0004948b473d2d46c1c3df4399b8e5ed17db1250b",
+    "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd",
+    "references/verification.md": "8ee2502112a37eedfdacf929041e7b91e9e6fabb007408a1ee2e2992e3af6ff6"
   }
 }
