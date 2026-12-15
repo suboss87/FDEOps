@@ -218,6 +218,28 @@ test('an owner someone set stays as it is', t => {
   assert.match(f.read('decisions.md'), /\[@casey\] keep scope/)
 })
 
+test('an owner chosen with fde owner set stays even when it matches the login', t => {
+  const f = fixture(t, gitConfig(t, ''))
+  assert.equal(f.run(['owner', 'set', 'osloginmarker@local', 'osloginmarker']).status, 0)
+  assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)
+  assert.match(f.read('.owner'), /email: osloginmarker@local/)
+})
+
+test('a CRITICAL follow-up still OPEN blocks plan, also when replanning', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'assumptions.md'), [
+    '',
+    '| # | Assumption | Kind | Blast radius | How we test | Status | Evidence |',
+    '|---|------------|------|--------------|-------------|--------|----------|',
+    '| 1 | ASSUME_FOLLOWUP data clean | UNKNOWN | CRITICAL | sample | PARTIAL → OPEN follow-up | |', '',
+  ].join('\n'))
+  assert.match(f.run(['doctor', '--ready']).stdout, /ASSUME_FOLLOWUP/)
+  assert.equal(f.run(['log', 'phase', 'plan']).status, 1)
+  assert.equal(f.run(['log', 'phase', 'ship', '--force']).status, 0)
+  const back = f.run(['log', 'phase', 'plan'])
+  assert.equal(back.status, 1); assert.match(back.stderr, /refused/)
+})
+
 test('a configured git user name is used for the owner instead of the OS login', t => {
   const f = fixture(t, gitConfig(t, '[user]\n\tname = Casey Field\n'))
   assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)

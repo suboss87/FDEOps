@@ -682,7 +682,9 @@ function isAutoLoginOwner(o) {
 
 function writeOwnerIfMissing(eng) {
   const current = readOwner(eng)
-  if (current && !isAutoLoginOwner(current)) return current
+  let chosen = false
+  try { chosen = /^source:\s*owner set\s*$/m.test(fs.readFileSync(path.join(eng, OWNER_FILE), 'utf8')) } catch (_) {}
+  if (current && (chosen || !isAutoLoginOwner(current))) return current
   // Only an identity the FDE configured (git user.name / user.email, or
   // `fde owner set`). The OS login is not consent to name someone in a
   // customer record, so without a configured name the label is neutral.
@@ -1684,9 +1686,12 @@ function cmdLog(args) {
       console.error(`usage: fde log phase <${PHASES.join('|')}>`)
       process.exit(1)
     }
-    // Entering plan (or jumping past it) with a CRITICAL assumption still OPEN.
+    // Entering plan (or jumping past it, or returning to it to replan) with a
+    // CRITICAL assumption still OPEN.
     const LATE = ['plan', 'ship', 'outcome', 'close']
-    const blocking = LATE.includes(phase) && !LATE.includes(parsePhase(readClean(eng, 'context.md'))) ? openCriticalAssumptions(eng) : []
+    const current = parsePhase(readClean(eng, 'context.md'))
+    const gated = (LATE.includes(phase) && !LATE.includes(current)) || (phase === 'plan' && current !== 'plan')
+    const blocking = gated ? openCriticalAssumptions(eng) : []
     if (blocking.length && !force) {
       console.error(
         `refused: ${blocking.length} CRITICAL assumption(s) still OPEN in assumptions.md block ${phase}:\n` +
@@ -1750,7 +1755,7 @@ function openCriticalAssumptions(eng) {
     if (Object.values(idx).includes(-1)) continue
     for (const row of t.rows) {
       const text = (row[idx.text] || '').trim()
-      if (text && /\bCRITICAL\b/i.test(row[idx.blast] || '') && /^open\b/i.test((row[idx.status] || '').trim())) out.push(text)
+      if (text && /\bCRITICAL\b/i.test(row[idx.blast] || '') && /\bopen\b/i.test(row[idx.status] || '')) out.push(text)
     }
   }
   return out
@@ -3024,7 +3029,7 @@ function cmdOwner(args) {
     const name = args.slice(2).join(' ') || email.split('@')[0]
     ensureMemoryGit(eng)
     withFileLock(path.join(eng, OWNER_FILE), () => {
-      atomicWriteFile(path.join(eng, OWNER_FILE), `name: ${name}\nemail: ${email}\n`)
+      atomicWriteFile(path.join(eng, OWNER_FILE), `name: ${name}\nemail: ${email}\nsource: owner set\n`)
     })
     const hash = commitMemory(eng, 'owner set', { files: [OWNER_FILE] })
     console.log(`owner → ${name} <${email}>${hash ? ` @${hash}` : ''}`)
