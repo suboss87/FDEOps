@@ -748,6 +748,18 @@ test('fde log accept without a source does not carry the old source into the acc
   assert.match(out.stdout, /no source/)
 })
 
+test('a debrief can make an old plain note the next action', t => {
+  const f = fixture(t)
+  const first = path.join(f.cwd, 'first.md')
+  fs.writeFileSync(first, 'next: Send the export spec to Mei\nCheck the nightly export job with Mara\n')
+  assert.equal(f.run(['debrief', first, '--date', '2026-12-01']).status, 0)
+  assert.match(f.read('context.md'), /- Check the nightly export job with Mara/)
+  const second = path.join(f.cwd, 'second.md')
+  fs.writeFileSync(second, 'next: Check the nightly export job with Mara\n')
+  assert.equal(f.run(['debrief', second, '--date', '2026-12-08']).status, 0)
+  assert.match(f.read('context.md'), /## Next action\n\n- Check the nightly export job with Mara/)
+})
+
 test('replaying an old debrief does not reopen a retired risk or restore an earlier next action', t => {
   const f = fixture(t)
   const first = path.join(f.cwd, 'first.md')

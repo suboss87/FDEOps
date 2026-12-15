@@ -2624,17 +2624,41 @@ function retiredRiskSet(eng) {
   return out
 }
 
-// Every bullet that context.md has held, from the memory git history, and the
-// "Also raised as next" lines: the earlier next actions a replay could restore.
+// The earlier next actions a replay could restore: the "Also raised as next"
+// lines, and the body of ## Next action in each earlier version of context.md.
+// Plain notes and debrief bullets are not next actions and are not read.
+function nextActionBodies(md) {
+  return [...String(md || '').matchAll(/^##\s+Next action\b[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/gm)]
+    .map(m => m[1].split('\n').map(l => l.trim().replace(/^[-*+]\s+/, '')).find(Boolean) || '')
+}
 function earlierNextActions(eng) {
   const out = new Set()
-  const add = l => { const t = normalizeStatement(String(l).replace(/^\s*[-*+]\s+/, '').replace(/^Also raised as next:\s*/i, '')); if (t) out.add(t) }
-  for (const l of String(readClean(eng, 'context.md') || '').split('\n')) if (/^\s*[-*+]\s+Also raised as next:/i.test(l)) add(l)
+  const add = l => { const t = normalizeStatement(String(l)); if (t) out.add(t) }
+  for (const l of String(readClean(eng, 'context.md') || '').split('\n')) {
+    const m = l.match(/^\s*[-*+]\s+Also raised as next:\s*(.+)$/i)
+    if (m) add(m[1])
+  }
   try {
-    const log = execFileSync('git', ['log', '-p', '-U0', '--format=', '--', 'context.md'], {
-      cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024,
+    // One git call: full-context diffs rebuild each version of the file, old
+    // side and new side, so each version is read section by section.
+    const log = execFileSync('git', ['log', '-p', '-U100000', '--format=', '--', 'context.md'], {
+      cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
     })
-    for (const l of log.split('\n')) if (/^[+-]\s*[-*+]\s+/.test(l) && !/^(?:\+\+\+|---)\s/.test(l)) add(l.slice(1))
+    let inHunk = false, before = [], after = []
+    const flush = () => {
+      for (const side of [before, after]) for (const body of nextActionBodies(side.join('\n'))) add(body)
+      before = []; after = []
+    }
+    for (const l of log.split('\n')) {
+      if (l.startsWith('diff --git ')) { flush(); inHunk = false; continue }
+      if (l.startsWith('@@')) { flush(); inHunk = true; continue }
+      if (!inHunk || l.startsWith('\\')) continue
+      const mark = l[0], text = l.slice(1)
+      if (mark === ' ') { before.push(text); after.push(text) }
+      else if (mark === '-') before.push(text)
+      else if (mark === '+') after.push(text)
+    }
+    flush()
   } catch (_) {}
   return out
 }
