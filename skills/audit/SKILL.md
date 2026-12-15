@@ -57,7 +57,7 @@ That's the load-bearing wall. Also establish: the single highest risk right now 
 
 ## Artifact (core steps)
 
-**`audit.md`**
+**`audit.md`** - written for the FDE who picks this up at 2am (see the full method).
 
 **`terrain.md`** - the map as understood now.
 

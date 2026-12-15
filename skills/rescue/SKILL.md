@@ -58,12 +58,12 @@ Not hold-scope (that's someone adding).
 
 **Signals:** new leadership asks "why are we doing this?", the sponsor's boss questions ROI, a competing initiative gets the resources, the quarterly priorities deck doesn't mention your project, the team you're embedded in gets reorganized.
 
-**The pivot protocol:**
+**The pivot protocol**
 
 1. **Acknowledge immediately.** Don't pretend the old brief still applies.
 2. **Protect what's already delivered.** Identify what remains live and useful with evidence.
 3. **Assess salvageability.** What from the current work applies to the new direction?
-4. **Consider applicable paths (same pattern as wrong-brief):**
+4. **Consider applicable paths (same pattern as wrong-brief)**
 5. **Reset the artifacts.** Update `success.md` (new definition of success), `reality.md` (new context), `brief.md` (new direction).
 6. **Agree the next checkpoint.** Show what can be reused, what needs verification and what authority the new direction requires.
 
@@ -88,6 +88,6 @@ Not hold-scope (that's someone adding).
 
 ## More in the method
 
-Sections shown as core steps here: Opening; B. Trust fire (you coach - calm, no panic coding); D. Pivot - the whole direction changed. Read [the full method](references/rescue.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); B. Trust fire (you coach - calm, no panic coding); D. Pivot - the whole direction changed. Read [the full method](references/rescue.md) for their detail.
 
 Read [the full method](references/rescue.md) for: C. Wrong brief, mid-build; Artifact; Checkpoint.

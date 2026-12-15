@@ -104,6 +104,6 @@ Access changes, exports of customer records, sponsor messages and closure decisi
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Deliver and retain ownership boundaries. Read [the full method](references/runbook.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Deliver and retain ownership boundaries. Read [the full method](references/runbook.md) for their detail.
 
 Supporting references, included in this skill; load one only when the task needs it: [close](references/close.md), [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [verification](references/verification.md).

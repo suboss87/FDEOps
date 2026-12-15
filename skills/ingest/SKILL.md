@@ -98,7 +98,7 @@ Optional `mcp/fdeops-ingest` wraps the same verbs over stdio.
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Ground loop (you do this work); Provenance; MCP sink + recipes. Read [the full method](references/ingest.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Ground loop (you do this work); Provenance; MCP sink + recipes. Read [the full method](references/ingest.md) for their detail.
 
 Read [the full method](references/ingest.md) for: Paths; Checkpoint.
 

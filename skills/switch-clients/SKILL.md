@@ -72,7 +72,7 @@ Reusing a field lesson across customers requires permission as well as removal o
 
 ## More in the method
 
-Sections shown as core steps here: Opening. Read [the full method](references/switch-clients.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/switch-clients.md) for their detail.
 
 Read [the full method](references/switch-clients.md) for: Worked example; Completion.
 

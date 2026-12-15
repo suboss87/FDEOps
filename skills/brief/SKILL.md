@@ -61,7 +61,7 @@ Intent: coach the FDE's first *customer* conversation - what keeps the sponsor u
 
 Allow time for an answer.
 
-**Listen for, and capture as you hear it:**
+**Listen for, and capture as you hear it**
 
 - **Decision rights** - who can approve scope, accept the result and authorize release, as relevant.
 - **The previous attempt** - "we tried something similar last year" identifies evidence to investigate.
@@ -94,6 +94,6 @@ Choose an early useful result within confirmed scope: a verified small fix, a pe
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Brief interrogation (only when the brief is thin); Method - part 1: interrogate the brief (you do this work); Method - part 2: the first conversation (you coach, the FDE asks); An early deliverable. Read [the full method](references/land.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Brief interrogation (only when the brief is thin); Method - part 1: interrogate the brief (you do this work); Method - part 2: the first conversation (you coach, the FDE asks); An early deliverable. Read [the full method](references/land.md) for their detail.
 
 Read [the full method](references/land.md) for: Validation gate (confirm understanding, clarify where it elevates); Artifact (write as the conversation is debriefed); Checkpoint; Worked example.

@@ -32,9 +32,11 @@ Every enterprise engagement generates more work than any timeline can hold. Tria
 
 Notice: every stakeholder's initiative is P0 or P1.
 
-**2. Apply the triage matrix.**
+**2. Apply the triage matrix.** Each initiative scores on three axes (see the full method).
 
 **Triage score = Impact + Dependency + Cost of delay** (simple sum, 2-15 range).
+
+**3. Sort into three lanes** See the full method.
 
 **The cap matters.** Three is a maximum, not a quota.
 
@@ -46,9 +48,9 @@ Notice: every stakeholder's initiative is P0 or P1.
 - Do not refuse an addition that could fit at a cost.
 - Build the trade-off from the supplied effort, capacity and dates.
 
-**5. Set the triage cadence.**
+**5. Set the triage cadence.** Triage is not a one-time event (see the full method).
 
-**6. Communicate the triage result.**
+**6. Communicate the triage result.** Distinguish a proposed allocation from an authorized commitment (see the full method).
 
 ## Artifact
 

@@ -30,17 +30,17 @@ Small requests can accumulate into material changes to cost, timing or acceptanc
 
 ## Method (you do this work) (core steps)
 
-**1. Detect before it compounds.**
+**1. Detect before it compounds.** Patterns worth checking against the agreement (see the full method).
 
 **2. The scope receipt.** Record consequential proposed changes and cumulative impact in the existing task or engagement record.
 
 Show consequential judgments and uncertainties for confirmation before saving unless already explicitly confirmed.
 
-**3. Recommend a disposition.**
+**3. Recommend a disposition.** Explain the fit and tradeoffs; use the relevant authority for any change (see the full method).
 
 Decline a request clearly when it conflicts with policy or the applicable authority rejects it.
 
-**4. The accumulation conversation.**
+**4. The accumulation conversation.** When the scope receipts show a pattern - a material cumulative impact on delivery, cost, risk, or acceptance - the FDE needs a conversation with the sponsor (see the full method).
 
 Evidence-based: point to `decisions.md` scope receipts with dates and requesters.
 

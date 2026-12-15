@@ -119,6 +119,6 @@ Actions before production deploy:
 
 ## More in the method
 
-Sections shown as core steps here: Opening. Read [the full method](references/rollback.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/rollback.md) for their detail.
 
 Read [the full method](references/rollback.md) for: Artifact; Checkpoint.
