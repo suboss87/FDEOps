@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.9.1 - 2026-12-15
+
+- `fde log accept` without a source no longer copies the earlier row's source. The row reads as unsourced, and the CLI says so.
+- Replaying an old debrief no longer reopens a risk that is already retired. It also does not set the next action back to an earlier one. A note that was never the next action can still become the next action. `--allow-replay` overrides this.
+
 ## 5.9.0 - 2026-12-15
 
 - New `fde log accept "<slice>" "<who, date>" [source: ...]`: records a customer acceptance on a new ledger row for that slice, dated with the acceptance date and written in the ledger's own columns.
