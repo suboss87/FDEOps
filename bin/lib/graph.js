@@ -8,6 +8,8 @@
 // names by similarity, and never writes. Edges that rest on an unconfirmed
 // cell are marked "unconfirmed"; nothing here establishes that a fact is true.
 
+const { clipAliasSafe } = require('./context')
+
 const TYPES = ['outcome', 'person', 'role', 'decision', 'deliverable', 'risk', 'assumption', 'exception', 'entity', 'term', 'conflict', 'system', 'evidence']
 
 const EMPTY_CELL = /^(?:|-+|-|n\/?a|none|not stated|unknown|tbd|pending|\?+)$/i
@@ -22,7 +24,7 @@ function present(value) {
 }
 function short(value, max = 96) {
   const text = clean(value)
-  return text.length > max ? text.slice(0, max - 1).trimEnd() + '...' : text
+  return text.length > max ? clipAliasSafe(text, max - 1).trimEnd() + '...' : text
 }
 function slug(value) {
   return clean(value).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'item'

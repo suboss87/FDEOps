@@ -5,11 +5,11 @@ const path = require('node:path')
 const os = require('node:os')
 const { spawnSync } = require('node:child_process')
 
-function fixture(t) {
+function fixture(t, extraEnv = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-field-run-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const home = path.join(dir, 'home'), cwd = path.join(dir, 'workspace'); fs.mkdirSync(home); fs.mkdirSync(cwd)
-  const env = { ...process.env, HOME: home, USERPROFILE: home, FDEOPS_ENGAGEMENT: '', FDEOS_ENGAGEMENT: '', FDEOPS_ENGAGEMENTS_ROOT: path.join(dir, 'clients') }
+  const env = { ...process.env, HOME: home, USERPROFILE: home, FDEOPS_ENGAGEMENT: '', FDEOS_ENGAGEMENT: '', FDEOPS_ENGAGEMENTS_ROOT: path.join(dir, 'clients'), ...extraEnv }
   const run = args => spawnSync(process.execPath, [path.resolve(__dirname, '../bin/fde.js'), ...args], { cwd, env, encoding: 'utf8' })
   assert.equal(run(['resume', '--init', 'acme']).status, 0)
   const eng = path.join(dir, 'clients/acme/.fde')
@@ -100,4 +100,127 @@ test('an AI policy that describes AI in the product still requires an eval recei
   fs.appendFileSync(path.join(f.eng, 'trust-profile.md'), '\n## AI policy\nStatus: permitted-with-review\nThe shipped triage assistant drafts replies that an agent reviews before sending.\n')
   assert.equal(f.run(['log', 'phase', 'ship']).status, 0)
   assert.match(f.run(['doctor']).stdout, /AI in scope/)
+})
+
+test('a decision-rights table above the people table does not hide stakeholders', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), [
+    '# Stakeholders', '',
+    '## Decision rights',
+    '| Decision / responsibility | Person or mechanism | Scope | Source | Status / next action |',
+    '|---|---|---|---|---|',
+    '| Approve go-live | Mara Lin | production | kickoff 2026-12-10 | confirmed |', '',
+    '## People',
+    '| Who | Role | Signal | Last evidence | Notes |',
+    '|---|---|---|---|---|',
+    '| Mara Lin | Sponsor | green | kickoff 2026-12-10 | wants a weekly demo |', '',
+  ].join('\n'))
+  fs.appendFileSync(path.join(f.eng, 'decisions.md'), '\n- [2026-12-10] Go live in January [approved: Mara Lin] [source: kickoff 2026-12-10]\n')
+  assert.doesNotMatch(f.run(['graph', '--gaps']).stdout, /not in stakeholders\.md/)
+  assert.match(f.run(['prep']).stdout, /Mara Lin - Sponsor/)
+})
+
+test('a measured but unaccepted value row is flagged in phase outcome', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer failures | 18% fewer failures | pending | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  assert.equal(f.run(['log', 'phase', 'outcome']).status, 0)
+  assert.match(f.run(['doctor']).stdout, /measured but not accepted/)
+  assert.match(f.run(['handoff']).stdout, /measured but not accepted/)
+})
+
+test('an open CRITICAL assumption blocks the move to plan unless forced', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'assumptions.md'), [
+    '',
+    '| # | Assumption | Kind | Blast radius | How we test | Status | Evidence |',
+    '|---|------------|------|--------------|-------------|--------|----------|',
+    '| 1 | ASSUME_API_LIMIT holds | FACT | CRITICAL | load test | OPEN | |',
+    '| 2 | ASSUME_DATA_CLEAN enough | UNKNOWN | CRITICAL | sample 200 rows | OPEN | |',
+    '| 3 | ASSUME_MINOR detail | FACT | CONVENIENCE | ask | OPEN | |', '',
+  ].join('\n'))
+  const ready = f.run(['doctor', '--ready']).stdout
+  assert.match(ready, /ASSUME_API_LIMIT/); assert.match(ready, /ASSUME_DATA_CLEAN/); assert.doesNotMatch(ready, /ASSUME_MINOR/)
+  const blocked = f.run(['log', 'phase', 'plan'])
+  assert.equal(blocked.status, 1); assert.match(blocked.stderr, /refused/); assert.match(blocked.stderr, /--force/)
+  assert.doesNotMatch(f.read('context.md'), /\*\*Phase:\*\* plan/)
+  const forced = f.run(['log', 'phase', 'plan', '--force'])
+  assert.equal(forced.status, 0, forced.stderr)
+  assert.match(f.read('context.md'), /\*\*Phase:\*\* plan/)
+})
+
+test('a table row with a Source cell counts as sourced in receipts', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'decisions.md'), [
+    '',
+    '| Decision | Owner | Source |',
+    '|---|---|---|',
+    '| Use the ERPX_SOURCED connector | Mara | kickoff 2026-12-10 |',
+    '| Drop the ERPX_TBD batch job | Mara | tbd |', '',
+  ].join('\n'))
+  const out = f.run(['receipts', 'ERPX']).stdout
+  assert.match(out, /ERPX_SOURCED[^\n]*\[source: kickoff 2026-12-10\]/)
+  assert.doesNotMatch(out, /ERPX_SOURCED[^\n]*\[source missing\]/)
+  assert.match(out, /ERPX_TBD[^\n]*\[source missing\]/)
+})
+
+test('fde log usage shows the source syntax and an unsourced entry gets the hint', t => {
+  const f = fixture(t)
+  assert.match(f.run(['log']).stderr, /\[source: who, date\]/)
+  const help = f.run(['help'])
+  assert.match(help.stdout + help.stderr, /\[source: who, date\]/)
+  assert.match(f.run(['log', 'risk', 'vendor API rate limit unknown']).stdout, /\[source: /)
+})
+
+test('triage and doctor never cut an alias token in half', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Mara a1@example.com b2@example.com c3@example.com d4@example.com asked for access', '--signal', 'amber']).status, 0)
+  const out = f.run(['doctor']).stdout
+  assert.match(out, /\[\[email:[a-f0-9]{16}\]\]/)
+  assert.doesNotMatch(out.replace(/\[\[(?:email|phone|identifier|credential|term):[a-f0-9]{16}\]\]/g, ''), /\[\[/)
+})
+
+test('doctor says how to create evals.md when AI is in scope and it is missing', t => {
+  const f = fixture(t)
+  assert.equal(fs.existsSync(path.join(f.eng, 'evals.md')), false)
+  assert.equal(f.run(['log', 'decision', 'AI in scope: the triage assistant drafts replies [source: kickoff 2026-12-10]']).status, 0)
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 0)
+  assert.match(f.run(['doctor']).stdout, /create evals\.md/)
+})
+
+function gitConfig(t, body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-gitcfg-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'gitconfig'); fs.writeFileSync(file, body)
+  return { GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1', XDG_CONFIG_HOME: dir, USER: 'osloginmarker', LOGNAME: 'osloginmarker', USERNAME: 'osloginmarker' }
+}
+
+test('the OS login name never enters the owner file or log lines', t => {
+  const f = fixture(t, gitConfig(t, ''))
+  assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)
+  assert.doesNotMatch(f.read('.owner'), /osloginmarker/)
+  assert.doesNotMatch(f.read('decisions.md'), /osloginmarker/)
+  assert.match(f.read('decisions.md'), /\[@fde\] keep scope/)
+})
+
+test('an owner file made from the OS login by an older version is replaced', t => {
+  const f = fixture(t, gitConfig(t, ''))
+  fs.writeFileSync(path.join(f.eng, '.owner'), 'name: osloginmarker\nemail: osloginmarker@local\n')
+  assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)
+  assert.doesNotMatch(f.read('.owner'), /osloginmarker/)
+  assert.match(f.read('decisions.md'), /\[@fde\] keep scope/)
+})
+
+test('an owner someone set stays as it is', t => {
+  const f = fixture(t, gitConfig(t, ''))
+  assert.equal(f.run(['owner', 'set', 'casey@firm.example', 'Casey Field']).status, 0)
+  assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)
+  assert.match(f.read('.owner'), /email: casey@firm\.example/)
+  assert.match(f.read('decisions.md'), /\[@casey\] keep scope/)
+})
+
+test('a configured git user name is used for the owner instead of the OS login', t => {
+  const f = fixture(t, gitConfig(t, '[user]\n\tname = Casey Field\n'))
+  assert.equal(f.run(['log', 'decision', 'keep scope [source: kickoff 2026-12-10]']).status, 0)
+  assert.match(f.read('.owner'), /name: Casey Field/)
+  assert.doesNotMatch(f.read('.owner') + f.read('decisions.md'), /osloginmarker/)
 })
