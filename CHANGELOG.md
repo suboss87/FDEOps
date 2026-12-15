@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.9.6 - 2026-12-15
+
+- Ship reads critical-fail counts in common receipt wordings, also with qualifiers such as "this run". It refuses a SHIP verdict when a count is above 0, when the score is below the threshold, or when a count cannot be read. `--force` overrides it.
+- Close counts a negated status such as "verified: no" or a future date as not done.
+- Replay drops repeated lines from the proposal only when the route and the statement both match, so a plain apply writes only the new lines. Private or commented copies are never dropped or printed.
+- Doctor ignores superseded rows in "do first". It gives no alias hint for a bare first name that matches several people.
+- Signer names are compared without role suffixes. A line such as "Priya Anand signs off on the pilot" names a signer.
+- Readouts give the sponsor options with cost and a dated ask. Handover monitoring starts on the handover day and covers weekends before the first review.
+
 ## 5.9.5 - 2026-12-15
 
 - `fde log --undo` takes back only the latest memory change. Phase changes can now be undone. When the latest change cannot be undone, such as a hand commit or `fde tidy`, undo refuses and changes nothing. Automatic session saves do not block undo.
