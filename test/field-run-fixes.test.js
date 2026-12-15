@@ -1752,3 +1752,50 @@ test('a retire reason with a source tag keeps every tag closed', t => {
   const tags = line.match(/\[[^\]]*\]/g)
   assert.ok(tags.every(tag => !tag.slice(1).includes('[')), line)
 })
+
+test('a new SHIP verdict does not borrow the result lines of an earlier run', t => {
+  const f = fixture(t)
+  const write = body => fs.writeFileSync(path.join(f.eng, 'evals.md'), `# Evals\n\n${body}`)
+  const nonstandard = /eval receipt is not in the standard format/
+  write('## Run 1\n- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP\n\n## Run 2\n- **Verdict:** SHIP\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, nonstandard)
+  write('## Run 1\n- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n\n## Run 2\n- **Verdict:** SHIP\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, nonstandard)
+  write('- **Verdict:** SHIP\n- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, nonstandard)
+  write('## Run 1\n- Critical fails: 2\n- Golden: 10/20 (threshold: 90%)\n- **Verdict:** NO-SHIP\n\n## Run 2\n- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP\n')
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+})
+
+test('a negated rehearsed line is not a passed drill', t => {
+  const f = fixture(t)
+  for (const line of ['- Kill switch: not rehearsed by Mei Chen on 2026-12-10: PASS', '- Kill switch: never rehearsed by Mei Chen on 2026-12-10: PASS', '- Kill switch: no rehearsed by Mei Chen on 2026-12-10: PASS', '- Kill switch: un-rehearsed by Mei Chen on 2026-12-10: PASS', '- Kill switch: yet to be rehearsed by Mei Chen on 2026-12-10: PASS', '- Kill switch: was not rehearsed by Mei Chen on 2026-12-10: PASS']) {
+    fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n${line}\n`)
+    assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\)/, line)
+  }
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: set the flag off, rehearsed by Mei Chen on 2026-12-10: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+})
+
+test('an unsourced signal on a new date or after another color is not a replay', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'k7.md')
+  const debrief = (body, date) => {
+    fs.writeFileSync(notes, body)
+    assert.equal(f.run(['debrief', '--smart', notes, '--date', date, '--replace-proposal']).status, 0)
+    const out = f.run(['debrief', '--apply'])
+    assert.equal(out.status, 0, out.stderr)
+    return out
+  }
+  const count = () => (f.read('.signal-ledger').match(/Pia Rook liked the demo/g) || []).length
+  debrief('contact: Pia Rook liked the demo [signal:green] [source: call, 2026-12-10]\n', '2026-12-10')
+  assert.equal(count(), 1)
+  debrief('contact: Pia Rook liked the demo [signal:green]\n', '2026-12-10')
+  assert.equal(count(), 1)
+  debrief('contact: Pia Rook liked the demo [signal:green]\n', '2026-12-12')
+  assert.equal(count(), 2)
+  debrief('contact: Pia Rook is worried about the rollout [signal:amber]\n', '2026-12-12')
+  debrief('contact: Pia Rook liked the demo [signal:green]\n', '2026-12-12')
+  assert.equal(count(), 3)
+})

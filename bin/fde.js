@@ -2815,6 +2815,25 @@ function recordSignalStatementSet(eng, file, { bare = false } = {}) {
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
   }))
 }
+// A signal line is a replay only when the record holds the same words, color
+// and date, and no other color for that person came in after it. A new date
+// is a new observation.
+function signalReplayed(eng, file, date, sig, plain) {
+  const want = bareStatement(plain)
+  const lines = String(readClean(eng, file) || '').split('\n')
+  const parsed = lines.map(line => {
+    const sm = line.match(/\[signal:(red|amber|green)\]/i)
+    if (!sm) return null
+    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
+    return { date: (line.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '', sig: sm[1].toLowerCase(), bare: bareStatement(text), who: signalFullKey(text.replace(/\[source:[^\]]*\]/gi, '')) }
+  })
+  for (let i = 0; i < parsed.length; i++) {
+    const p = parsed[i]
+    if (!p || p.sig !== sig || p.bare !== want || p.date !== date) continue
+    if (!parsed.slice(i + 1).some(q => q && q.who === p.who && q.sig !== sig)) return true
+  }
+  return false
+}
 // The statement without its [source: ...] tag: an unsourced replay of a line
 // that gained a source in review is the same statement.
 const bareStatement = value => normalizeStatement(String(value).replace(/\[source:[^\]]*\]/gi, ' '))
@@ -3213,7 +3232,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true }))
-        if (knownStatements.get(`${LOG_FILES[type]}#bare`).has(`${sig}|${bareStatement(plain)}`)) { repeatedCtx++; continue }
+        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
       // reopen it. --allow-replay reopens it, and the preview says so.
@@ -4264,8 +4283,15 @@ function accessClearlyRevoked(text) {
 const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
 function drillClearlyDone(line) {
   const t = String(line || '').replace(/\*\*|__|`/g, '').trim()
-  const m = t.match(/\brehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
-  return Boolean(m) && isIsoDate(m[2]) && m[2] <= new Date().toISOString().slice(0, 10)
+  // Anchored: an optional list marker, then an optional label that ends in a
+  // colon, dash or comma, then the standard line to the end.
+  const m = t.match(/^(?:(?:[-*+]|\d+[.)])\s+)?(?:(.*?)\s*[:,\-\u2013\u2014]\s*)?rehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
+  if (!m || !isIsoDate(m[3]) || m[3] > new Date().toISOString().slice(0, 10)) return false
+  // A negation in front of "rehearsed" is not a pass: "not rehearsed by",
+  // "never", "no", "un-rehearsed", "yet to be rehearsed by".
+  const label = m[1] || ''
+  if (/\b(?:not|never|no|yet to be|un)\b(?:\s+(?:yet|been|ever|be))*\s*$/i.test(label) || /\b(?:not|never|yet to be)\b/i.test(label)) return false
+  return true
 }
 
 // The current phase is ship or later, or the memory git log has a phase ship commit.
@@ -4750,7 +4776,14 @@ function evalReceiptBlockers(eng) {
   if (!verdicts.length) return []
   const last = verdicts[verdicts.length - 1]
   const prev = verdicts.length > 1 ? verdicts[verdicts.length - 2] : null
-  const start = prev ? prev.index + prev[0].length : 0
+  // The receipt is the block of the latest verdict: its section, from the
+  // heading above it to the next heading or verdict. When an earlier verdict
+  // sits in the same section, the lines above belong to that one, and the
+  // block starts at the latest verdict line. Earlier runs never count.
+  const lineStart = e.lastIndexOf('\n', last.index) + 1
+  const heads = [...e.slice(0, lineStart).matchAll(/^#{1,6}\s.*$/gm)]
+  const sectionStart = heads.length ? heads[heads.length - 1].index : 0
+  const start = prev && prev.index >= sectionStart ? lineStart : sectionStart
   const after = e.slice(last.index + last[0].length)
   const nextHead = after.search(/\n#{1,6}\s|\*\*Verdict:\*\*/i)
   const receipt = e.slice(start, last.index) + after.slice(0, nextHead < 0 ? after.length : nextHead)
