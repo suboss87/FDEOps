@@ -106,7 +106,7 @@ The groups below are a navigation map, not required stages. Select the requested
 | Something worked well and will apply to future engagements, encode the pattern | feedback | `references/encode-pattern.md` |
 | "Red-team this," "stress-test my plan," poke holes, challenge the plan, what am I missing | red-team | `references/red-team.md` |
 | "Did we agree to X?", "Who decided?", "Why did we choose X?", scope dispute | - | run `fde receipts <term>`; return the decision, person, date, source and later changes; use targeted recall for missing context |
-| "How does X connect?", "Who owns this term?", "What is missing in the record?", map of the engagement | - | run `fde graph --about <term>` or `fde graph --gaps`; present links in plain language, say which rest on an unconfirmed cell, and say `NOT IN THE RECORD` instead of guessing |
+| "How does X connect?", "Who owns this term?", "What is missing in the record?", map of the engagement | - | run `fde graph --about <term>`, or for "what is missing" both `fde graph --gaps` (gaps across files) and `fde doctor` (missing sections and receipts); present links in plain language, say which rest on an unconfirmed cell, and say `NOT IN THE RECORD` instead of guessing |
 
 **Overlays - activate alongside any skill on signal, don't wait to be told:**
 

@@ -494,7 +494,10 @@ function refuseSecret(kind, hit) {
   )
 }
 
+// While a debrief applies, every entry it writes joins one batch, so one undo removes them all.
+let writeBatch = null
 function recordLastWrite(eng, file, entry) {
+  if (writeBatch) { writeBatch.push({ file, entry }); return }
   const p = path.join(eng, LAST_WRITE)
   withFileLock(p, () => {
     atomicWriteFile(p, JSON.stringify({ file, entry, at: new Date().toISOString() }) + '\n')
@@ -1542,6 +1545,28 @@ function cmdLogUndo() {
       try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) } catch (_) {
         throw new Error('nothing to undo - no prior fde log/debrief write recorded')
       }
+      if (Array.isArray(meta.batch)) {
+        const allowed = new Set([...Object.values(LOG_FILES), 'context.md'])
+        if (!meta.batch.length || meta.batch.some(item => !allowed.has(item.file) || !item.entry)) throw new Error('corrupt .last-write - cannot undo')
+        meta.missed = []
+        for (const item of [...meta.batch].reverse()) {
+          const target = path.join(eng, item.file)
+          withFileLock(target, () => {
+            const after = removeExactEntryLine(readEng(eng, item.file), item.entry)
+            if (after == null) { meta.missed.push(item); return }
+            atomicWriteFile(target, after.endsWith('\n') ? after : after + '\n', { soft: true })
+          }, { soft: true })
+          if (/\[signal:(red|amber|green)\]/i.test(item.entry)) {
+            const ledgerPath = path.join(eng, SIGNAL_LEDGER)
+            withFileLock(ledgerPath, () => {
+              const led = removeExactEntryLine(readEng(eng, SIGNAL_LEDGER), item.entry)
+              if (led != null) atomicWriteFile(ledgerPath, led.endsWith('\n') ? led : led + '\n', { soft: true })
+            }, { soft: true })
+          }
+        }
+        try { fs.unlinkSync(metaPath) } catch (_) {}
+        return
+      }
       if (!Object.values(LOG_FILES).includes(meta.file) || !meta.entry) {
         throw new Error('corrupt .last-write - cannot undo')
       }
@@ -1565,6 +1590,14 @@ function cmdLogUndo() {
   } catch (e) {
     console.error(e.message)
     process.exit(1)
+  }
+  if (Array.isArray(meta.batch)) {
+    const files = [...new Set(meta.batch.map(item => item.file)), SIGNAL_LEDGER]
+    const hash = commitMemory(eng, 'undo debrief', { files })
+    const done = meta.batch.length - meta.missed.length
+    console.log(`undid last debrief → ${done} entr${done === 1 ? 'y' : 'ies'} in ${[...new Set(meta.batch.map(item => item.file))].join(', ')}${hash ? ` @${hash}` : ''}`)
+    if (meta.missed.length) console.log(`not found (edited by hand?), remove manually: ${meta.missed.map(item => `${item.file}: ${item.entry}`).join('; ')}`)
+    return
   }
   const undoFiles = [meta.file]
   if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
@@ -1658,7 +1691,7 @@ function setContextPhase(eng, phase) {
     }
     const today = new Date().toISOString().slice(0, 10)
     if (/\*\*Last updated:\*\*/i.test(md)) {
-      md = md.replace(/\*\*Last updated:\*\*\s*.*/i, `**Last updated:** ${today}`)
+      md = md.replace(/\*\*Last updated:\*\*[ \t]*.*/i, `**Last updated:** ${today}`)
     }
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
@@ -2291,6 +2324,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       const bullets = ctxLines.length ? `${ctxLines.map(l => `- ${l}`).join('\n')}\n` : ''
       const sealed = privateBlocks.length ? sealedText(privateBlocks) : ''
       lockedAppendFile(path.join(eng, 'context.md'), `\n## Debrief - ${stamp}\n${bullets}${sealed}`)
+      if (writeBatch && !sealed) {
+        writeBatch.push({ file: 'context.md', entry: `## Debrief - ${stamp}` })
+        ctxLines.forEach(l => writeBatch.push({ file: 'context.md', entry: `- ${l}` }))
+      }
     }
   }
   return { counts, ctxLines, date, nextAction, privateBlocks }
@@ -2394,7 +2431,17 @@ function runDebrief(args, eng) {
   }
 
   const route = () => routeDebriefInput(eng, input, { dry, force, sealed, allowReplay })
-  const { counts, ctxLines, privateBlocks } = boundedDebriefPreview(eng, route, { proposal: false, maxBytes: smart ? 4000 : 12000 })
+  if (!dry) writeBatch = []
+  let routed
+  try { routed = boundedDebriefPreview(eng, route, { proposal: false, maxBytes: smart ? 4000 : 12000 }) } finally {
+    const batch = writeBatch
+    writeBatch = null
+    if (batch && batch.length) {
+      const metaPath = path.join(eng, LAST_WRITE)
+      withFileLock(metaPath, () => atomicWriteFile(metaPath, JSON.stringify({ batch, at: new Date().toISOString() }) + '\n'))
+    }
+  }
+  const { counts, ctxLines, privateBlocks } = routed
   if (!dry) {
     const hash = commitMemory(eng, 'debrief', {
       files: ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER],
@@ -3362,7 +3409,10 @@ function valueLedgerStatusLines(eng, opts = {}) {
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
   const trust = readClean(eng, 'trust-profile.md')
+  // The ## AI policy section that earn-trust writes is the FDE's own permission to use
+  // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
   const aiSec = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
+    .split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
   if (aiSec.trim().length > 20) return true
   // Not **AI code policy:** - that field is about the FDE's own agent writing
   // code ("permitted with human review"), which every engagement now has. AI in
@@ -4440,10 +4490,10 @@ function printUsage() {
   fde resume --init <name> create + bind engagement for this workspace (rebind replaces)
   fde resume --bind        show what this workspace is bound to, and what resolves
   fde triage               TRIAGE block only (hooks / Cursor session entry)
-  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "a|b|c" writes the value ledger; --force to allow secret-like text)
+  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text)
   fde log risk --retire    move matching open-risk bullets to ## Retired
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close)
-  fde log --undo           remove the last CLI log/debrief entry from memory
+  fde log --undo           remove the last CLI log entry, or every entry of the last debrief
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
     --review              inspect the pending REVIEW after editing, without replacing it
