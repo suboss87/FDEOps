@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.9.0 - 2026-12-15
+
+- New `fde log accept "<slice>" "<who, date>" [source: ...]`: records a customer acceptance on a new ledger row for that slice, dated with the acceptance date and written in the ledger's own columns.
+- New `fde log person "Who|Role|Signal|Last evidence|Notes"`: adds or updates a row in the stakeholders people table and leaves other tables and sections unchanged. It refuses rows that hold private notes.
+- `fde log risk --retire <text> --reason "<why>" [--owner <who>]` records why a risk was retired and who now owns it. Retiring a risk can be undone.
+- The record-write rule names these writers, so fewer records need hand edits.
+
 ## 5.8.5 - 2026-12-15
 
 - A superseded or withdrawn ledger row no longer makes a newer re-accepted row for the same slice read as claimed, so close can pass after a normal re-measurement. Rows are ordered by their date, so an older approval added later stays in doubt.
