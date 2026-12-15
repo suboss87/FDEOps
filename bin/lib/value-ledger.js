@@ -73,11 +73,22 @@ function scopeIssue(row, goal) {
 
 function reconcileValueRows(rows, goal = '') {
   const key = row => String(row.slice || '').trim().toLowerCase()
-  const withdrawn = new Set(rows.filter(withdrawalMention).map(key).filter(Boolean))
-  return rows.map(row => {
+  // A withdrawal casts doubt on the rows of its slice that are not newer than it.
+  // Newer means a later row date; a backfilled (older-dated) approval stays in
+  // doubt even when it was appended after the withdrawal. Same or missing dates
+  // fall back to ledger order.
+  const isoDate = row => (String(row.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  const newer = (a, ai, b, bi) => {
+    const da = isoDate(a), db = isoDate(b)
+    if (da && db && da !== db) return da > db
+    return ai > bi
+  }
+  const withdrawals = []
+  rows.forEach((row, i) => { if (withdrawalMention(row) && key(row)) withdrawals.push([row, i]) })
+  return rows.map((row, i) => {
     let acceptanceIssue = scopeIssue(row, goal)
     if (withdrawalMention(row)) acceptanceIssue = 'withdrawal recorded; review current acceptance'
-    else if (withdrawn.has(key(row))) acceptanceIssue = 'conflicting withdrawal for this slice; review history before relying on acceptance'
+    else if (withdrawals.some(([w, wi]) => key(w) === key(row) && !newer(row, i, w, wi))) acceptanceIssue = 'conflicting withdrawal for this slice; review history before relying on acceptance'
     return acceptanceIssue ? { ...row, acceptanceIssue, state: row.state === 'unmeasured' ? 'unmeasured' : 'claimed' } : row
   })
 }
