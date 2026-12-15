@@ -2377,7 +2377,7 @@ function signerFromLine(text) {
 // "Odile Frank - VP Ops", "Odile Frank (VP)") or source tag, lower-cased.
 function signerNameKey(s) {
   return String(s || '').replace(/\s*\[source:[^\]]*\]/gi, '').replace(/\([^)]*\)/g, ' ')
-    .split(/\s*,\s*|\s+[-–—]\s+/)[0].replace(/\s+/g, ' ').trim().toLowerCase()
+    .split(/\s*,\s*|\s+[-\u2013\u2014]\s+/)[0].replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
 function setSigner(eng, who) {
@@ -4156,7 +4156,7 @@ function futureDatedOnly(text) {
   return dates.length > 0 && !pastDated(text)
 }
 // A negation next to the status word: "verified: no", "tested? no", "revoked - false", "✗".
-const NEGATED_STATUS_RE = /\b(?:tested|verified|drilled|rehearsed|revoked|removed|closed|deleted|disabled|deactivated)\b\s*[?:=\-–—]*\s*\(?\s*(?:no(?=\s*(?:[,.;:()!]|\d{4}-\d{2}-\d{2}|$))|not|false|failed)\b|\b(?:no|not|false|failed)\s*[:\-–—]?\s*(?:tested|verified|drilled|rehearsed|revoked|removed)\b|✗|❌/i
+const NEGATED_STATUS_RE = /\b(?:tested|verified|drilled|rehearsed|revoked|removed|closed|deleted|disabled|deactivated)\b\s*[?:=\-\u2013\u2014]*\s*\(?\s*(?:no(?=\s*(?:[,.;:()!]|\d{4}-\d{2}-\d{2}|$))|not|false|failed)\b|\b(?:no|not|false|failed)\s*[:\-\u2013\u2014]?\s*(?:tested|verified|drilled|rehearsed|revoked|removed)\b|✗|❌/i
 
 function accessClearlyRevoked(text) {
   const t = String(text || '')
@@ -4695,7 +4695,7 @@ function receiptFieldBlockers(receipt) {
     // A number right before the label, anywhere in the line: "Run 3 had 2 critical failures".
     const before = [...body.matchAll(/\b(\w+)\s+critical[- ]?fail/gi)].map(m => readCount(m[1])).filter(n => n !== null)
     if (before.length) { counts.push(...before); continue }
-    const after = body.match(/^critical[- ]?fail(?:s|ures?)?\b\s*(?:\([^)]*\))?\s*([:=\-–—]+)?\s*(\S*)/i)
+    const after = body.match(/^critical[- ]?fail(?:s|ures?)?\b\s*(?:\([^)]*\))?\s*([:=\-\u2013\u2014]+)?\s*(\S*)/i)
     if (!after) continue
     const n = readCount(after[2])
     if (n !== null) counts.push(n)
