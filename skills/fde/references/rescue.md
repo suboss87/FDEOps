@@ -66,7 +66,7 @@ Not hold-scope (that's someone adding). This is: budget cut, new CTO arrives, st
 
 ## Artifact
 
-**`chaos-log.md`** - written in the 30 minutes after resolution (memory decays fast): what happened, what changed, hypotheses in order, the fix, the learning. **`risks.md`** - new risks the crisis revealed. **`decisions.md`** - trust-fire conversations, agreements, and pivot decisions. Update `reality.md`/`terrain.md` if the crisis or pivot disproved them.
+**`chaos-log.md`** - written in the 30 minutes after resolution (memory decays fast): what happened, what changed, hypotheses in order, the fix, the learning. Init does not create it: on the first confirmed save, add one `## YYYY-MM-DD - <incident>` section with those five points as bullets. **`risks.md`** - new risks the crisis revealed. **`decisions.md`** - trust-fire conversations, agreements, and pivot decisions. Update `reality.md`/`terrain.md` if the crisis or pivot disproved them.
 
 ## Checkpoint
 

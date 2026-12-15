@@ -38,7 +38,7 @@ Compare materially different, defensible alternatives. Three is a useful present
 
 Alternatives should differ materially in architecture, operating model, scope, cost, or reversibility. Do not label the same plan good / medium / bad or manufacture an unsafe option to favor your recommendation.
 
-Each option must be one the FDE would genuinely recommend under different circumstances. If you cannot defend an option, replace it - padding is visible.
+Each option must be one the FDE would genuinely recommend under different circumstances. If you cannot defend an option, replace or drop it - padding is visible.
 
 For each option, name:
 - which surviving blocks it is built from
@@ -87,7 +87,7 @@ If only one viable path remains, explain what ruled out the alternatives and wha
 
 | You observe | Do this |
 |---|---|
-| Only one option looks viable | Still give a cheaper and a bolder option, and say why each loses. |
+| Only one option looks viable | Do not invent options. State what ruled out each alternative and what evidence would reopen it. |
 | The customer has already chosen | Show the trade-offs of their choice honestly; record that they decided. |
 | Cost or effort figures are guesses | Label them as estimates with a range, and name what would firm them up. |
 

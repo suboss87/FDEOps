@@ -109,9 +109,9 @@ If a proposed guard is disputed, capture the stated reason and assess its cost a
 
 **`stakeholders.md`**:
 ```markdown
-| Who | Role | Signal | Notes |
-|-----|------|--------|-------|
-| <name> | <observed participation role; authority recorded separately> | green/amber/red | <evidence, day> |
+| Who | Role | Signal | Last evidence | Notes |
+|-----|------|--------|---------------|-------|
+| <name> | <observed participation role; authority recorded separately> | green/amber/red/unknown | <source and date> | <stated concern / unresolved question> |
 ```
 If `stakeholders.md` already has a `## Signal history` section (it does from the template), **never delete or overwrite it** when you rewrite this file - it holds the dated `[signal:...]` tokens `fde log contact --signal` and `fde debrief` write, and `fde status`/`fde receipts`/the dashboard read only from that section. Edit the table above it freely; keep the section below intact.
 
