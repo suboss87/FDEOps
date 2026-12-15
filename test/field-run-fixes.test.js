@@ -147,6 +147,40 @@ test('the replaced next action is kept as a note', t => {
   assert.match(f.read('context.md'), /NEW_NEXT_ACTION/)
 })
 
+test('two next lines in one debrief keep both', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: FIRST_NEXT export the data\nnext: SECOND_NEXT book the review\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('context.md'), /FIRST_NEXT/); assert.match(f.read('context.md'), /SECOND_NEXT/)
+})
+
+test('a source typed at the end of a delivery row goes to the Evidence cell', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'S1|Time|2h|1h|Priya Okafor 2027-01-16|evals.md|flag off [source: Priya Okafor, readout 2027-01-16]']).status, 0)
+  const row = f.read('delivery.md').split('\n').find(l => l.includes('S1'))
+  const cells = row.split('|').map(c => c.trim())
+  assert.match(cells[7], /evals\.md \[source: Priya Okafor/)
+  assert.equal(cells[8], 'flag off')
+})
+
+test('a signer written as "Name - role" counts as named', t => {
+  const f = fixture(t)
+  const p = path.join(f.eng, 'success.md')
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/^\*\*Stakeholder who signs off:\*\*.*$/m, '**Stakeholder who signs off:** Priya Okafor - phase 1 acceptance'))
+  assert.doesNotMatch(f.run(['doctor', '--ready']).stdout, /needs a named customer-side signer/)
+})
+
+test('unsourced decisions applied again are not duplicated', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  for (let i = 0; i < 2; i++) {
+    fs.writeFileSync(notes, 'decision: REPEAT_DECISION keep the pilot small\n')
+    assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  }
+  assert.equal(f.read('decisions.md').split('REPEAT_DECISION').length - 1, 1)
+})
+
 test('the FDE AI tool policy alone does not put AI in the shipped product', t => {
   const f = fixture(t)
   fs.appendFileSync(path.join(f.eng, 'trust-profile.md'), '\n## AI policy\nStatus: permitted-with-review (repo only)\nSource: Mara, 2026-12-15\n')

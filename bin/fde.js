@@ -2368,15 +2368,25 @@ function boundedDebriefPreview(eng, render, { proposal = true, maxBytes = 12000 
 function deliveryCells(text) {
   const cells = text.split('|').map(s => s.trim())
   if (cells.length !== 7) throw new Error('delivery needs exactly 7 fields: Slice | Bucket | Promised | Measured | Accepted by | Evidence | Rollback. Use pending for unknowns; omit pipes for a narrative note.')
+  // A [source: ...] typed at the end of the row belongs with the evidence, not the rollback.
+  const src = cells[6].match(/\s*(\[source:[^\]]+\])\s*$/i)
+  if (src) { cells[6] = cells[6].slice(0, src.index).trim() || 'pending'; cells[5] = `${cells[5] && cells[5] !== '-' ? cells[5] + ' ' : ''}${src[1]}` }
   return cells
 }
 
 // Exact sourced statement replay only; a shared source may contain new facts.
 // Do not silently deduplicate: the engineer decides whether a repeated event is intended.
+const normalizeStatement = value => value.replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim()
+function recordStatementSet(eng, file) {
+  return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
+    if (/^\s*\|/.test(line)) return normalizeStatement(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
+    return normalizeStatement(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
+  }))
+}
 function repeatedDebriefStatements(eng, input) {
   const repeats = []
   const records = new Map()
-  const normalize = value => value.replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim()
+  const normalize = normalizeStatement
   for (const raw of splitPrivate(input, { sealDangling: true }).clean.split('\n')) {
     const match = raw.trim().replace(/^[-*+]\s+/, '').match(/^(decision|risk|delivery|contact):\s*(.+)$/i)
     if (!match || !/\[source:[^\]]+\]/i.test(match[2])) continue
@@ -2418,6 +2428,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
   const ctxLines = []
   let repeatedCtx = 0
+  const knownStatements = new Map()
   const knownContext = new Set(stripAllSections(String(readClean(eng, 'context.md') || ''), 'Next action').split('\n')
     .filter(l => /^\s*[-*+]\s+/.test(l)).map(l => l.replace(/^\s*[-*+]\s+/, '').replace(/\s+/g, ' ').trim()))
   let nextAction = ''
@@ -2456,7 +2467,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       if (type === 'next') {
         if (dry) console.log(`→ context.md ## Next action  - ${previewLine(body)}`)
-        else nextAction = body
+        else {
+          // Only one line is the next action; an earlier one in the same notes stays as a note.
+          if (nextAction) ctxLines.push(`Also raised as next: ${nextAction}`)
+          nextAction = body
+        }
         counts.next++
         continue
       }
@@ -2466,6 +2481,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         else appendValueLedgerRow(eng, cells, { skipCommit: true })
         counts.delivery++
         continue
+      }
+      if (!allowReplay && !/\[source:[^\]]+\]/i.test(body)) {
+        if (!knownStatements.has(LOG_FILES[type])) knownStatements.set(LOG_FILES[type], recordStatementSet(eng, LOG_FILES[type]))
+        if (knownStatements.get(LOG_FILES[type]).has(normalizeStatement(body))) { repeatedCtx++; continue }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -2482,7 +2501,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       ctxLines.push(line)
     }
   }
-  if (repeatedCtx) console.log(`skipped ${repeatedCtx} context line${repeatedCtx === 1 ? '' : 's'} already in context.md (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
+  if (repeatedCtx) console.log(`skipped ${repeatedCtx} line${repeatedCtx === 1 ? '' : 's'} already in the record (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
   if (nextAction && !dry) setNextAction(eng, nextAction)
   if (ctxLines.length || privateBlocks.length) {
     const stamp = `${date} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -3234,7 +3253,7 @@ function successContractIssues(success) {
   const signerLine = ((text.match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').replace(/\[source:[^\]]+\]/gi, '').trim()
   // A named primary signer may be followed by responsibilities or another
   // signer's role. Preserve the full record; validate only the leading name.
-  const signer = (signerLine.match(/^((?:[A-Z]\.|[A-Z][\w'-]+)(?:\s+(?:[A-Z]\.|[A-Z][\w'-]+)){0,2})(?=\s*(?:[.,;:]|\(|$))/) || [])[1] || ''
+  const signer = (signerLine.match(/^((?:[A-Z]\.|[A-Z][\w'-]+)(?:\s+(?:[A-Z]\.|[A-Z][\w'-]+)){0,2})(?=\s*(?:[.,;:]|\(|[-\u2013\u2014]\s|$))/) || [])[1] || ''
   if (!looksLikePersonName(signer) || /\b(?:pending|unknown|tbd|nobody|none|unassigned|unconfirmed)\b/i.test(signer)) issues.push('success.md needs a named customer-side signer under **Stakeholder who signs off:**; a team, role, or pending name is not authority')
   return issues
 }
