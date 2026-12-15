@@ -1904,7 +1904,7 @@ function cmdLog(args) {
   const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
   if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
-  if (onDate !== null && !['accept', 'decision', 'contact'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact'); process.exit(1) }
+  if (onDate !== null && !['accept', 'decision', 'contact', 'person'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|person'); process.exit(1) }
   // Same rule as debrief --date: a real date, not in the future.
   if (onDate !== null && (!isIsoDate(onDate) || onDate > new Date().toISOString().slice(0, 10))) {
     console.error(`usage: fde log ${type} ... --date YYYY-MM-DD (the date it happened: a real date, not in the future)`)
@@ -1922,7 +1922,7 @@ function cmdLog(args) {
       process.exit(1)
     }
     if (type === 'accept') logAccept(eng, args.slice(1), onDate)
-    else logPerson(eng, text)
+    else logPerson(eng, text, onDate)
     return
   }
 
@@ -1966,7 +1966,7 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes"\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact|person)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes" [--date YYYY-MM-DD]\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -2083,7 +2083,7 @@ function logAccept(eng, rest, onDate) {
 // and a Role column (else the first with Who/Name), never the decision-rights table.
 const PEOPLE_HEADER = '| Who | Role | Signal | Last evidence | Notes |'
 const PEOPLE_RULE = '|-----|------|--------|---------------|-------|'
-function logPerson(eng, text) {
+function logPerson(eng, text, onDate = null) {
   const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown)'
   const cells = String(text || '').split('|').map(c => stripControlChars(c).replace(/\s+/g, ' ').trim())
   const [who, role = '', signal = '', evidence = '', notes = ''] = cells
@@ -2091,6 +2091,20 @@ function logPerson(eng, text) {
   if (!who || cells.length > 5) { console.error(usage); process.exit(1) }
   if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
   const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
+  // The signal is dated from its evidence: the date in the Last evidence cell,
+  // else --date, else today. A kickoff green must not outrank a later red.
+  const today = new Date().toISOString().slice(0, 10)
+  const evidenceDate = (String(evidence).match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).filter(d => isIsoDate(d) && d <= today).pop()
+  const signalDate = evidenceDate || onDate || today
+  // The latest signal on record for this person, by date. A newer one stays current.
+  const personKey = signalFullKey(who)
+  const firstKey = signalSubjectKey(who)
+  const onRecord = /^(green|amber|red)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
+    .filter(h => signalFullKey(h.text) === personKey || (personKey === firstKey && signalSubjectKey(h.text) === firstKey))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
+  const newerOnRecord = onRecord && onRecord.date > signalDate && onRecord.signal !== want.signal ? onRecord : null
+  if (newerOnRecord) want.signal = newerOnRecord.signal
+  const incoming = signal.toLowerCase()
   const cols = { who: /name|who/i, role: /^role$/i, signal: /stance|signal/i, evidence: /evidence/i, notes: /notes?/i }
   ensureMemoryGit(eng)
   const p = path.join(eng, 'stakeholders.md')
@@ -2169,8 +2183,15 @@ function logPerson(eng, text) {
   // A new color is a trust change: log it under Signal history (and the CLI
   // ledger) in the same write, so status and prep see it with a date.
   const files = ['stakeholders.md']
-  if (/^(green|amber|red)$/.test(want.signal) && want.signal !== before) {
-    const entry = datedEntry(eng, new Date().toISOString().slice(0, 10), `${stored}: signal ${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`, want.signal)
+  if (newerOnRecord) {
+    // The older evidence is history: logged on its own date, so the newer
+    // signal stays current, and the table keeps the newer color.
+    const entry = datedEntry(eng, signalDate, `${stored}: signal ${incoming} (fde log person; older evidence)`, incoming)
+    withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
+    lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
+    files.push(SIGNAL_LEDGER)
+  } else if (/^(green|amber|red)$/.test(want.signal) && want.signal !== before) {
+    const entry = datedEntry(eng, signalDate, `${stored}: signal ${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`, want.signal)
     withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
     lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     files.push(SIGNAL_LEDGER)
@@ -2178,6 +2199,7 @@ function logPerson(eng, text) {
   recordLastWrite(eng, 'stakeholders.md', snaps)
   const hash = commitMemory(eng, 'log person', { files })
   console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
+  if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current`)
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -2888,6 +2910,14 @@ function repeatedDebriefStatements(eng, input) {
     }
     const key = `${match[1].toLowerCase()}|${normalize(body)}`
     if (records.get(file).has(normalize(body))) { repeats.push(body); keys.push(key); continue }
+    // A line with a [signal:x] tag is stored with the tag in front: compare the
+    // text and the color together, so the same sourced contact is a repeat and
+    // a new color on the same words is news.
+    const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    if (sig) {
+      if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file))
+      if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
+    }
     // A retired risk is recorded too: the replay must not reopen it.
     if (file === 'risks.md') {
       if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
@@ -3169,13 +3199,18 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!knownStatements.has(`${LOG_FILES[type]}#signal`)) knownStatements.set(`${LOG_FILES[type]}#signal`, recordSignalStatementSet(eng, LOG_FILES[type]))
         if (knownStatements.get(`${LOG_FILES[type]}#signal`).has(`${sig}|${normalizeStatement(plain)}`)) { repeatedCtx++; continue }
       }
-      // A risk already retired is recorded, sourced or not; a replay must not reopen it.
-      if (!allowReplay && type === 'risk') {
+      // A risk already retired is recorded, sourced or not; a replay must not
+      // reopen it. --allow-replay reopens it, and the preview says so.
+      if (type === 'risk') {
         if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
         if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) {
-          repeatedCtx++
-          if (dry) console.log(`→ risks.md  skip: ${previewLine(body)} is already retired`)
-          continue
+          if (allowReplay) {
+            if (dry) console.log(`→ risks.md  will reopen: ${previewLine(body)} (retired)`)
+          } else {
+            repeatedCtx++
+            if (dry) console.log(`→ risks.md  skip: ${previewLine(body)} is already retired`)
+            continue
+          }
         }
       }
       // An older-dated signal for a person who already has a newer one is
@@ -3332,11 +3367,12 @@ function runDebrief(args, eng) {
     console.log('Prefix vocabulary (lines that route): decision:  risk:  delivery:  contact:  next:  signer:')
     console.log('Optional on a decision: [approved: Name YYYY-MM-DD]. Missing means unconfirmed.')
     console.log('Everything else → context.md. Keep the prefixes; the preview gate stays.\n')
-    routeDebriefInput(eng, clean, { dry: true, force, sealed: blocks, meetingDate })
+    // The preview reads the replay choice the same way apply does.
+    routeDebriefInput(eng, clean, { dry: true, force, sealed: blocks, allowReplay, meetingDate })
     }, { maxBytes: 8000 })
     if (!apply) {
       console.log(`\nproposal saved → ${proposePath}`)
-      console.log('confirm:  fde debrief --apply')
+      console.log(`confirm:  fde debrief --apply${allowReplay ? ' --allow-replay' : ''}`)
       console.log('(edit the propose file if mis-routed; debrief --review shows the pending REVIEW)')
       return
     }
@@ -3511,10 +3547,10 @@ function cmdIngest(args) {
     console.log(`INGEST PROPOSE from ${path.basename(item)} (via:${source})\n`)
     printDroppedRetired(dropped, repeats)
     printDebriefReview(clean, eng)
-    routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks })
+    routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks, allowReplay })
     })
     console.log(`\nproposal saved → ${proposePath}`)
-    console.log('confirm:  fde ingest apply')
+    console.log(`confirm:  fde ingest apply${allowReplay ? ' --allow-replay' : ''}`)
     console.log('(agent: rewrite lines with decision:/risk:/contact:/next: prefixes before apply)')
     return
   }
@@ -4021,7 +4057,10 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   if (phase === 'ship' || phase === 'outcome' || phase === 'close') {
     const value = claimedValueRows(eng, { perBucket: phase === 'close' })
     if (value.claimed) {
-      issues.push(
+      if (value.allNamed) issues.push(
+        `${value.claimed} value ledger row(s) accepted by ${value.unsourcedNames.join(', ')} but the acceptance has no source - log it again with [source: who, date] so the acceptance is evidence, not a claim`
+      )
+      else issues.push(
         `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${phase === 'close' ? ' in a value bucket with no accepted row' : ''}${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
       )
     }
@@ -4050,7 +4089,7 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   if (phase === 'close') {
     const gap = unacceptedValueBuckets(eng)
     if (gap.noRows) issues.push('the value ledger in delivery.md has no rows - close needs at least one row accepted by someone on the customer side')
-    else if (gap.buckets.length) issues.push(`${gap.buckets.length} value bucket(s) in the delivery.md ledger have no accepted row (${gap.buckets.join(', ')}) - close needs a customer-side acceptance in each bucket`)
+    else if (gap.buckets.length) issues.push(`${gap.buckets.length} value bucket(s) in the delivery.md ledger have no ${gap.allNamed ? 'sourced acceptance' : 'accepted row'} (${gap.buckets.join(', ')}) - close needs a customer-side acceptance in each bucket`)
   }
   if (phase === 'close') issues.push(...closeRecordChecks(eng).issues)
   return issues
@@ -4204,6 +4243,8 @@ function accessClearlyRevoked(text) {
 function drillClearlyDone(line) {
   const t = String(line || '')
   if (/\buntested\b|\bunverified\b|\bnot (?:yet )?(?:tested|verified|drilled|rehearsed|run)\b|\b(?:pending|tbd|unknown|failed)\b/i.test(t)) return false
+  // A dated test that did not pass is not a passed drill: "result: FAIL", "PARTIAL", "did not switch off".
+  if (/\b(?:fail|fails|failure|partial|partially)\b|\bdid\s*(?:not|n't)\b/i.test(t)) return false
   if (NEGATED_STATUS_RE.test(t)) return false
   return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && pastDated(t)
 }
@@ -4532,7 +4573,10 @@ function claimedValueRows(eng, { perBucket = false } = {}) {
     const acceptedBuckets = new Set(current.filter(r => r.state === 'accepted' && bucketOf(r)).map(bucketOf))
     claimed = claimed.filter(r => !bucketOf(r) || !acceptedBuckets.has(bucketOf(r)))
   }
-  return { claimed: claimed.length, columnMissing }
+  // A row that names who accepted but cites no source: say so, not "nobody".
+  const { acceptanceName } = require('./lib/value-ledger')
+  const unsourced = claimed.map(r => acceptanceName(r.accepted) && r.evidenceMissing && String(r.accepted).replace(/\[[^\]]*\]/g, '').replace(/[,;]?\s*\d{4}-\d{2}-\d{2}\b/g, '').replace(/[\s,;]+$/, '').trim()).filter(Boolean)
+  return { claimed: claimed.length, columnMissing, unsourcedNames: [...new Set(unsourced.map(n => clipLine(masking.mask(String(n)), 40)))], allNamed: claimed.length > 0 && unsourced.length === claimed.length }
 }
 
 // Value buckets in the ledger with no accepted row, judged on the latest row
@@ -4550,10 +4594,12 @@ function unacceptedValueBuckets(eng) {
   for (const r of latest.values()) {
     const name = String(r.bucket || '').trim() || String(r.slice || r.promised || 'value').trim()
     const k = name.toLowerCase()
-    if (!groups.has(k)) groups.set(k, { name, accepted: false })
+    if (!groups.has(k)) groups.set(k, { name, accepted: false, named: false })
     if (r.state === 'accepted') groups.get(k).accepted = true
+    if (require('./lib/value-ledger').acceptanceName(r.accepted) && r.evidenceMissing) groups.get(k).named = true
   }
-  return { noRows: false, buckets: [...groups.values()].filter(g => !g.accepted).map(g => clipLine(masking.mask(g.name), 40)) }
+  const open = [...groups.values()].filter(g => !g.accepted)
+  return { noRows: false, buckets: open.map(g => clipLine(masking.mask(g.name), 40)), allNamed: open.length > 0 && open.every(g => g.named) }
 }
 
 function formatValueLedgerLine(r) {
@@ -4750,7 +4796,10 @@ function receiptFieldBlockers(receipt) {
   if (unreadable) out.push('unreadable')
   for (const line of lines) {
     const t = line.replace(/\*\*|__/g, '')
-    const th = t.match(/threshold\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/i)
+    // "threshold: 90%", "(target: 90%)", "minimum 18/20", "against a 90% threshold", "vs 90%".
+    const BAR = '(?:threshold|target|required|requirement|minimum|min|bar)'
+    const th = t.match(new RegExp(`\\b${BAR}\\b\\s*(?:of|is|at)?\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s*(%|\\/\\s*\\d+)?`, 'i')) ||
+      t.match(/\b(?:against|vs\.?|versus)\s+(?:a|an|the)?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/i)
     if (!th) continue
     const head = t.slice(0, th.index)
     const frac = head.match(/(\d+)\s*\/\s*(\d+)/)
