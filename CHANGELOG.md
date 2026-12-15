@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.8.4 - 2026-12-15
+
+- A NO-SHIP eval verdict blocks `fde log phase close` and shows in `fde doctor`, with no other AI wording needed. The refusal names the verdict.
+- Replaying the same notes no longer duplicates contact signals, an unchanged signer, a sealed private block or an "Also raised as next" line. A new signal color or a changed private note is still recorded.
+- `fde tidy --apply` commits a new `retrospectives/` folder.
+- Close needs one accepted row per value bucket. A superseded row stops blocking only when a later row replaces it.
+- Wording fixes in debrief, receipts and the graph. `debrief.md` describes how several `next:` lines are kept, and `eval-pack.md` says how to record the verdict.
+
 ## 5.8.3 - 2026-12-15
 
 - Decision-rights rows in `stakeholders.md` show in `fde graph` as decisions linked to who decides. A row with no known decider is a gap.
