@@ -777,3 +777,107 @@ test('replaying an old debrief does not reopen a retired risk or restore an earl
   assert.doesNotMatch(risks.slice(0, retiredAt), /ZetaVendor/)
   assert.match(f.read('context.md'), /## Next action\n\n- Book the go-live review with Mara/)
 })
+
+test('fde log delivery writes cells under the ledger column names', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), [
+    '# Delivery log', '', '## Value ledger', '',
+    '| Slice | Date | Promised | Measured | Accepted by | Evidence | Bucket | Rollback |',
+    '|---|---|---|---|---|---|---|---|',
+    '| old slice | 2026-12-01 | 5% | 4% | Mei Chen 2026-12-02 | log [source: ci 2026-12-02] | cost-save | off |', '',
+  ].join('\n'))
+  const out = f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer | 18% fewer | Priya Okafor 2026-12-10 | run log [source: ci 2026-12-10] | revert flag'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(f.read('delivery.md'), /\n\| retry slice \| \d{4}-\d{2}-\d{2} \| 20% fewer \| 18% fewer \| Priya Okafor 2026-12-10 \| run log \[source: ci 2026-12-10\] \| cost-save \| revert flag \|\n/)
+  assert.match(f.run(['status']).stdout, /retry slice: 20% fewer → 18% fewer · accepted by Priya Okafor/)
+})
+
+test('fde log risk --retire retires a risk written as a table row', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'risks.md'), [
+    '# Risk register', '',
+    '| Risk | Status | Owner | Mitigation |',
+    '|------|--------|-------|------------|',
+    '| ZetaTable vendor rate limit | open | Mei Chen | ask vendor |',
+    '| Other risk stays | open | Mara Lin | watch |', '',
+  ].join('\n'))
+  const before = f.read('risks.md')
+  const out = f.run(['log', 'risk', '--retire', 'ZetaTable', '--reason', 'vendor confirmed 600 rpm', '--owner', 'Mei Chen'])
+  assert.equal(out.status, 0, out.stderr)
+  const after = f.read('risks.md')
+  assert.doesNotMatch(after.split(/^## Retired/m)[0], /ZetaTable/)
+  assert.match(after, /\| Other risk stays \| open \|/)
+  assert.match(after, /## Retired\n[\s\S]*- \[\d{4}-\d{2}-\d{2}\] \(retired\) ZetaTable vendor rate limit \| open \| Mei Chen \| ask vendor \[reason: vendor confirmed 600 rpm\] \[owner: Mei Chen\]/)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /close with 1 open risk/)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.read('risks.md'), before)
+})
+
+test('fde log phase ship refuses while the latest eval verdict is NO-SHIP', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\n**Verdict:** NO-SHIP\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /latest eval verdict in evals\.md is NO-SHIP/)
+  const forced = f.run(['log', 'phase', 'ship', '--force'])
+  assert.equal(forced.status, 0, forced.stderr)
+  assert.match(f.read('context.md'), /\*\*Phase:\*\* ship/)
+})
+
+test('close checks unrevoked access, empty ship receipts and an untested kill switch', t => {
+  const f = fixture(t)
+  const hints = f.run(['log', 'phase', 'close'])
+  assert.match(hints.stdout, /no handoff\.md/)
+  assert.match(hints.stdout, /no runbook\.md/)
+  assert.doesNotMatch(hints.stderr, /unrevoked|Ship receipts|kill switch/)
+  assert.equal(f.run(['log', 'phase', 'ship', '--force']).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Who revokes | Status |\n|---|---|---|\n| Prod API key | Mei Chen | open |\n| Read-only DB account | Mei Chen | revoked 2026-12-12 |\n')
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch drill: untested\n- Restore drill: rehearsed by Mei Chen on 2026-12-10\n')
+  const out = f.run(['log', 'phase', 'close'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+  assert.match(out.stderr, /Ship receipts table in delivery\.md is empty/)
+  assert.match(out.stderr, /runbook\.md marks 1 kill switch or rollback drill line\(s\) as untested/)
+  assert.equal(f.run(['log', 'phase', 'close', '--force']).status, 0)
+})
+
+test('fde log delivery maps by header in a legacy ledger with no Date column', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), [
+    '# Delivery log', '', '## Value ledger', '',
+    '| Slice | Bucket | Promised | Measured | Accepted by | Evidence | Rollback |',
+    '|---|---|---|---|---|---|---|',
+    '| old slice | cost-save | 5% | 4% | Mei Chen 2026-12-02 | log [source: ci 2026-12-02] | off |', '',
+  ].join('\n'))
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer | 18% fewer | Priya Okafor 2026-12-10 | run log [source: ci 2026-12-10] | revert flag']).status, 0)
+  assert.match(f.read('delivery.md'), /\n\| retry slice \| cost-save \| 20% fewer \| 18% fewer \| Priya Okafor 2026-12-10 \| run log \[source: ci 2026-12-10\] \| revert flag \|\n/)
+})
+
+test('close reads access rows under ## Access and ignores a task to give the receiving team access', t => {
+  const f = fixture(t)
+  const tasks = '## Open items\n\n| Item | Status |\n|---|---|\n| Give the receiving team access to the dashboard | open |\n'
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), `# Handoff\n\n${tasks}`)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /access or grant row/)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), `# Handoff\n\n## Access\n\n| System | Holder | Status |\n|---|---|---|\n| Snowflake service user | FDE | active |\n| Give the receiving team access to Grafana | Mei Chen | open |\n\n${tasks}`)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+})
+
+test('fde log risk --retire refuses a line that opens or sits inside a comment or private block', t => {
+  const f = fixture(t)
+  const md = [
+    '# Risk register', '',
+    '- [2026-12-01] ZetaHidden vendor limit <!-- internal note',
+    'HiddenCommentDetail',
+    '-->',
+    '<private>',
+    '- [2026-12-01] ZetaSealed board concern',
+    '</private>', '',
+  ].join('\n')
+  fs.writeFileSync(path.join(f.eng, 'risks.md'), md)
+  for (const needle of ['ZetaHidden', 'ZetaSealed']) {
+    const out = f.run(['log', 'risk', '--retire', needle])
+    assert.equal(out.status, 1)
+    assert.match(out.stderr, /by hand/)
+    assert.equal(f.read('risks.md'), md)
+  }
+})

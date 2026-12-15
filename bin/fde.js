@@ -1007,11 +1007,30 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     // last with a body. A row written anywhere else is a row no gate can see.
     const withRows = [...sections].reverse().find(s => valueLedgerRowCount(s.body.join('\n')))
     const target = withRows || [...sections].reverse().find(s => s.filled) || sections[sections.length - 1]
-    const headers = byHeader && target && target.lastTable !== -1 && (parseMdTable(stripTemplateNoise(target.body.join('\n'))) || {}).headers
-    if (headers) {
+    const headers = target && target.lastTable !== -1 && (parseMdTable(stripTemplateNoise(target.body.join('\n'))) || {}).headers
+    const render = vals => `| ${vals.map(v => String(v || '').replace(/\|/g, '\\|').trim() || ' ').join(' | ')} |`
+    if (headers && byHeader) {
       const key = h => String(h || '').trim().toLowerCase()
       const values = new Map(byHeader.map(([h, v]) => [key(h), v]))
-      row = `| ${headers.map(h => String(values.get(key(h)) || '').replace(/\|/g, '\\|').trim() || ' ').join(' | ')} |`
+      row = render(headers.map(h => values.get(key(h))))
+    } else if (headers) {
+      // Template-order cells land under the ledger's own column names, also in a
+      // legacy ledger with no Date column. Template order is the fallback only
+      // when no header names a ledger role.
+      const roles = [/^date$/i, /slice/i, /bucket/i, /promised/i, /measured/i, /accepted by/i, /evidence/i, /rollback/i]
+      const vals = [date, ...Array.from({ length: 7 }, (_, i) => String(cells[i] || '').trim())]
+      const at = roles.map(rx => colIndex(headers, rx))
+      // A value whose role has no column (a "What" column for Slice) takes the
+      // next unnamed column, left to right, so nothing is dropped.
+      const free = headers.map((_, c) => c).filter(c => !at.includes(c))
+      // The row date is ours, not the FDE's: a ledger with no Date column drops it.
+      const unplaced = vals.map((v, i) => (i > 0 && v && at[i] === -1 ? i : -1)).filter(i => i !== -1)
+      if (at.some(i => i !== -1) && unplaced.length <= free.length) {
+        const out = headers.map(() => '')
+        at.forEach((c, i) => { if (c !== -1) out[c] = vals[i] })
+        unplaced.forEach((i, k) => { out[free[k]] = vals[i] })
+        row = render(out)
+      }
     }
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
@@ -1032,39 +1051,65 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
 
 function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
   const n = String(needle || '').toLowerCase()
-  if (!n) return 0
+  if (!n) return { n: 0, blocked: 0 }
   const p = path.join(eng, 'risks.md')
   return withFileLock(p, () => {
     const md = readEng(eng, 'risks.md')
-    if (!md) return 0
+    if (!md) return { n: 0, blocked: 0 }
     const retired = []
     const kept = []
     let inRetired = false
+    // Table rows with a Risk column count as open risks (extractRisks), so they
+    // retire too: the row leaves the table and goes under Retired as a line.
+    // A matching line that opens, closes or sits inside a comment or <private>
+    // block is refused: moving it would break the block and expose its text.
+    let inComment = false, depth = 0, table = null, blocked = 0
     for (const raw of md.split('\n')) {
       const t = raw.trim()
+      const sealed = depth > 0 || inComment || hasPrivateTag(raw) || /<!--|-->/.test(raw)
+      for (const m of raw.matchAll(PRIVATE_TAG)) depth = m[1] ? Math.max(0, depth - 1) : depth + 1
+      if (inComment) { if (t.includes('-->')) inComment = false }
+      else if (t.lastIndexOf('<!--') > t.lastIndexOf('-->')) inComment = true
       if (/^#{1,6}\s+Retired\b/i.test(t)) { inRetired = true; kept.push(raw); continue }
-      if (!inRetired) {
+      if (!/^\|/.test(t)) table = null
+      if (!inRetired && sealed) {
+        const bare = t.replace(PRIVATE_TAG, '').replace(/<!--|-->/g, '').trim()
+        if (/^[-*+|]/.test(bare) && bare.toLowerCase().includes(n)) blocked++
+      }
+      if (!inRetired && !sealed) {
         const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
         if (m && m[1].toLowerCase().includes(n)) {
-          retired.push(raw)
+          retired.push(t.replace(/^-\s*/, ''))
           continue
+        }
+        if (/^\|/.test(t) && !isTableSep(t)) {
+          if (!table) {
+            const headers = tableCells(t)
+            table = { risk: colIndex(headers, /^risk$/i), status: colIndex(headers, /^status$/i) }
+          } else if (table.risk !== -1) {
+            const cs = tableCells(t)
+            const risk = String(cs[table.risk] || '').trim()
+            const closed = table.status !== -1 && /^(closed|resolved|retired)$/i.test(String(cs[table.status] || '').trim())
+            if (risk && !closed && risk.toLowerCase().includes(n)) {
+              // The whole row travels: risk first, then every other filled cell.
+              retired.push([risk, ...cs.filter((c, i) => i !== table.risk && String(c || '').trim()).map(c => String(c).trim())].join(' | '))
+              continue
+            }
+          }
         }
       }
       kept.push(raw)
     }
-    if (!retired.length) return 0
+    if (blocked || !retired.length) return { n: 0, blocked }
     let out = kept.join('\n')
     if (!/^#{1,6}\s+Retired\b/im.test(out)) out = out.replace(/\n*$/, '\n\n## Retired\n')
     const stamp = new Date().toISOString().slice(0, 10)
     // Why it left the open list, and who holds it now, travel with the line.
     const why = [reason && `[reason: ${stripControlChars(reason).replace(/[\]\n]/g, ' ').trim()}]`, owner && `[owner: ${stripControlChars(owner).replace(/[\]\n]/g, ' ').trim()}]`].filter(Boolean).join(' ')
-    const block = retired.map(l => {
-      const body = l.trim().replace(/^-\s*/, '')
-      return `- [${stamp}] (retired) ${body}${why ? ` ${why}` : ''}`
-    }).join('\n')
+    const block = retired.map(body => `- [${stamp}] (retired) ${body}${why ? ` ${why}` : ''}`).join('\n')
     out = appendUnderSection(out, 'Retired', block)
     atomicWriteFile(p, out.endsWith('\n') ? out : out + '\n')
-    return retired.length
+    return { n: retired.length, blocked: 0 }
   })
 }
 
@@ -1818,7 +1863,10 @@ function cmdLog(args) {
     const gated = (LATE.includes(phase) && !LATE.includes(current)) || (phase === 'plan' && current !== 'plan')
     const blocking = gated ? openCriticalAssumptions(eng) : []
     // Entering close: the close checks doctor runs for phase close must pass.
-    const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close') : []
+    // Entering ship: a NO-SHIP eval verdict blocks, the same receipt close reads.
+    const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP/.test(i)) : []
+    if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
       if (blocking.length) {
@@ -1827,14 +1875,14 @@ function cmdLog(args) {
           'Test them (or mark them TESTING / PARKED with a reason).')
       }
       if (closing.length) {
-        parts.push(`${closing.length} close check(s) still fail (fde doctor shows the same after the move):\n` +
+        parts.push(`${closing.length} ${phase} check(s) still fail (fde doctor shows the same after the move):\n` +
           closing.map(i => { const t = maskDisplay(i), c = clipLine(t, 400); return `  - ${c}${c.length < t.length ? '...' : ''}` }).join('\n'))
       }
       console.error(`refused: ${parts.join('\n')}\nResolve them, or pass --force if moving on is intentional.`)
       process.exit(1)
     }
     if (blocking.length) console.error(`warning: moving to ${phase} with ${blocking.length} CRITICAL assumption(s) still OPEN (--force)`)
-    if (closing.length) console.error(`warning: moving to close with ${closing.length} close check(s) still failing (--force)`)
+    if (closing.length) console.error(`warning: moving to ${phase} with ${closing.length} ${phase} check(s) still failing (--force)`)
     const hash = setContextPhase(eng, phase)
     console.log(`phase → ${phase}${PHASE_ALIASES[requested] ? ` (${requested} is the older name for ${phase})` : ''}${hash ? ` @${hash}` : ''}`)
     return
@@ -1853,7 +1901,11 @@ function cmdLog(args) {
     }
     ensureMemoryGit(eng)
     const snaps = snapshotFiles(eng, ['risks.md'])
-    const n = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
+    const { n, blocked } = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
+    if (blocked) {
+      console.error(`refused: ${blocked} matching line(s) in risks.md open, close or sit inside a comment or <private> block - moving them would break the block. Edit those lines in risks.md by hand; nothing was retired.`)
+      process.exit(1)
+    }
     if (!n) { console.error('no open risk matched that text'); process.exit(1) }
     recordLastWrite(eng, 'risks.md', snaps)
     const hash = commitMemory(eng, 'retire risk', { files: ['risks.md'] })
@@ -3693,7 +3745,70 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
       (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
     )
   }
+  if (phase === 'close') issues.push(...closeRecordChecks(eng).issues)
   return issues
+}
+
+// close.md exit checks the records can answer cheaply: unrevoked access in
+// handoff.md, empty Ship receipts after a ship phase, an untested kill switch or
+// rollback drill in runbook.md. A missing file or section is a hint, not a block.
+function closeRecordChecks(eng) {
+  const issues = [], hints = []
+  const handoff = readClean(eng, 'handoff.md')
+  if (!handoff.trim()) hints.push('no handoff.md - close.md asks for an ## Access table with each grant and the check that shows it is revoked')
+  else {
+    // The exit access table lives under ## Access (close.md); grants and
+    // credentials sections count too. Every row there is a grant the FDE holds.
+    const lines = stripTemplateNoise(handoff).split('\n')
+    const bodies = []
+    let cur = null
+    for (const l of lines) {
+      const h = l.trim().match(/^#{1,6}\s+(.*)$/)
+      if (h) { cur = /\b(?:access|grants?|credentials?)\b/i.test(h[1]) ? [] : null; if (cur) bodies.push(cur); continue }
+      if (cur) cur.push(l)
+    }
+    const tables = bodies.flatMap(b => parseMdTables(b.join('\n')))
+    if (!tables.length) hints.push('handoff.md has no access table under ## Access - list each grant the FDE holds, who revokes it and the check that should now fail')
+    const open = /^(?:open|unrevoked|not revoked|active|pending|requested|live|in use)\b/i
+    // Giving the receiving team its own access is handover work, not FDE access left open.
+    const handover = /\b(?:give|grant|provision|set up|add|onboard)\b.{0,60}\b(?:receiving team|successor|customer team|their team|new owner|operators?)\b|\b(?:receiving team|successor)\b.{0,40}\baccess\b/i
+    let n = 0
+    for (const t of tables) {
+      // A status or revocation column decides when there is one; else any cell.
+      const statusCols = t.headers.map((h, i) => /status|state|revok/i.test(h) ? i : -1).filter(i => i !== -1)
+      for (const r of t.rows) {
+        if (handover.test(r.join(' '))) continue
+        const cells = statusCols.length ? statusCols.map(i => r[i] || '') : r
+        if (cells.some(c => open.test(String(c).trim()) || /\b(?:unrevoked|not (?:yet )?revoked)\b/i.test(c))) n++
+      }
+    }
+    if (n) issues.push(`${n} access or grant row(s) in handoff.md still open or unrevoked - revoke each and record the check that now fails before close`)
+  }
+  const delivery = readClean(eng, 'delivery.md')
+  const receipts = sectionBodies(delivery, 'Ship receipts')
+  if (!receipts.length) hints.push('delivery.md has no ## Ship receipts section - record the audit and eval receipt for each shipped slice')
+  else if (shipPhaseLogged(eng) && !receipts.some(b => valueLedgerRowCount(b))) {
+    issues.push('a ship phase was logged but the Ship receipts table in delivery.md is empty - record the audit and eval receipt for the shipped path before close')
+  }
+  const runbook = readClean(eng, 'runbook.md')
+  if (!runbook.trim()) hints.push('no runbook.md - record the kill switch and rollback drill as verified, failed or untested')
+  else {
+    const untested = stripTemplateNoise(runbook).split('\n')
+      .filter(l => /\b(?:kill[- ]?switch|rollback|roll back|disable)\b/i.test(l) && /\buntested\b|\bnot (?:yet )?(?:tested|rehearsed|drilled)\b/i.test(l))
+    if (untested.length) issues.push(`runbook.md marks ${untested.length} kill switch or rollback drill line(s) as untested - rehearse it with the receiving team before close`)
+  }
+  return { issues, hints }
+}
+
+// The current phase is ship or later, or the memory git log has a phase ship commit.
+function shipPhaseLogged(eng) {
+  if (['ship', 'outcome'].includes(canonicalPhase(parsePhase(readClean(eng, 'context.md'))))) return true
+  try {
+    const log = execFileSync('git', ['log', '--format=%s', '--', 'context.md'], {
+      cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return /^phase (?:ship|build)$/m.test(log)
+  } catch (_) { return false }
 }
 
 function collectDoctorIssues(eng, { readiness = false } = {}) {

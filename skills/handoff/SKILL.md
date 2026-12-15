@@ -22,51 +22,34 @@ An operating handoff with ownership and a support path. Run this when the FDE as
 
 **Context:** apply [task context and evidence](references/task-context.md) before using the named records below.
 
-For a standalone handoff draft, use the supplied notes and project evidence; no customer record is required.
+For a standalone handoff draft, use the supplied notes and project evidence; no customer record is required. The `fde handoff` CLI exports an existing record. Use it only when a record is selected, not to create one merely for a draft.
 
 **Enter when:** the engagement is ending - the customer team must run this without the FDE.
 
-**Read first:** for standalone work, use the supplied permitted operating notes, evidence and ownership; no engagement binding or CLI command is required.
+**Read first:** for standalone work, use the supplied permitted operating notes, evidence and ownership; no engagement binding or CLI command is required. For a bound engagement, use bounded `fde handoff` or `fde resume`, then `fde recall <topic>` for relevant client patterns, earlier retrospectives, and missing evidence. Never initialize records merely to draft a handoff. Build the picture through relevant excerpts, not a full-directory load. Consult `terrain.md` only for code paths and the domain map needed by the successor.
 
 A handoff transfers the ability to operate the system, not just its files.
 
-## Method (core steps)
+## Match the requested output
 
-**0. Find the operating gap.** Use supplied evidence to identify what still depends on the departing engineer.
+- **Draft a handoff:** return the operating summary, evidence and gaps from supplied context. Do not require a retrospective, initialized record or completed value measurement to produce a useful draft. Missing evidence limits readiness claims, not drafting. Follow steps 0, 3 and relevant operating details in 4, then check the draft as a lookup tool. Skip the closure-only steps and artifacts.
+- **Assess readiness or close the engagement:** apply the close gates below. Reuse existing evidence and agreed acceptance rather than restarting the engagement.
 
-**1. Closure only: the retrospective.** Work through, blame-free and specific:
+Lead with what is being transferred, what the receiving team can demonstrably do, what is untested, and the next action with its owner or ownership gap. Label claims as **on record**, **proposed**, or **customer accepted** so a handoff reader can distinguish the saved history from an open recommendation and an accepted outcome. A document can be ready for review while operational handover remains incomplete.
 
-- Did the real problem match the brief?
-- Which trust moments mattered?
-- What did the codebase teach that `terrain.md` didn't know at the start?
-- Which risk almost became real?
-- Fix the class: sample up to five fixes from this engagement.
-- AI components: did they behave in production?
+## Artifact
 
-**1b. Closure/readiness assessment only: value + receipts gate (refuse green close if any fail)**
+For a draft-only request, return the handoff in the requested format with evidence gaps and readiness status. Do not create retrospective or pattern artifacts. The following record destinations apply when closing a bound engagement under its write rules.
 
-- Primary value bucket in `success.md` matches what the sponsor funded; at least one ledger row has **Measured** (not forever-`pending`) with evidence **and a named customer-side owner in Accepted by** for that bucket - or the retrospective explicitly records “not measured; sponsor accepted pending.” A measured-but-unaccepted number closes as `claimed`; say so in the retrospective rather than closing green on arithmetic nobody signed.
-- The receiving team has accepted the operating responsibilities with a source.
-- Audit receipt exists for the final shipped path (exceptions/operating map walked; cite file).
-- Eval receipt: **n/a if no AI**, else final scoped eval result + operating owner and required human-review or bounded-automation authority recorded; kill switch / fallback named in `handoff.md`.
-- Exit access and record disposition: list each grant the FDE or their agents hold in customer systems (accounts, API keys, OAuth grants, connectors, webhooks, scheduled jobs) with who revokes it and the check that should now fail.
-- Use after launch: evidence, with its source, that the intended users still use the result after the first weeks, or a note that it was not checked.
-- One line in the retrospective: which bucket moved, by how much, vs baseline.
+**`retrospectives/YYYY-MM-DD-<engagement>.md`** - one file per close, retaining dated lessons for targeted recall within this client. **`patterns.md`** - client pattern candidates and evidence. **`handoff.md`** - the 2am document, including the deployed revision, the policy, access, and ownership evidence current at handoff, and the exit access table with each revocation check. Init creates neither `patterns.md` nor `handoff.md`; create each on its first confirmed save, with `## Operating owner`, `## Recovery`, `## Access` and `## Open items` headings in `handoff.md`. `fde handoff` prints a snapshot; it does not write this file. If the project reopens, use [land](references/land.md) to recheck these before dependent action; closure evidence remains historical.
 
-**2. Closure only: the pattern.** Anything that happened here and may happen again - a compliance approach, a migration pattern, a stakeholder dynamic - is a candidate for the client's `patterns.md`.
+## Checkpoint (core steps)
 
-**3. The handoff.** Operational knowledge for the person woken at 2am, not technical documentation: the relevant observed failures, their recovery steps and any untested procedure · who holds the tribal knowledge · what each alert means · deploy and rollback in plain language · the [domain map](references/domain-map.md): which system owns each record, its identifier, terms that confuse teams, and open conflicts with their owners.
+**Check the handoff as a lookup tool.** Give the intended operator one realistic task, such as finding the owner and recovery steps for a failed run.
 
-**3b. Stage the exit.** Transfer operations in three steps.
+If the operator is unavailable, a fresh reviewer can attempt the same lookup using only the permitted draft and task.
 
-Three assets must be rehearsed, not read: a one-page operating note (who watches which alert, which page for which incident, when to roll back); the eval set with a named maintainer and a refresh cadence; an incident playbook with a first response per failure class.
-
-**4. Transformation engagements - four extra answers in `handoff.md`**
-
-- Who owns AI governance after the FDE leaves?
-- The response trigger: an agreed signal, threshold, observation window, owner and action.
-- The operating model at scale: who coordinates twenty use cases across five teams?
-- Decision authority for new use cases: intake, risk assessment, approver.
+For closure or readiness assessment, report to the FDE: did the engagement achieve `success.md` · 2-3 lessons that matter · is the pattern worth encoding · is the handoff complete or where are the gaps.
 
 ## Principles
 
@@ -87,8 +70,8 @@ Three assets must be rehearsed, not read: a one-page operating note (who watches
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first); Method. Read [the full method](references/close.md) for their detail.
+Sections shown as core steps here: Checkpoint. Read [the full method](references/close.md) for their detail.
 
-Read [the full method](references/close.md) for: Match the requested output; Artifact; Checkpoint; Worked example.
+Read [the full method](references/close.md) for: Method; Worked example.
 
-Supporting references, included in this skill; load one only when the task needs it: [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md).
+Supporting references, included in this skill; load one only when the task needs it: [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [runbook](references/runbook.md), [verification](references/verification.md).
