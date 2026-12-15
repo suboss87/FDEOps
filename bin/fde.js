@@ -1943,7 +1943,7 @@ function cmdLog(args) {
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -2322,7 +2322,7 @@ function smartProposeText(input) {
 // Kickoff English, not only "signer: Priya". "Helena signs off", "Anand Mehta
 // has final say", "Finance controller (Helena) signs off" all have to fill
 // success.md - that is the line Monday's RECORD reads.
-const SIGNER_VERB = '(?:signs?(?:\\s+off)?|approves|has (?:the )?final say|can say yes|owns the decision|is the (?:sponsor|signer|decision[- ]maker))'
+const SIGNER_VERB = '(?:will\\s+sign(?:\\s+off)?|signs?(?:\\s+off)?|approves|has (?:the )?final say|can say yes|owns the decision|is the (?:sponsor|signer|decision[- ]maker))'
 const SIGNER_NAME = '([A-Z][\\w.\'-]+(?:\\s+[A-Z][\\w.\'-]+){0,3})'
 const NOT_A_PERSON = /^(The|This|That|It|We|They|She|He|Staging|Budget|Prod|Production|Nobody|Someone|Everyone|Finance|Legal|Security|Platform|Engineering)\b/
 const ROLE_TOKEN = /\b(VP|SVP|EVP|CTO|CFO|COO|CEO|CISO|Eng|Engineer|Director|Lead|Head|Manager|Controller|Ops|Legal|Finance|Sponsor)\b/i
@@ -2345,7 +2345,15 @@ function signerFromLine(text) {
     const before = t.slice(0, match.index)
     const after = t.slice(match.index + match[0].length).replace(/\[source:[^\]]*\]/gi, '').trim()
     if (before.trim() && (!rolePrefix || !roleWords(before))) return ''
-    if (!/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
+    // "signs off on the pilot result" / "will sign off on the rollout": a sign-off
+    // on the work itself. A budget, contract or component approval is not.
+    // A sign-off on the work itself names the signer: "signs off on the pilot
+    // result", "will sign off on the rollout", "will sign off once the pilot
+    // passes". A scoped approval ("on API compatibility", "... only") does not.
+    const WORK = /^on\s+(?:the\s+|our\s+|this\s+)?(?:pilot|poc|proof of concept|project|engagement|rollout|roll-out|go-?live|launch|delivery|deliverables?|release|results?|outcomes?|work|migration)\b(?:\s+(?:result|results|outcome|outcomes|work|delivery|release|plan))?[.!]?$/i
+    const signOffOn = /\bsign/i.test(match[0]) && !/\bonly\b/i.test(after) &&
+      (WORK.test(after) || (/\bwill\b/i.test(match[0]) && /^(?:once|when|after)\s+(?:the\s+)?(?:pilot|poc|project|rollout|go-?live|launch|release|results?|tests?)\b/i.test(after)))
+    if (!signOffOn && !/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
     return who.trim()
   }
   // "Priya (VP Eng) signs off" → Priya. "Finance controller (Helena) signs off" → Helena.
@@ -2365,13 +2373,19 @@ function signerFromLine(text) {
   return candidate(named, who)
 }
 
+// A signer name without its role suffix ("Odile Frank, Director of Ops",
+// "Odile Frank - VP Ops", "Odile Frank (VP)") or source tag, lower-cased.
+function signerNameKey(s) {
+  return String(s || '').replace(/\s*\[source:[^\]]*\]/gi, '').replace(/\([^)]*\)/g, ' ')
+    .split(/\s*,\s*|\s+[-–—]\s+/)[0].replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
 function setSigner(eng, who) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'success.md')
   return withFileLock(p, () => {
     let md = readEng(eng, 'success.md')
     if (!md) md = '# Success definition\n\n'
-    const norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase()
     // [^\S\n], not \s: \s crosses newlines, so an empty field captured the next
     // line - and setSigner then read a filled field and filed the name as "also
     // named" under whatever heading followed.
@@ -2390,8 +2404,8 @@ function setSigner(eng, who) {
         if (!a) break
         alsoNamed.push(a[1])
       }
-      const known = [m[1], ...alsoNamed].map(norm)
-      if (known.includes(norm(who))) return false
+      const known = [m[1], ...alsoNamed].map(signerNameKey)
+      if (known.includes(signerNameKey(who))) return false
       // A second, different name is a fact worth keeping next to the first, not
       // a silent overwrite - who signs is exactly the thing people argue about.
       const block = [m[0], ...alsoNamed.map(a => `- also named: ${a}`)].join('\n')
@@ -2888,33 +2902,51 @@ function repeatedDebriefStatements(eng, input) {
 // lines are listed in the REPLAY WARNING.
 function dropRetiredRiskLines(eng, text) {
   const set = retiredRiskSet(eng)
-  // Read public lines with the same parser the rest of debrief uses: comments
-  // and <private> blocks are gone from `clean`. A line is dropped only when every
-  // copy of it in the notes is public (the counts match), so a sealed or
-  // commented copy is never touched and never printed.
-  const clean = splitPrivate(text, { sealDangling: true }).clean.split('\n')
-  const count = (lines, l) => lines.reduce((n, x) => n + (x === l ? 1 : 0), 0)
+  // Each line carries a position tag through the same parser the rest of
+  // debrief uses. A line is public only when its tag survives and its text is
+  // unchanged: a sealed copy, a commented copy or a line that shares a marker
+  // never qualifies, so it is never dropped and never printed.
   const original = String(text || '').split('\n')
-  const risky = new Set()
-  for (const l of clean) {
-    if (l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) continue
-    const m = l.trim().replace(/^[-*+]\s+/, '').match(/^risk:\s*(.+)$/i)
-    if (!m || !set.has(retiredRiskKey(m[1].replace(/\[signal:(red|amber|green)\]/i, '').trim()))) continue
-    if (count(clean, l) === count(original, l)) risky.add(l)
+  const tag = i => `\u27E6fde-line-${i}\u27E7`
+  const tagged = splitPrivate(original.map((l, i) => l + tag(i)).join('\n'), { sealDangling: true }).clean.split('\n')
+  const publicAt = new Set()
+  for (const l of tagged) {
+    const m = l.match(/^(.*)\u27E6fde-line-(\d+)\u27E7$/)
+    if (m && m[1] === original[Number(m[2])] && !/\u27E6fde-line-/.test(m[1])) publicAt.add(Number(m[2]))
   }
-  const dropped = []
-  const kept = original.filter(l => {
-    if (!risky.has(l)) return true
-    dropped.push(l.trim().replace(/^[-*+]\s+/, '').replace(/^risk:\s*/i, ''))
+  const clean = splitPrivate(text, { sealDangling: true }).clean
+  // Source-backed statements already in the record: an apply would refuse the
+  // whole update over them, so they leave the proposal too.
+  const repeated = new Set(repeatedDebriefStatements(eng, clean).map(normalizeStatement))
+  const risky = new Map()
+  original.forEach((l, i) => {
+    if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
+    const m = l.trim().replace(/^[-*+]\s+/, '').match(/^(decision|risk|delivery|contact):\s*(.+)$/i)
+    if (!m) return
+    const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green)\]/i, '').trim()))
+    const repeat = repeated.has(normalizeStatement(m[2].trim()))
+    if (retired || repeat) risky.set(i, retired ? 'retired' : 'repeat')
+  })
+  const dropped = [], repeats = []
+  const kept = original.filter((l, i) => {
+    if (!risky.has(i)) return true
+    const body = l.trim().replace(/^[-*+]\s+/, '').replace(/^(?:decision|risk|delivery|contact):\s*/i, '')
+    ;(risky.get(i) === 'retired' ? dropped : repeats).push(body)
     return false
   })
-  return { text: kept.join('\n'), dropped }
+  return { text: kept.join('\n'), dropped, repeats }
 }
-function printDroppedRetired(dropped) {
-  if (!dropped.length) return
-  console.log(`REPLAY WARNING: ${dropped.length} risk line(s) match a retired risk and were left out of the proposal (--allow-replay on the notes reopens them):`)
-  for (const d of dropped) console.log(`  - ${clipLine(masking.mask(d), 120)}`)
-  console.log('')
+function printDroppedRetired(dropped, repeats = []) {
+  if (dropped.length) {
+    console.log(`REPLAY WARNING: ${dropped.length} risk line(s) match a retired risk and were left out of the proposal (--allow-replay on the notes reopens them):`)
+    for (const d of dropped) console.log(`  - ${clipLine(masking.mask(d), 120)}`)
+    console.log('')
+  }
+  if (repeats.length) {
+    console.log(`REPLAY WARNING: ${repeats.length} source-backed line(s) already in the record were left out of the proposal, so apply writes only the new lines (--allow-replay on the notes keeps them):`)
+    for (const d of repeats) console.log(`  - ${clipLine(masking.mask(d), 120)}`)
+    console.log('')
+  }
 }
 
 function isIsoDate(text) {
@@ -3040,13 +3072,15 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!allowReplay) {
           const current = ((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '')
           if (!knownStatements.has('stakeholders.md')) knownStatements.set('stakeholders.md', recordStatementSet(eng, 'stakeholders.md'))
-          if (current.includes(who) && knownStatements.get('stakeholders.md').has(normalizeStatement(`${who} signs off`))) { repeatedCtx++; continue }
+          if ((current.includes(who) || signerNameKey(current) === signerNameKey(who)) && knownStatements.get('stakeholders.md').has(normalizeStatement(`${who} signs off`))) { repeatedCtx++; continue }
         }
         // A different name next to a recorded signer is kept as "also named";
         // say so, with the signer who stays primary, so no change is silent.
-        const primary = proposedSigner((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '')
+        const stored = ((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').trim()
         const bare = s => String(s || '').replace(/\s*\[source:[^\]]*\]/gi, '').trim()
-        const other = primary && bare(primary).toLowerCase() !== bare(who).toLowerCase() ? bare(primary) : ''
+        // Compare names without a role suffix: "Odile Frank, Director" is Odile Frank.
+        const primary = proposedSigner(stored)
+        const other = primary && signerNameKey(primary) !== signerNameKey(who) ? bare(primary) : ''
         if (dry) {
           console.log(other
             ? `→ success.md  - also named: ${previewLine(who)} (signer on record stays ${previewLine(other)})`
@@ -3255,11 +3289,11 @@ function runDebrief(args, eng) {
     const proposeDate = meetingDate || stated.date
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
-    const { text: proposed, dropped } = allowReplay ? { text: smartText, dropped: [] } : dropRetiredRiskLines(eng, smartText)
+    const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText)
     const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
-    printDroppedRetired(dropped)
+    printDroppedRetired(dropped, repeats)
     printDebriefReview(clean, eng)
     console.log('Prefix vocabulary (lines that route): decision:  risk:  delivery:  contact:  next:  signer:')
     console.log('Optional on a decision: [approved: Name YYYY-MM-DD]. Missing means unconfirmed.')
@@ -3436,12 +3470,12 @@ function cmdIngest(args) {
     }
     let proposal
     const ingestSmart = smartProposeText(input)
-    const { text: ingestText, dropped } = allowReplay ? { text: ingestSmart, dropped: [] } : dropRetiredRiskLines(eng, ingestSmart)
+    const { text: ingestText, dropped, repeats } = allowReplay ? { text: ingestSmart, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, ingestSmart)
     try { proposal = writeProposal(eng, ingestText) } catch (error) { console.error(error.message); process.exitCode = 1; return }
     const { proposePath, clean, blocks } = proposal
     boundedDebriefPreview(eng, () => {
     console.log(`INGEST PROPOSE from ${path.basename(item)} (via:${source})\n`)
-    printDroppedRetired(dropped)
+    printDroppedRetired(dropped, repeats)
     printDebriefReview(clean, eng)
     routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks })
     })
@@ -3965,7 +3999,11 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
       `phase is ${phase} but the latest eval verdict in evals.md is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
-    for (const b of evalReceiptBlockers(eng)) issues.push(`phase is ${phase} but the eval receipt shows ${b} under a SHIP verdict - eval-pack.md allows SHIP only with zero critical fails and the agreed threshold met; fix and re-run the eval`)
+    for (const b of evalReceiptBlockers(eng)) {
+      issues.push(b === 'unreadable'
+        ? `phase is ${phase} but the eval receipt shows a SHIP verdict and fde cannot read the critical-fail count - write it as a number (Critical fails: 0), or pass --force`
+        : `phase is ${phase} but the eval receipt shows ${b} under a SHIP verdict - eval-pack.md allows SHIP only with zero critical fails and the agreed threshold met; fix and re-run the eval`)
+    }
   } else if ((phase === 'close' || phase === 'ship') && engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
     issues.push(
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
@@ -4060,16 +4098,16 @@ function closeRecordChecks(eng) {
       if (/^#{1,6}\s/.test(t)) {
         endReport()
         if (/\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(t) && /\bdrill\b/i.test(t)) {
-          report = { heading: t, dated: /\d{4}-\d{2}-\d{2}/.test(t), pass: false }
+          report = { heading: t, dated: pastDated(t), pass: false }
           continue
         }
         if (killSwitch(t)) { ksSection = { heading: t, done: drillClearlyDone(t) }; continue }
       }
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
-        if (field && /^date$/i.test(field[1]) && /\d{4}-\d{2}-\d{2}/.test(field[2])) report.dated = true
+        if (field && /^date$/i.test(field[1]) && pastDated(field[2])) report.dated = true
         else if (field) report.pass = /^pass(?:ed)?\b/i.test(field[2].trim()) && !/\//.test(field[2]) && !/\b(?:fail|partial)\b/i.test(field[2])
-        else if (/\brehearsed by\b/i.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)) { report.pass = true; report.dated = true }
+        else if (/\brehearsed by\b/i.test(t) && pastDated(t) && !NEGATED_STATUS_RE.test(t)) { report.pass = true; report.dated = true }
         continue
       }
       if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t)) continue
@@ -4107,17 +4145,33 @@ function handoffRunbookSections(handoff) {
 // Revoked, removed or closed, with a date or evidence, and not a request,
 // a plan or a negation. Anything else is still open (close.md: a revocation
 // request is not revocation).
+// A date counts as evidence only when it is today or earlier (UTC): a future
+// "tested 2027-03-01" is a plan, not a result.
+function pastDated(text) {
+  const today = new Date().toISOString().slice(0, 10)
+  return (String(text || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).some(d => isIsoDate(d) && d <= today)
+}
+function futureDatedOnly(text) {
+  const dates = String(text || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []
+  return dates.length > 0 && !pastDated(text)
+}
+// A negation next to the status word: "verified: no", "tested? no", "revoked - false", "✗".
+const NEGATED_STATUS_RE = /\b(?:tested|verified|drilled|rehearsed|revoked|removed|closed|deleted|disabled|deactivated)\b\s*[?:=\-–—]*\s*\(?\s*(?:no(?=\s*(?:[,.;:()!]|\d{4}-\d{2}-\d{2}|$))|not|false|failed)\b|\b(?:no|not|false|failed)\s*[:\-–—]?\s*(?:tested|verified|drilled|rehearsed|revoked|removed)\b|✗|❌/i
+
 function accessClearlyRevoked(text) {
   const t = String(text || '')
   if (!/\b(?:revoked|removed|closed|deleted|disabled|deactivated)\b/i.test(t)) return false
+  if (NEGATED_STATUS_RE.test(t)) return false
   // A word for a current open state wins over a past revocation in the same cell.
   if (/\b(?:active|open|enabled|re-?enabled|not|unrevoked|requested|request|awaiting|pending|still|to be|will be|planned|scheduled)\b/i.test(t)) return false
-  return /\d{4}-\d{2}-\d{2}/.test(t) || /\[source:|\b(?:check|verified|confirmed|fails?|denied|401|403)\b/i.test(t)
+  if (futureDatedOnly(t)) return false
+  return pastDated(t) || /\[source:|\b(?:check|verified|confirmed|fails?|denied|401|403)\b/i.test(t)
 }
 function drillClearlyDone(line) {
   const t = String(line || '')
   if (/\buntested\b|\bunverified\b|\bnot (?:yet )?(?:tested|verified|drilled|rehearsed|run)\b|\b(?:pending|tbd|unknown|failed)\b/i.test(t)) return false
-  return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)
+  if (NEGATED_STATUS_RE.test(t)) return false
+  return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && pastDated(t)
 }
 
 // The current phase is ship or later, or the memory git log has a phase ship commit.
@@ -4315,7 +4369,10 @@ function findAmbiguousStakeholders(eng) {
     const hasLong = list.some(f => f.split(/\s+/).length >= 2)
     const hasShort = list.some(f => f.split(/\s+/).length === 1)
     if (hasLong && hasShort) {
-      clusters.push({ key, forms: list })
+      // A bare first name that matches two or more different full names
+      // (Odile Frank, Odile Mbeki) cannot be merged into one: no hint.
+      const fullNames = new Set(list.map(f => fullOf.get(f) || key).filter(k => k !== key))
+      if (fullNames.size <= 1) clusters.push({ key, forms: list })
       continue
     }
     // Or two multi-token forms that share first token but differ later (Denise Chen / Denise C.)
@@ -4598,22 +4655,74 @@ function evalReceiptBlockers(eng) {
   const after = e.slice(last.index + last[0].length)
   const nextHead = after.search(/\n#{1,6}\s|\*\*Verdict:\*\*/i)
   const receipt = e.slice(start, last.index) + after.slice(0, nextHead < 0 ? after.length : nextHead)
+  return receiptFieldBlockers(receipt)
+}
+
+// Number words a receipt may use for a small count.
+const COUNT_WORDS = { zero: 0, none: 0, no: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 }
+function readCount(token) {
+  const t = String(token || '').trim().toLowerCase().replace(/[.,;)]+$/, '')
+  if (/^\d+$/.test(t)) return Number(t)
+  return Object.prototype.hasOwnProperty.call(COUNT_WORDS, t) ? COUNT_WORDS[t] : null
+}
+
+// Critical fails and score/threshold pairs, in the wordings receipts use:
+// "Critical fails: 1", "Critical failures - 2", "2 critical fails (G1, G7)",
+// "| Critical fails | 2 |", "Critical fails (must be 0): two",
+// "Golden: 15/20 pass (threshold: 90%)", "Score: 88% (threshold 90%)".
+// A critical-fail label whose count cannot be read is 'unreadable'.
+function receiptFieldBlockers(receipt) {
   const out = []
-  const crit = [...receipt.matchAll(/(?:^|\n)\s*(?:[-*+]\s+)?(?:\*\*)?Critical fail(?:s|ures)?[^*:\n]*:(?:\*\*)?\s*(\d+)/gi)].pop()
-  if (crit && Number(crit[1]) > 0) out.push(`${crit[1]} critical fail(s)`)
-  const golden = [...receipt.matchAll(/(?:^|\n)\s*(?:[-*+]\s+)?(?:\*\*)?(?:Golden|Score)[^*:\n]*:(?:\*\*)?\s*(\d+)\s*\/\s*(\d+)[^\n]*?threshold\s*:?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/gi)].pop()
-  if (golden) {
-    const pass = Number(golden[1]), total = Number(golden[2]), t = Number(golden[3]), unit = (golden[4] || '').replace(/\s/g, '')
-    if (total > 0) {
-      const ratio = pass / total
-      let need
-      if (unit === '%') need = t / 100
-      else if (unit.startsWith('/')) need = t / Number(unit.slice(1) || 1)
-      else if (t <= 1) need = t
-      else if (t <= total) need = t / total
-      else need = t / 100
-      if (ratio < need) out.push(`a score of ${pass}/${total} below the stated threshold (${golden[3]}${unit})`)
+  const LABEL = /critical[- ]?fail(?:s|ures?)?\b/i
+  const lines = String(receipt || '').split('\n')
+  // Every count read in the receipt is kept: any count above 0 blocks, so a
+  // later "No critical fails in the held-out set" cannot hide an earlier 2.
+  const counts = []
+  let unreadable = false
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].replace(/\*\*|__/g, '').trim()
+    if (!LABEL.test(t)) continue
+    if (t.startsWith('|')) {
+      // A table header row (the next line is the |---| rule) names columns only.
+      if (/^\|[\s:|]*-[\s:|-]*$/.test((lines[i + 1] || '').trim())) continue
+      const cells = t.replace(/^\||\|$/g, '').split('|').map(c => c.trim())
+      const at = cells.findIndex(c => LABEL.test(c))
+      const n = readCount((cells.slice(at + 1).find(Boolean) || '').split(/\s+/)[0])
+      if (n === null) unreadable = true; else counts.push(n)
+      continue
     }
+    const body = t.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    // A number right before the label, anywhere in the line: "Run 3 had 2 critical failures".
+    const before = [...body.matchAll(/\b(\w+)\s+critical[- ]?fail/gi)].map(m => readCount(m[1])).filter(n => n !== null)
+    if (before.length) { counts.push(...before); continue }
+    const after = body.match(/^critical[- ]?fail(?:s|ures?)?\b\s*(?:\([^)]*\))?\s*([:=\-–—]+)?\s*(\S*)/i)
+    if (!after) continue
+    const n = readCount(after[2])
+    if (n !== null) counts.push(n)
+    else if (after[1]) unreadable = true
+  }
+  const worst = counts.length ? Math.max(...counts) : null
+  if (worst !== null && worst > 0) out.push(`${worst} critical fail(s)`)
+  else if (worst === null && unreadable) out.push('unreadable')
+  for (const line of lines) {
+    const t = line.replace(/\*\*|__/g, '')
+    const th = t.match(/threshold\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/i)
+    if (!th) continue
+    const head = t.slice(0, th.index)
+    const frac = head.match(/(\d+)\s*\/\s*(\d+)/)
+    const pct = head.match(/(\d+(?:\.\d+)?)\s*%/)
+    let ratio = null, total = null, shown = ''
+    if (frac && Number(frac[2]) > 0) { ratio = Number(frac[1]) / Number(frac[2]); total = Number(frac[2]); shown = `${frac[1]}/${frac[2]}` }
+    else if (pct) { ratio = Number(pct[1]) / 100; shown = `${pct[1]}%` }
+    if (ratio === null) continue
+    const v = Number(th[1]), unit = (th[2] || '').replace(/\s/g, '')
+    let need
+    if (unit === '%') need = v / 100
+    else if (unit.startsWith('/')) need = v / Number(unit.slice(1) || 1)
+    else if (v <= 1) need = v
+    else if (total && v <= total) need = v / total
+    else need = v / 100
+    if (ratio < need) out.push(`a score of ${shown} below the stated threshold (${th[1]}${unit})`)
   }
   return out
 }

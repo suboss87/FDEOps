@@ -5,7 +5,11 @@
 // not authenticate approval, infer missing signer fields, or modify next actions.
 function deliverySummary(e) {
   const signals = e.signals || {}
-  const rows = e.valueRows || []
+  // A row replaced by a later row for the same slice is history: it is not an
+  // open measurement or acceptance gap.
+  const all = e.valueRows || []
+  const sliceKey = r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const rows = all.filter((r, i) => !r.superseded && !(sliceKey(r) && all.slice(i + 1).some(o => sliceKey(o) === sliceKey(r))))
   const gaps = []
   const add = (kind, text, action, source, tone = 'amber') => gaps.push({ kind, text, action, source, tone })
   if (signals.memoryWarn) add('record', 'Record needs repair: ' + signals.memoryWarn, 'Review and repair the client record before relying on it', 'context.md', 'red')

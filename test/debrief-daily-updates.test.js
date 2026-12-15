@@ -23,8 +23,11 @@ test('one reviewed delivery writes the ledger with unknown acceptance preserved'
   const readout = f.run(['defend']).stdout
   assert.match(readout, /Replay: promised zero duplicates/)
   assert.match(readout, /accepted by pending/)
-  assert.equal(f.run(['debrief', '--smart'], notes).status, 0)
-  assert.match(f.run(['debrief', '--review']).stdout, /already recorded/)
+  // A source-backed repeat leaves the proposal (it is listed, not re-applied).
+  const again = f.run(['debrief', '--smart'], notes)
+  assert.equal(again.status, 0)
+  assert.match(again.stdout, /already in the record were left out of the proposal/)
+  assert.doesNotMatch(fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8'), /Replay\|risk-mitigation/)
 })
 
 test('smart apply cannot bypass the separate review opportunity or mutate records', t => {
@@ -129,13 +132,17 @@ test('review is read-only and source replay protects newer next action', t => {
   const f = fixture(t); const notes = 'decision: Freeze scope [source: transcript:42]\nnext: Ask old question\n'
   f.run(['debrief', '--smart'], notes); assert.equal(f.run(['debrief', '--apply']).status, 0)
   assert.equal(f.run(['debrief'], 'next: Current agreed task\n').status, 0)
-  assert.equal(f.run(['debrief', '--smart'], notes).status, 0)
+  const smart = f.run(['debrief', '--smart'], notes)
+  assert.equal(smart.status, 0)
+  // The sourced repeat leaves the proposal; the old next action is skipped on apply.
+  assert.match(smart.stdout, /already in the record were left out of the proposal/)
   const proposed = fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8')
-  assert.match(f.run(['debrief', '--review']).stdout, /already recorded/)
+  assert.match(f.run(['debrief', '--review']).stdout, /earlier next action/)
   assert.equal(fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8'), proposed)
-  assert.notEqual(f.run(['debrief', '--apply']).status, 0)
+  const decisions = fs.readFileSync(path.join(f.eng, 'decisions.md'), 'utf8')
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
   assert.match(fs.readFileSync(path.join(f.eng, 'context.md'), 'utf8'), /Current agreed task/)
-  assert.equal(f.run(['debrief', '--apply', '--allow-replay']).status, 0)
+  assert.equal(fs.readFileSync(path.join(f.eng, 'decisions.md'), 'utf8'), decisions)
 })
 
 test('pending review refuses raw private lines added during editing', t => {
