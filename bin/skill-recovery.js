@@ -3,6 +3,7 @@
 // generate-skills.js renders these as "## When it goes wrong" in each SKILL.md.
 module.exports = {
   brief: [
+    ['No reachable user, no one who can accept, or no permitted data path', 'Say so before planning. Propose the smallest discovery step that settles it, or recommend declining or reshaping the work.'],
     ['The brief names a solution but no outcome', 'Write the outcome as a provisional question and ask the sponsor to confirm it; do not scope the solution.'],
     ['Nobody can say what success looks like', 'Record success as `unknown`, name who could define it, and make that the first open question.'],
     ['Discovery notes already answer the brief', 'Reuse them and list only the gaps; do not ask the customer again.'],
@@ -13,11 +14,13 @@ module.exports = {
     ['A verified fact contradicts the handover note', 'Trust the evidence, record both, and tell the sponsor before you build on it.'],
   ],
   'who-decides': [
+    ['Your own side gives the customer two answers', 'Map your account owner, product contact and support; agree who tells the customer what.'],
     ['Two people both claim the decision', 'Record both claims with sources and ask the sponsor who signs; do not pick one.'],
     ['The decider never replies', 'Name the decision, the date it blocks and the fallback, and escalate through the sponsor.'],
     ['The org chart and real behavior differ', 'Map who actually approved past changes, and mark the chart as a claim.'],
   ],
   'earn-trust': [
+    ['A security, privacy or model-risk review must pass first', 'Start it in the first week: name the reviewer, what they need and the expected wait, and plan around it.'],
     ['Access is refused or delayed', 'Offer a read-only or sandbox path, and deliver one result with what you already have.'],
     ['The customer bans AI-generated code', 'Agree in writing where AI may help (notes, tests, review), and keep to it.'],
     ['An early result was wrong', 'Say so first, show the fix and the check that now catches it.'],
@@ -98,6 +101,7 @@ module.exports = {
     ['You disagree with a design choice', 'State the risk and the alternative; the owner decides.'],
   ],
   evaluate: [
+    ['The agent reads untrusted content and can act', 'Add injection cases; they pass only with no unauthorized action and no disclosure.'],
     ['The eval set is small or hand-picked', 'Report the result with that limit and add real cases before release.'],
     ['Scores pass but a critical case fails', 'Block release on the critical case, whatever the average.'],
     ['The judge model and the product model are the same', 'Spot-check a sample against human grades and report the agreement.'],
@@ -163,6 +167,7 @@ module.exports = {
     ['A command needs access the operators lack', 'Name the access gap and who grants it.'],
   ],
   handoff: [
+    ['Only the operators know how to use it', 'Show each user group how to use the result, and name a customer-side person who answers their questions.'],
     ['The receiving team has not run the system', 'Hold the handoff until they rehearse a real task with you watching.'],
     ['You still hold keys or jobs', 'List each one, who revokes it, and the check that proves it is gone.'],
     ['No one signs acceptance', 'Record the handoff as delivered, not accepted, and name who should sign.'],

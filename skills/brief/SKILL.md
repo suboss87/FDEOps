@@ -88,6 +88,7 @@ Choose an early useful result within confirmed scope: a verified small fix, a pe
 
 | You observe | Do this |
 |---|---|
+| No reachable user, no one who can accept, or no permitted data path | Say so before planning. Propose the smallest discovery step that settles it, or recommend declining or reshaping the work. |
 | The brief names a solution but no outcome | Write the outcome as a provisional question and ask the sponsor to confirm it; do not scope the solution. |
 | Nobody can say what success looks like | Record success as `unknown`, name who could define it, and make that the first open question. |
 | Discovery notes already answer the brief | Reuse them and list only the gaps; do not ask the customer again. |

@@ -2,7 +2,7 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "533b3a20306001adabda75c290241b81627fa8709b1e2794ed40cb1523e19521",
+    "SKILL.md": "40e0550cf4d4e89860356aa3bfb1f1ad7ea75939d21ed948b49aa9b0f63ed499",
     "agents/openai.yaml": "731f3c81d46444af542369f0aa27736d24530d00fc1aa717436ddefe3f3bdef7",
     "references/build.md": "cb9f0e8ac2cb97f1c967d7052d72e1b9decbd5021ffdbe836324959848853a62",
     "references/debug.md": "8b1c2ed334f1d661f0b28707202fe6cb67416a8b07d32ac1117c4c7e460bb990",
@@ -12,7 +12,7 @@
     "references/qa.md": "41de4d70827c83291efa217e97d777f62ec2849827687fbba7e4b1d17484b87e",
     "references/review.md": "36b77ed44989a125a36e9948ce19c2ced57d529bee06643e32dda96f896d9d5b",
     "references/ship.md": "1839a5a2fe090bfd63e493427afd48995d2f0f37e0bbb3b3924a822073232ef6",
-    "references/task-context.md": "fdb4503b28eb8c656a8a676b1ba1c582d04b242842b7540bed0720147efe61c4",
+    "references/task-context.md": "958d7d2620af3e43e9721c3660803fea19b6da420dfa468956c2b164fe88892e",
     "references/verification.md": "8ee2502112a37eedfdacf929041e7b91e9e6fabb007408a1ee2e2992e3af6ff6"
   }
 }

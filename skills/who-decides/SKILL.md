@@ -80,6 +80,7 @@ State the decision that can proceed under confirmed authority and any dependent 
 
 | You observe | Do this |
 |---|---|
+| Your own side gives the customer two answers | Map your account owner, product contact and support; agree who tells the customer what. |
 | Two people both claim the decision | Record both claims with sources and ask the sponsor who signs; do not pick one. |
 | The decider never replies | Name the decision, the date it blocks and the fallback, and escalate through the sponsor. |
 | The org chart and real behavior differ | Map who actually approved past changes, and mark the chart as a claim. |
