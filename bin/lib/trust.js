@@ -293,6 +293,7 @@ function createTrustApi(deps) {
     stakeholdersMemoryHealth,
     personFromSignalText,
     signalSubjectKey,
+    signalFullKey,
     isSignalNameNoise,
     parsePhase,
     countOpenRisks,
