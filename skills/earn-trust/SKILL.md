@@ -38,6 +38,8 @@ Build confidence through useful work, clear evidence and respect for the custome
 - Flag a supported risk and its consequence without exaggerating urgency.
 - Show results the intended users can evaluate, distinguishing demonstrated behavior from reported satisfaction.
 
+**3. Navigate "we don't trust AI-generated code"** See the full method.
+
 This is increasingly common.
 
 - **Ask the policy, don't assume.** "Does your organisation have a position on AI-assisted code in production?"
@@ -46,12 +48,16 @@ This is increasingly common.
 - **If grey area:** treat as prohibited until someone with authority says otherwise.
 - **Never hide it.** Disclose AI involvement according to the agreed policy; do not represent prohibited use as ordinary local tooling.
 
+**4. Trust recovery - when you've made a mistake** See the full method.
+
 Mistakes happen.
 
 - **Report promptly under the incident process.** State the known impact and your confirmed contribution.
 - **Show the fix AND the prevention.** "Here's what happened, here's the fix, here's the test that prevents it next time."
 - **Agree a recovery checkpoint.** Use a verified corrective result and a realistic next update; do not promise a win within an arbitrary window.
 - **Never minimise.** "It was a small bug" is your assessment, not theirs.
+
+**5. The trust account - deposits and withdrawals** See the full method.
 
 ## Artifact
 

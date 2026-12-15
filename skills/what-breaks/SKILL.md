@@ -28,9 +28,13 @@ On your own codebase, you know what breaks. On someone else's, you discover it i
 
 ## Method (you do this work) (core steps)
 
-**1. Trace the dependency chain.**
+**1. Trace the dependency chain.** For the file/module/system you're about to change, answer (see the full method).
 
-**3. The what-breaks declaration.**
+**2. Classify the blast radius** See the full method.
+
+**3. The what-breaks declaration.** Before writing any code, state it explicitly in `decisions.md` (see the full method).
+
+**4. Match the change to the blast radius** See the full method.
 
 When you assess from supplied notes alone, mark the classification as your reading.
 

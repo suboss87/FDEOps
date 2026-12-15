@@ -86,7 +86,7 @@ In engagement mode, write confirmed implementation/decisions and delivery receip
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Prepare a reviewable increment; Release gate; Deploy within authority; Verify operation and hand off. Read [the full method](references/ship.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Prepare a reviewable increment; Release gate; Deploy within authority; Verify operation and hand off. Read [the full method](references/ship.md) for their detail.
 
 Read [the full method](references/ship.md) for: Worked example.
 

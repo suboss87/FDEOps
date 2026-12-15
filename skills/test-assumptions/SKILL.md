@@ -30,15 +30,15 @@ Every engagement is built on assumptions. Most are invisible until they're wrong
 
 **1. Extract the assumptions.** Read `brief.md`, `reality.md`, and `terrain.md` `## Parts` line by line.
 
-**2. Kind first, then blast radius.**
+**2. Kind first, then blast radius.** For each row, classify (see the full method).
 
 Order the list load-bearing first.
 
-**3. Design the validation.**
+**3. Design the validation.** Each critical assumption gets one specific test - not a discussion, a test (see the full method).
 
 **4. Run the killer test first.** The assumption with the highest blast radius AND the cheapest validation gets tested immediately.
 
-**5. Present findings as a fact base, not a challenge.**
+**5. Present findings as a fact base, not a challenge.** See the full method.
 
 The customer's assumptions are often wrong, but calling them wrong is a trust withdrawal.
 

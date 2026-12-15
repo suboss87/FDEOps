@@ -87,12 +87,22 @@ function coreSteps(section) {
     else if ((match = line.match(/^((?:\d+\.|[-*])\s+)(\*\*[^*]+\*\*\s*)?(.*)$/))) items.push({ kind: 'item', text: `${match[1]}${match[2] || ''}${firstSentence(match[3])}`.trimEnd() })
     else if ((match = line.match(/^(\*\*[^*]+\*\*\s*)?(.*)$/))) items.push({ kind: 'para', text: `${match[1] || ''}${firstSentence(match[2])}`.trimEnd() })
   }
-  // A lead-in ending with a colon only introduced a table, quote or code block that the
-  // skeleton leaves out; keep its bold step name, if any, and drop the rest.
+  // A lead-in ending with a colon introduced a table, quote or code block that the
+  // skeleton leaves out. A named step keeps its lead-in and points to the full method,
+  // so the step still says what to do; an unnamed lead-in is dropped with its block.
   const kept = items.flatMap((item, i) => {
+    // A step that is only a bold title keeps its title. With nothing after it, it points to
+    // the full method, so the step is never a bare name.
+    const title = item.kind !== 'heading' && item.text.match(/^((?:\d+\.\s+|[-*]\s+)?)\*\*([^*]*[^*:])\s*:?\*\*$/)
+    if (title) {
+      const text = `${title[1]}**${title[2]}**`
+      return [{ ...item, text: items[i + 1]?.kind === 'item' ? text : `${text} See the full method.` }]
+    }
     if (item.kind === 'heading' || !/:\**$/.test(item.text) || items[i + 1]?.kind === 'item') return [item]
     const lead = item.text.match(/^((?:\d+\.\s+|[-*]\s+)?\*\*[^*]+[^:*]\*\*)\s/)
-    return lead ? [{ ...item, text: lead[1] }] : []
+    if (!lead) return []
+    const rest = item.text.slice(lead[0].length).replace(/:(\**)$/, '$1').trim()
+    return [{ ...item, text: rest ? `${lead[1]} ${rest} (see the full method).` : `${lead[1]} See the full method.` }]
   })
   if (!kept.some(item => item.kind !== 'heading')) return ''
   const out = section.heading ? [`## ${section.heading} (core steps)`, ''] : []
@@ -150,7 +160,7 @@ function methodEntry(method, referenceRoot = source) {
   const abridged = []
   const kept = sections.map(section => {
     if (always(section) || choice.get(section) === 'full') return section.text
-    if (choice.get(section) === 'steps') { abridged.push(section.heading || 'Opening'); return coreSteps(section) }
+    if (choice.get(section) === 'steps') { abridged.push(section.heading || 'the opening (Enter when, Read first)'); return coreSteps(section) }
     linked.push(section.heading)
     return ''
   })

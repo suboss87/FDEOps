@@ -30,17 +30,17 @@ Technical FDEs lose renewals by presenting work instead of outcomes. The exec do
 
 **1. The Pyramid Principle.** One governing thought, supported by three arguments, each backed by evidence.
 
-**2. Four narrative lengths.**
+**2. Four narrative lengths.** The same story, scaled for the context (see the full method).
 
 Write all four.
 
-**3. The opening frame - SCQA.**
+**3. The opening frame - SCQA.** Structure the first 30 seconds (see the full method).
 
-**4. Value in their units.**
+**4. Value in their units.** Translate every technical achievement (see the full method).
 
 Never: "we refactored the authentication module." Always: what the refactoring *did* for them.
 
-**5. Pre-wire the hostile questions.**
+**5. Pre-wire the hostile questions.** Before any exec presentation, write the five toughest questions and one-line answers (see the full method).
 
 **6. The one number.** Every exec narrative needs a single memorable quantity:
 

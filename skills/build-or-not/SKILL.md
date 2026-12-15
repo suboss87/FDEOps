@@ -30,17 +30,17 @@ This is a desk check: it builds nothing. A weak AI candidate usually fails at on
 
 **1. Define one case in three lines.** Trigger: what starts one case.
 
-**2. Try the simpler tool first.**
+**2. Try the simpler tool first.** Check whether the work needs an agent at all (see the full method).
 
 If one fits, the verdict is Redirect with the named alternative.
 
 **3. Check the shape of the work.** Ask only about what the supplied material leaves open, one question at a time, starting with the item most likely to stop the build.
 
-**4. Check that it is worth it.**
+**4. Check that it is worth it.** See the full method.
 
 **5. Check readiness.** Reuse a recorded [score-use-cases](references/score-use-cases.md) go-gate result and ask only what it leaves open.
 
-**6. Give one verdict.**
+**6. Give one verdict.** See the full method.
 
 A must-never error with no check outside the model, or unknown action authority, blocks Build whatever else passes.
 
