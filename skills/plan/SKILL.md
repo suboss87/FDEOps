@@ -103,7 +103,7 @@ Never quietly update tasks.
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Method (you do this work); Checkpoint; Method - migration strategy (when the engagement is "move from X to Y"); When the plan changes mid-engagement. Read [the full method](references/plan.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Method (you do this work); Checkpoint; Method - migration strategy (when the engagement is "move from X to Y"); When the plan changes mid-engagement. Read [the full method](references/plan.md) for their detail.
 
 Read [the full method](references/plan.md) for: Validation gate (confirm understanding, clarify where it elevates); Artifact; Method - estimation (when the sponsor asks "how long, how much?"); Worked example.
 

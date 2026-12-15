@@ -30,17 +30,17 @@ A reusable field lesson with evidence and privacy boundaries. Run this when the 
 
 ## Method (you do this work) (core steps)
 
-**1. Identify the pattern candidates.**
+**1. Identify the pattern candidates.** Scan the engagement for things that (see the full method).
 
 Before extracting a candidate, separate observed events, attributed reports and the FDE's interpretation.
 
 Ask a focused follow-up only if missing attribution or rationale materially changes the candidate.
 
-**2. Write the pattern in a transferable format.**
+**2. Write the pattern in a transferable format.** Each pattern must be usable by a future FDE who has never heard of this engagement (see the full method).
 
-**3. The pattern quality test.**
+**3. The pattern quality test.** Before encoding (see the full method).
 
-**4. Classify by stage.**
+**4. Classify by stage.** Patterns sort into the same stages as the skills (see the full method).
 
 **5. Version and evolve.** Patterns are living documents:
 

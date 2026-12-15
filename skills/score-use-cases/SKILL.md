@@ -36,7 +36,7 @@ Before ranking work for the proposed step, identify hard feasibility, access, da
 
 **2. Score on five dimensions.** Each 1-5, with the scoring rubric below.
 
-**3. Calculate the score.**
+**3. Calculate the score.** See the full method.
 
 Why this formula:
 

@@ -43,7 +43,7 @@ A handoff transfers the ability to operate the system, not just its files.
 - Fix the class: sample up to five fixes from this engagement.
 - AI components: did they behave in production?
 
-**1b. Closure/readiness assessment only: value + receipts gate (refuse green close if any fail):**
+**1b. Closure/readiness assessment only: value + receipts gate (refuse green close if any fail)**
 
 - Primary value bucket in `success.md` matches what the sponsor funded; at least one ledger row has **Measured** (not forever-`pending`) with evidence **and a named customer-side owner in Accepted by** for that bucket - or the retrospective explicitly records “not measured; sponsor accepted pending.” A measured-but-unaccepted number closes as `claimed`; say so in the retrospective rather than closing green on arithmetic nobody signed.
 - The receiving team has accepted the operating responsibilities with a source.
@@ -61,7 +61,7 @@ A handoff transfers the ability to operate the system, not just its files.
 
 Three assets must be rehearsed, not read: a one-page operating note (who watches which alert, which page for which incident, when to roll back); the eval set with a named maintainer and a refresh cadence; an incident playbook with a first response per failure class.
 
-**4. Transformation engagements - four extra answers in `handoff.md`:**
+**4. Transformation engagements - four extra answers in `handoff.md`**
 
 - Who owns AI governance after the FDE leaves?
 - The response trigger: an agreed signal, threshold, observation window, owner and action.
@@ -86,7 +86,7 @@ Three assets must be rehearsed, not read: a one-page operating note (who watches
 
 ## More in the method
 
-Sections shown as core steps here: Opening; Method. Read [the full method](references/close.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Method. Read [the full method](references/close.md) for their detail.
 
 Read [the full method](references/close.md) for: Match the requested output; Artifact; Checkpoint; Worked example.
 

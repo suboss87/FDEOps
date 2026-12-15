@@ -32,17 +32,19 @@ Technical FDEs lose engagements by shipping good code without business justifica
 
 **1. Name the cost of doing nothing.** This is the anchor.
 
-**2. Build the driver model.**
+**2. Build the driver model.** Not a spreadsheet - a logic chain the sponsor can trace (see the full method).
 
 Keep drivers, units, sources, and ranges explicit.
+
+**3. Sensitivity check - name the two drivers that swing the result** See the full method.
 
 Every business case has 1-2 variables where a small change flips the outcome.
 
 The sponsor who sees you've identified where the case could break trusts the case more, not less.
 
-**4. Frame for the audience.**
+**4. Frame for the audience.** Different stakeholders need different lenses on the same case (see the full method).
 
-**5. The one-page format.**
+**5. The one-page format.** The business case fits one page or it isn't understood (see the full method).
 
 ## When the sponsor asks how the work is priced
 

@@ -68,7 +68,7 @@ A green check on synthetic data is not a validated solution.
 
 ## More in the method
 
-Sections shown as core steps here: Opening. Read [the full method](references/poc.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/poc.md) for their detail.
 
 Read [the full method](references/poc.md) for: If proceeding to production; Artifact; Checkpoint.
 
