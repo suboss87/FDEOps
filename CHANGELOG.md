@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.9.2 - 2026-12-15
+
+- `fde log delivery` and debrief delivery rows write into the ledger's own columns, including older ledgers with no Date column.
+- `fde log risk --retire` also retires a risk written as a table row. The Retired line keeps the whole row and adds the reason and owner. It refuses lines inside a comment or private block.
+- `fde log phase ship` refuses while the latest eval verdict is NO-SHIP. `--force` overrides it.
+- `fde log phase close` also refuses in three cases: an access row in handoff.md that is still open, empty ship receipts after ship, or an untested kill switch or rollback drill in runbook.md. `--force` overrides each one. When a file is missing, close prints only a hint. close.md names these checks.
+
 ## 5.9.1 - 2026-12-15
 
 - `fde log accept` without a source no longer copies the earlier row's source. The row reads as unsourced, and the CLI says so.
