@@ -2871,7 +2871,7 @@ function earlierNextActions(eng) {
 }
 
 function repeatedDebriefStatements(eng, input) {
-  const repeats = [], retired = []
+  const repeats = [], retired = [], keys = []
   const records = new Map()
   const normalize = normalizeStatement
   for (const raw of splitPrivate(input, { sealDangling: true }).clean.split('\n')) {
@@ -2886,14 +2886,18 @@ function repeatedDebriefStatements(eng, input) {
       })
       records.set(file, new Set(statements))
     }
-    if (records.get(file).has(normalize(body))) { repeats.push(body); continue }
+    const key = `${match[1].toLowerCase()}|${normalize(body)}`
+    if (records.get(file).has(normalize(body))) { repeats.push(body); keys.push(key); continue }
     // A retired risk is recorded too: the replay must not reopen it.
     if (file === 'risks.md') {
       if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
-      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) { repeats.push(body); retired.push(body) }
+      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) { repeats.push(body); retired.push(body); keys.push(key) }
     }
   }
   repeats.retired = retired
+  // route|statement for each repeat: a decision already recorded says nothing
+  // about a new risk with the same words.
+  repeats.keys = keys
   return repeats
 }
 
@@ -2902,29 +2906,19 @@ function repeatedDebriefStatements(eng, input) {
 // lines are listed in the REPLAY WARNING.
 function dropRetiredRiskLines(eng, text) {
   const set = retiredRiskSet(eng)
-  // Each line carries a position tag through the same parser the rest of
-  // debrief uses. A line is public only when its tag survives and its text is
-  // unchanged: a sealed copy, a commented copy or a line that shares a marker
-  // never qualifies, so it is never dropped and never printed.
   const original = String(text || '').split('\n')
-  const tag = i => `\u27E6fde-line-${i}\u27E7`
-  const tagged = splitPrivate(original.map((l, i) => l + tag(i)).join('\n'), { sealDangling: true }).clean.split('\n')
-  const publicAt = new Set()
-  for (const l of tagged) {
-    const m = l.match(/^(.*)\u27E6fde-line-(\d+)\u27E7$/)
-    if (m && m[1] === original[Number(m[2])] && !/\u27E6fde-line-/.test(m[1])) publicAt.add(Number(m[2]))
-  }
+  const publicAt = publicLinePositions(text)
   const clean = splitPrivate(text, { sealDangling: true }).clean
   // Source-backed statements already in the record: an apply would refuse the
   // whole update over them, so they leave the proposal too.
-  const repeated = new Set(repeatedDebriefStatements(eng, clean).map(normalizeStatement))
+  const repeated = new Set(repeatedDebriefStatements(eng, clean).keys)
   const risky = new Map()
   original.forEach((l, i) => {
     if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
     const m = l.trim().replace(/^[-*+]\s+/, '').match(/^(decision|risk|delivery|contact):\s*(.+)$/i)
     if (!m) return
     const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green)\]/i, '').trim()))
-    const repeat = repeated.has(normalizeStatement(m[2].trim()))
+    const repeat = repeated.has(`${m[1].toLowerCase()}|${normalizeStatement(m[2].trim())}`)
     if (retired || repeat) risky.set(i, retired ? 'retired' : 'repeat')
   })
   const dropped = [], repeats = []
@@ -2936,6 +2930,46 @@ function dropRetiredRiskLines(eng, text) {
   })
   return { text: kept.join('\n'), dropped, repeats }
 }
+// Line positions that the redaction parser keeps public. splitPrivate runs on
+// the original text, unchanged; its comment spans and sealed blocks are mapped
+// back to line positions. A line that overlaps a comment or a private block, or
+// that the control-character strip changes, is not public.
+function publicLinePositions(text) {
+  const raw = String(text || '')
+  const s0 = stripControlChars(raw)
+  const lines0 = s0.split('\n'), rawLines = raw.split('\n')
+  if (lines0.length !== rawLines.length) return new Set()
+  const spans = []
+  const kept = []
+  let cursor = 0
+  for (const m of s0.matchAll(/<!--[\s\S]*?-->/g)) {
+    for (let i = cursor; i < m.index; i++) kept.push(i)
+    spans.push([m.index, m.index + m[0].length])
+    cursor = m.index + m[0].length
+  }
+  for (let i = cursor; i < s0.length; i++) kept.push(i)
+  let cf = kept.map(i => s0[i]).join('')
+  const dangling = cf.indexOf('<!--')
+  if (dangling !== -1) { spans.push([kept[dangling], s0.length]); cf = cf.slice(0, dangling) }
+  let from = 0
+  for (const block of splitPrivate(raw, { sealDangling: true }).blocks) {
+    const at = cf.indexOf(block, from)
+    if (at === -1 || !block.length) return new Set()
+    spans.push([kept[at], kept[at + block.length - 1] + 1])
+    from = at + block.length
+  }
+  const out = new Set()
+  let offset = 0
+  lines0.forEach((line, i) => {
+    const a = offset, b = offset + line.length
+    offset = b + 1
+    if (rawLines[i] !== line) return
+    if (spans.some(([x, y]) => x < Math.max(b, a + 1) && y > a)) return
+    out.add(i)
+  })
+  return out
+}
+
 function printDroppedRetired(dropped, repeats = []) {
   if (dropped.length) {
     console.log(`REPLAY WARNING: ${dropped.length} risk line(s) match a retired risk and were left out of the proposal (--allow-replay on the notes reopens them):`)
@@ -4695,15 +4729,25 @@ function receiptFieldBlockers(receipt) {
     // A number right before the label, anywhere in the line: "Run 3 had 2 critical failures".
     const before = [...body.matchAll(/\b(\w+)\s+critical[- ]?fail/gi)].map(m => readCount(m[1])).filter(n => n !== null)
     if (before.length) { counts.push(...before); continue }
-    const after = body.match(/^critical[- ]?fail(?:s|ures?)?\b\s*(?:\([^)]*\))?\s*([:=\-\u2013\u2014]+)?\s*(\S*)/i)
-    if (!after) continue
-    const n = readCount(after[2])
-    if (n !== null) counts.push(n)
-    else if (after[1]) unreadable = true
+    const label = body.match(/^critical[- ]?fail(?:s|ures?)?\b/i)
+    if (!label) continue
+    // Parentheticals and up to four qualifier words may sit between the label
+    // and the separator: "Critical fails (must be 0): two", "Critical fails this run: 2".
+    const rest = body.slice(label[0].length).replace(/\([^)]*\)/g, ' ')
+    const sep = rest.match(/^\s*((?:[A-Za-z'][A-Za-z'-]*\s*){0,4}?)([:=\-\u2013\u2014]+)\s*(\S*)/)
+    if (sep) {
+      const n = readCount(sep[3])
+      if (n !== null) counts.push(n); else unreadable = true
+      continue
+    }
+    const direct = readCount((rest.match(/^\s*(\S+)/) || [])[1])
+    if (direct !== null) counts.push(direct)
   }
+  // Any count above 0 blocks; any label without a readable count blocks too,
+  // even when another label reads 0 (a held-out zero says nothing about the rest).
   const worst = counts.length ? Math.max(...counts) : null
   if (worst !== null && worst > 0) out.push(`${worst} critical fail(s)`)
-  else if (worst === null && unreadable) out.push('unreadable')
+  if (unreadable) out.push('unreadable')
   for (const line of lines) {
     const t = line.replace(/\*\*|__/g, '')
     const th = t.match(/threshold\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/i)

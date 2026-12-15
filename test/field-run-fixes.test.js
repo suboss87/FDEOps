@@ -1484,3 +1484,45 @@ test('a signer line next to a TBD signer field does not call TBD the signer on r
   assert.equal(out.status, 0, out.stderr)
   assert.doesNotMatch(out.stdout, /TBD stays the signer/)
 })
+
+test('a repeated decision does not drop a new risk with the same sourced words', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]\nrisk: Carrier API limit ZetaRoute [source: Ana Ruiz, 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+  const proposal = fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8')
+  assert.match(proposal, /^risk: Carrier API limit ZetaRoute/m)
+  assert.doesNotMatch(proposal, /^decision: Carrier API limit ZetaRoute/m)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('risks.md'), /ZetaRoute/)
+})
+
+test('critical fails with qualifier words and an unreadable label next to a zero both refuse', t => {
+  const f = fixture(t)
+  const receipt = body => fs.writeFileSync(path.join(f.eng, 'evals.md'), `# Evals\n\n${body}\n- **Verdict:** SHIP\n`)
+  receipt('- Critical fails this run: 2')
+  const two = f.run(['log', 'phase', 'ship'])
+  assert.equal(two.status, 1)
+  assert.match(two.stderr, /eval receipt shows 2 critical fail\(s\)/)
+  receipt('- Critical fails this run: see log')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /cannot read the critical-fail count/)
+  receipt('- Critical fails (held-out): 0\n- Critical fails overall: see the run log')
+  const mixed = f.run(['log', 'phase', 'ship'])
+  assert.equal(mixed.status, 1)
+  assert.match(mixed.stderr, /cannot read the critical-fail count/)
+})
+
+test('a private opener split across lines keeps its retired risk sealed and unprinted', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'Carrier API rate limit may stall the sync [source: Ana Ruiz, 2026-12-10]']).status, 0)
+  assert.equal(f.run(['log', 'risk', '--retire', 'Carrier API rate limit', '--reason', 'limit raised']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  for (const opener of ['<\nprivate>', '<private\n>', '<private data-note="x">']) {
+    fs.writeFileSync(notes, `${opener}\nrisk: Carrier API rate limit may stall the sync [source: SplitOpenerZeta, 2026-12-12]\n</private>\ndecision: Use the nightly batch ZetaSplit [source: Ana Ruiz, 2026-12-11]\n`)
+    const smart = f.run(['debrief', '--smart', notes, '--replace-proposal'])
+    assert.equal(smart.status, 0, smart.stderr)
+    assert.doesNotMatch(smart.stdout + smart.stderr, /SplitOpenerZeta/, opener)
+    assert.doesNotMatch(fs.readFileSync(path.join(f.eng, '.debrief-propose'), 'utf8'), /SplitOpenerZeta/, opener)
+  }
+})
