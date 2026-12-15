@@ -1920,9 +1920,14 @@ function logAccept(eng, rest, onDate) {
     console.error(`refused: slice "${clipLine(masking.mask(latest.slice), 60)}" has no measured result yet - log the measurement first; acceptance accepts a measured number`)
     process.exit(1)
   }
-  // A pending or blank Evidence cell is a placeholder: the source replaces it.
-  const placeholder = !latest.evidence || PENDING_CELL_RE.test(latest.evidence)
-  const evidence = source && placeholder ? source : [latest.evidence, source].filter(Boolean).join(' ')
+  // The new row carries a source only when this command supplies one: an old
+  // [source: ...] is the source of the earlier claim, not of this acceptance.
+  // A pending or blank Evidence cell is a placeholder that the source replaces.
+  const kept = String(latest.evidence || '').replace(/\[source:[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim()
+  const placeholder = !kept || PENDING_CELL_RE.test(kept)
+  const evidence = source
+    ? (placeholder ? source : `${kept} ${source}`)
+    : (placeholder || evidenceSource(kept) ? 'pending' : kept)
   // Copy the latest row by header name. The row is dated on the acceptance date,
   // so an acceptance given before a later withdrawal never reads as current.
   const set = [[/^date$/i, date], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
@@ -1931,7 +1936,8 @@ function logAccept(eng, rest, onDate) {
   const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
   const hash = memoryHead(eng)
   console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
-  if (now && now.state !== 'accepted') {
+  if (!source) console.log('  note: this acceptance has no source, so it reads as a claim. Run it again with [source: who, date] when you have one.')
+  else if (now && now.state !== 'accepted') {
     console.log(`  note: the row still reads as ${now.state}${now.acceptanceIssue ? ` (${now.acceptanceIssue})` : ''}${now.evidenceMissing ? ' - Evidence has no source; add [source: who, date]' : ''}`)
   }
 }
@@ -2600,6 +2606,39 @@ function recordSignalStatementSet(eng, file) {
     return `${sig}|${normalizeStatement(text)}`
   }))
 }
+// The text of each line under ## Retired in risks.md, without the retire stamp,
+// the original date/author tokens, and the reason/owner/source tags.
+function retiredRiskSet(eng) {
+  const md = String(readClean(eng, 'risks.md') || '')
+  const at = md.search(/^#{1,6}\s+Retired\b/im)
+  if (at < 0) return new Set()
+  const out = new Set()
+  for (const line of md.slice(at).split('\n').slice(1)) {
+    if (/^#{1,6}\s/.test(line.trim())) break
+    if (!/^\s*[-*+]\s+/.test(line)) continue
+    const text = line.replace(/^\s*[-*+]\s+/, '')
+      .replace(/^(?:(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]|\(retired\))\s*)+/i, '')
+      .replace(/\s*\[(?:reason|owner|source):[^\]]*\]/gi, '')
+    if (text.trim()) out.add(normalizeStatement(text))
+  }
+  return out
+}
+
+// Every bullet that context.md has held, from the memory git history, and the
+// "Also raised as next" lines: the earlier next actions a replay could restore.
+function earlierNextActions(eng) {
+  const out = new Set()
+  const add = l => { const t = normalizeStatement(String(l).replace(/^\s*[-*+]\s+/, '').replace(/^Also raised as next:\s*/i, '')); if (t) out.add(t) }
+  for (const l of String(readClean(eng, 'context.md') || '').split('\n')) if (/^\s*[-*+]\s+Also raised as next:/i.test(l)) add(l)
+  try {
+    const log = execFileSync('git', ['log', '-p', '-U0', '--format=', '--', 'context.md'], {
+      cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024,
+    })
+    for (const l of log.split('\n')) if (/^[+-]\s*[-*+]\s+/.test(l) && !/^(?:\+\+\+|---)\s/.test(l)) add(l.slice(1))
+  } catch (_) {}
+  return out
+}
+
 function repeatedDebriefStatements(eng, input) {
   const repeats = []
   const records = new Map()
@@ -2744,6 +2783,16 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         continue
       }
       if (type === 'next') {
+        // An earlier next action from the record history is a replay: setting it
+        // would move the current next action back.
+        if (!allowReplay && normalizeStatement(body) !== currentNext) {
+          if (!knownStatements.has('context.md#next')) knownStatements.set('context.md#next', earlierNextActions(eng))
+          if (knownStatements.get('context.md#next').has(normalizeStatement(body))) {
+            repeatedCtx++
+            if (dry) console.log(`→ context.md ## Next action  skip: ${previewLine(body)} is an earlier next action; the current one stays`)
+            continue
+          }
+        }
         if (dry) console.log(`→ context.md ## Next action  - ${previewLine(body)}`)
         else {
           // Only one line is the next action; an earlier one in the same notes stays as a note.
@@ -2774,6 +2823,15 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#signal`)) knownStatements.set(`${LOG_FILES[type]}#signal`, recordSignalStatementSet(eng, LOG_FILES[type]))
         if (knownStatements.get(`${LOG_FILES[type]}#signal`).has(`${sig}|${normalizeStatement(plain)}`)) { repeatedCtx++; continue }
+        // A risk already retired is recorded; a replayed note must not reopen it.
+        if (type === 'risk') {
+          if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
+          if (knownStatements.get('risks.md#retired').has(normalizeStatement(plain))) {
+            repeatedCtx++
+            if (dry) console.log(`→ risks.md  skip: ${previewLine(plain)} is already retired`)
+            continue
+          }
+        }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
