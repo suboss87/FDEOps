@@ -361,7 +361,7 @@ For the full pack in Claude Code:
 /plugin install fdeops@fdeops
 ```
 
-The plugin includes all 35 task skills, the `fde` coordinator and session hooks. Invoke `/fdeops:fde` for a project or `/fdeops:integrate` for a task. Plugin namespaces let FDEOps coexist with another pack's `review` or `build`. Personal or project skills use `/integrate`; they may override same-named host skills. See [Claude Code's naming rules](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name). Other hosts use their own skill picker and invocation syntax; select the FDEOps entry if names overlap.
+The plugin includes all 36 task skills, the `fde` coordinator and session hooks. Invoke `/fdeops:fde` for a project or `/fdeops:integrate` for a task. Plugin namespaces let FDEOps coexist with another pack's `review` or `build`. Personal or project skills use `/integrate`; they may override same-named host skills. See [Claude Code's naming rules](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name). Other hosts use their own skill picker and invocation syntax; select the FDEOps entry if names overlap.
 
 For other supported hosts, run the skills installer interactively and select the entries you need. For a local Claude Code disk installation, run `node bin/install.js` from a reviewed checkout; see the collision and upgrade behavior above. Skill-only installs do not register session hooks.
 

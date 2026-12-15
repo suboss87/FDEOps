@@ -14,7 +14,7 @@ node evals/context-budget/check.js
 
 `npm run check` validates the skill catalog, generated packages, installation and local CLI behavior. Coverage includes customer binding, private-output redaction, pending reviews, corrections, acceptance conflicts, exports, unsafe filesystem paths and concurrent writes. Multi-file commands are not database transactions; external editors do not participate in CLI locks.
 
-All 35 task packages are checked in isolation for required references and correct routing. Installer tests exercise clean and repeat installs, name collisions, preservation of personal files, managed migrations, symlinks and hard links. Those checks establish package integrity, not whether a model chooses or follows the right skill.
+All 36 task packages are checked in isolation for required references and correct routing. Installer tests exercise clean and repeat installs, name collisions, preservation of personal files, managed migrations, symlinks and hard links. Those checks establish package integrity, not whether a model chooses or follows the right skill.
 
 Routing smoke runs actual CLI commands. It explicitly leaves model-only selection untested. The [delivery evaluation guide](../evals/delivery/README.md) separates behavioral trials from these static checks. CI results for a release are linked from [GitHub Actions](https://github.com/suboss87/fdeops/actions); version-specific changes are in the [changelog](../CHANGELOG.md).
 
