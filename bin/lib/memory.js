@@ -65,7 +65,10 @@ function createMemoryApi(deps) {
         const staged = execFileSync('git', ['diff', '--cached', '--name-only'], {
           cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'],
         }).toString().split('\n').map(s => s.trim()).filter(Boolean)
-        const sneak = staged.filter(p => !files.includes(p) && !MEMORY_EPHEMERAL.has(path.basename(p)))
+        // git status lists an untracked folder as "retrospectives/"; the files
+        // staged from it are part of this write, not a sneak.
+        const intended = p => files.includes(p) || files.some(f => f.endsWith('/') && p.startsWith(f))
+        const sneak = staged.filter(p => !intended(p) && !MEMORY_EPHEMERAL.has(path.basename(p)))
         if (sneak.length) {
           execFileSync('git', ['reset', '-q', 'HEAD', '--'].concat(sneak), {
             cwd: eng, stdio: 'ignore', timeout: 10000,
