@@ -7,6 +7,7 @@ Keeps the engagement record for a customer and picks the task skill that fits, s
 - You start or resume work for a named customer and want decisions to carry between sessions.
 - You are not sure which task skill fits: "Garvey's sponsor wants a Friday update and the retry fix is half done."
 - You ask what was agreed, or what to know before a meeting.
+- You ask how something connects, who owns a term, or what the record is missing.
 - The work crosses several tasks: a POC, a code change, a staging proof and a go-live.
 
 ## Say this
@@ -18,6 +19,8 @@ Keeps the engagement record for a customer and picks the task skill that fits, s
 ## What you get
 
 The output of the task it selects. For an ongoing engagement you also get a short playback from the record and proposed record updates. The record is local Markdown at `~/fde-engagements/<customer>/.fde/`. The agent runs the local `fde` CLI; you type no commands.
+
+For "how does X connect?" or "what is missing?", it reads the engagement map (`fde graph`). It names the file behind each link and marks unconfirmed links. When nothing matches, it says NOT IN THE RECORD and does not guess.
 
 ## It's working if
 
@@ -35,4 +38,4 @@ The output of the task it selects. For an ongoing engagement you also get a shor
 
 - [brief](brief.md) to frame a new engagement.
 - [debrief](debrief.md) to capture a meeting into the record.
-- [dashboard](dashboard.md) to see status across customers.
+- [dashboard](dashboard.md) to see status across customers and open the engagement map.
