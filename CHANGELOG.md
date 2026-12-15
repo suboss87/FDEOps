@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.8.1 - 2026-12-15
+
+- Privacy: the computer's login name no longer goes into `.owner` or log lines. The owner is your git `user.name`, or `fde` when none is set. An owner file that an older version made from the login is replaced on the next write; an owner chosen with `fde owner set` stays.
+- `fde log phase plan` refuses while a CRITICAL assumption is still OPEN, including when you return to plan from a later phase. `--force` moves on with a warning. `fde doctor --ready` lists each one.
+- Stakeholders are read from every people table in `stakeholders.md`, so a decision-rights table above it no longer hides them.
+- A measured but unaccepted value row is flagged in phase `outcome` as well as at ship and close.
+- A table row with a Source cell counts as sourced in `fde receipts`.
+- `fde log` usage shows the `[source: who, date]` syntax, and unsourced entries get a hint.
+- Masked text is never cut in the middle of an alias token.
+- `fde doctor` says how to create `evals.md` when AI is in scope and the file is missing.
+- Methods use one stakeholders table schema (Who, Role, Signal, Last evidence, Notes), say which record files the agent edits directly and how, and say when to create `handoff.md`, `patterns.md`, `prototype-log.md` and `chaos-log.md`. `options` no longer asks for invented options when only one path is viable.
+
 ## 5.8.0 - 2026-12-15
 
 - Methods cover more of the field, with short additions to existing skills and no new skills:
