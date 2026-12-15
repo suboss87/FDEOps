@@ -1058,7 +1058,17 @@ test('debrief warns when --date and a date: line differ', t => {
   fs.writeFileSync(notes, 'date: 2026-11-20\ndecision: Use the nightly batch ZetaWarn\n')
   const out = f.run(['debrief', notes, '--date', '2026-11-21'])
   assert.equal(out.status, 0, out.stderr)
-  assert.match(out.stderr, /--date 2026-11-21 overrides the date: 2026-11-20 line/)
+  assert.match(out.stderr, /the notes date differs from --date 2026-11-21/)
+  assert.doesNotMatch(out.stderr, /2026-11-20/)
+})
+
+test('the --date warning never prints a notes date sealed in a private block', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '---\n<private>\ndate: 2026-11-19\n---\nsealed note\n</private>\ndecision: Use the nightly batch ZetaSealed\n')
+  const out = f.run(['debrief', notes, '--date', '2026-11-21'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout + out.stderr, /2026-11-19/)
 })
 
 test('fde log decision and contact take --date', t => {
@@ -1084,8 +1094,37 @@ test('a sourced accept keeps the earlier measurement source', t => {
   assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer | 18% fewer | pending | run log [source: ci run 2026-12-14] | revert']).status, 0)
   assert.equal(f.run(['log', 'accept', 'retry slice', 'Priya Okafor, 2026-12-14', '[source: readout 2026-12-14]']).status, 0)
   const row = f.read('delivery.md').split('\n').find(l => /Priya Okafor 2026-12-14/.test(l))
-  assert.match(row, /\[source: ci run 2026-12-14\] \[source: readout 2026-12-14\]/)
+  assert.match(row, /\[source: readout 2026-12-14\] run log \[source: ci run 2026-12-14\]/)
   assert.equal(f.run(['log', 'accept', 'retry slice', 'Dana Okafor, 2026-12-15', '[source: steering 2026-12-15]']).status, 0)
   const again = f.read('delivery.md').split('\n').find(l => /Dana Okafor 2026-12-15/.test(l))
   assert.doesNotMatch(again, /readout 2026-12-14/)
+})
+
+test('a sourced accept puts the acceptance source first, so the first tag is the acceptance evidence', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'export slice | cost-save | 10 min | 6 min | pending | [source: ci run 2026-12-02] | revert']).status, 0)
+  assert.equal(f.run(['log', 'accept', 'export slice', 'Priya Okafor, 2026-12-14', '[source: readout 2026-12-14]']).status, 0)
+  const row = f.read('delivery.md').split('\n').find(l => /Priya Okafor 2026-12-14/.test(l))
+  const { sourceReference } = require('../bin/lib/provenance')
+  assert.match(sourceReference(row), /readout 2026-12-14/)
+  assert.match(row, /\[source: ci run 2026-12-02\]/)
+})
+
+test('fde log phase ship does not refuse when success.md lists AI as out of scope', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'success.md'), '# Success\n\n**Explicitly out of scope:** an AI chatbot for carrier questions.\n\nOut of scope: the AI triage assistant.\n\n**Non-goals:**\n- an AI model for invoice coding\n\n## Non-goals\n\nThe AI drafts replies is a later phase.\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.doesNotMatch(out.stderr, /no eval receipt/)
+  assert.equal(out.status, 0, out.stderr)
+})
+
+test('two stakeholders who share a first name keep separate signals', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), '# Stakeholders\n\n| Who | Role | Signal | Last evidence | Notes |\n|---|---|---|---|---|\n| Mara Lin | Sponsor | green | kickoff | |\n| Mara Okafor | Ops lead | green | kickoff | |\n\n## Signal history\n')
+  assert.equal(f.run(['log', 'person', 'Mara Okafor|Ops lead|red|call 2026-12-13|blocks the rollout']).status, 0)
+  assert.equal(f.run(['log', 'person', 'Mara Lin|Sponsor|amber|call 2026-12-13|budget question']).status, 0)
+  assert.equal(f.run(['log', 'person', 'Mara Lin|Sponsor|green|call 2026-12-14|budget approved']).status, 0)
+  const out = f.run(['status', '--current']).stdout
+  assert.match(out, /RED/)
+  assert.match(out, /Mara Okafor/)
 })

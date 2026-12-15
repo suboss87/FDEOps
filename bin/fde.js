@@ -1989,8 +1989,10 @@ function logAccept(eng, rest, onDate) {
   const priorAcceptance = Boolean(require('./lib/value-ledger').acceptanceName(latest.accepted))
   const withSources = priorAcceptance ? kept : String(latest.evidence || '').replace(/\s+/g, ' ').trim()
   const placeholder = !kept || PENDING_CELL_RE.test(kept)
+  // The acceptance source goes first: the ledger checks judge the first [source:]
+  // tag, and that must be the acceptance evidence, not the measurement source.
   const evidence = source
-    ? (placeholder ? [priorAcceptance ? '' : (String(latest.evidence || '').match(/\[source:[^\]]*\]/gi) || []).join(' '), source].filter(Boolean).join(' ') : `${withSources} ${source}`)
+    ? (placeholder ? [source, priorAcceptance ? '' : (String(latest.evidence || '').match(/\[source:[^\]]*\]/gi) || []).join(' ')].filter(Boolean).join(' ') : `${source} ${withSources}`)
     : (placeholder || evidenceSource(kept) ? 'pending' : kept)
   // Copy the latest row by header name. The row is dated on the acceptance date,
   // so an acceptance given before a later withdrawal never reads as current.
@@ -2865,7 +2867,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   if (stated.strip) input = input.replace(/\r\n/g, '\n').replace(stated.strip, '')
   const date = meetingDate || stated.date || today
   if (meetingDate && stated.date && meetingDate !== stated.date) {
-    console.error(`warning: --date ${meetingDate} overrides the date: ${stated.date} line in the notes; entries are dated ${meetingDate}`)
+    // The notes date can sit in a <private> block or private front matter: never print it.
+    console.error(`warning: the notes date differs from --date ${meetingDate}; entries are dated ${meetingDate}`)
   }
   if (dry && date !== today) console.log(`entries dated ${date} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
@@ -4287,6 +4290,35 @@ function valueLedgerStatusLines(eng, opts = {}) {
 }
 
 // AI in scope for ship/close hygiene - the FDE's own words, wherever they wrote them.
+// AI named as out of scope or a non-goal does not put AI in scope. A line is
+// excluded when it carries that label ("Out of scope: AI chatbot"), sits under
+// such a heading, or is a list item under a bare label line ("**Non-goals:**").
+const EXCLUDED_SCOPE_RE = /^(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__)?\s*(?:explicitly\s+|proposed\s+)?(?:out[- ]of[- ]scope|not\s+in\s+scope|non[- ]?goals?|not\s+goals?|exclusions?|excluded)\b/i
+function excludedScopeLine(lines, i) {
+  if (EXCLUDED_SCOPE_RE.test(lines[i].trim().replace(/^#+\s*/, ''))) return true
+  const item = /^\s*(?:[-*+]|\d+[.)])\s/
+  // A bare label line ("**Explicitly out of scope:**") owns the list below it.
+  if (item.test(lines[i])) {
+    for (let j = i - 1; j >= 0; j--) {
+      const t = lines[j].trim()
+      if (!t || item.test(t)) continue
+      if (EXCLUDED_SCOPE_RE.test(t) && /:\s*(?:\*\*|__)?\s*$/.test(t)) return true
+      break
+    }
+  }
+  // Everything under an out-of-scope or non-goals heading, to the next heading.
+  for (let j = i - 1; j >= 0; j--) {
+    const t = lines[j].trim()
+    if (/^#{1,6}\s/.test(t)) return EXCLUDED_SCOPE_RE.test(t.replace(/^#+\s*/, ''))
+  }
+  return false
+}
+
+function withoutExcludedScope(md) {
+  const lines = String(md || '').split('\n')
+  return lines.filter((_, i) => !excludedScopeLine(lines, i)).join('\n')
+}
+
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
   const trust = readClean(eng, 'trust-profile.md')
@@ -4310,7 +4342,7 @@ function engagementTouchesAI(eng) {
     readClean(eng, 'success.md'),
     readClean(eng, 'risks.md'),
     readClean(eng, 'assumptions.md'),
-  ].join('\n'))
+  ].map(md => withoutExcludedScope(stripTemplateNoise(md))).join('\n'))
   // No bare "prompt": "prompt response" / "prompt payment" is ordinary delivery
   // English and would fail every non-AI ship on a missing eval receipt.
   // "an AI triage assistant", "the AI drafts replies": AI as the thing being

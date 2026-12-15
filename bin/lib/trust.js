@@ -116,6 +116,17 @@ function createTrustApi(deps) {
     return frag.length >= 3 ? frag : ('anon:' + cleaned.slice(0, 48).toLowerCase())
   }
 
+  // The full-name key: "mara okafor" when the line names First Last, else the
+  // first-name key from signalSubjectKey.
+  function signalFullKey(text) {
+    const first = signalSubjectKey(text)
+    const words = personFromSignalText(text).split(/\s+/)
+    if (words.length < 2 || first.startsWith('anon:')) return first
+    const last = words[1].replace(/[^a-z0-9]/gi, '').toLowerCase()
+    if (last.length < 2 || SIGNAL_EVENT_KEYS.has(last) || isSignalNameNoise(last)) return first
+    return `${first} ${last}`
+  }
+
   function parsePhase(ctx) {
     // Template ships "**Phase:** land | discover | ..." - that is UNSET, not land.
     const m = ctx.match(/\*\*Phase:\*\*\s*(.+)/i) || ctx.match(/^phase[:\s*]+(.+)$/im)
@@ -168,7 +179,11 @@ function createTrustApi(deps) {
     // seq is the line position: on one date, a later line is the newer signal.
     // Without it, two people at the same level on the same day tied, and the
     // person who appeared first in the file kept an older line on screen.
+    // Two people who share a first name (Mara Lin, Mara Okafor) key apart on the
+    // full name. A first-name-only line joins the one full name it can mean, and
+    // stays on its own when the first name is shared.
     const byPerson = new Map()
+    const entries = []
     let seq = 0
     for (const l of signalText.split('\n')) {
       const sm = l.match(/\[signal:(red|amber|green)\]/i)
@@ -180,9 +195,19 @@ function createTrustApi(deps) {
         .replace(/\[\d{4}-\d{2}-\d{2}\]/, '')
         .replace(/\[@[^\]]+\]/g, '')
         .trim()
-      const key = signalSubjectKey(text)
+      entries.push({ key: signalFullKey(text), first: signalSubjectKey(text), date, seq, sig: sm[1].toLowerCase(), text })
+    }
+    const fullByFirst = new Map()
+    for (const e of entries) {
+      if (e.key === e.first) continue
+      if (!fullByFirst.has(e.first)) fullByFirst.set(e.first, new Set())
+      fullByFirst.get(e.first).add(e.key)
+    }
+    for (const e of entries) {
+      const fulls = e.key === e.first ? fullByFirst.get(e.first) : null
+      const key = fulls && fulls.size === 1 ? [...fulls][0] : e.key
       const prev = byPerson.get(key)
-      if (!prev || date >= prev.date) byPerson.set(key, { date, seq, sig: sm[1].toLowerCase(), text })
+      if (!prev || e.date >= prev.date) byPerson.set(key, { date: e.date, seq: e.seq, sig: e.sig, text: e.text })
     }
     const RANK = { red: 0, amber: 1, green: 2 }
     const newer = (a, b) => a.date > b.date || (a.date === b.date && a.seq > b.seq)
