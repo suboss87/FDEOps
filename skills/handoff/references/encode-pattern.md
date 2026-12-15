@@ -77,6 +77,8 @@ Ask a focused follow-up only if missing attribution or rationale materially chan
 
 Cross-client reuse requires an explicitly approved generalization exported to a user-chosen destination, permitted by the source customer's data policy. Review exactly what will leave the record before export. Do not automatically scan other clients, export patterns, or maintain a shared library. In the receiving engagement, use only the approved export and recheck applicability, counterexamples, and that customer's policy before reuse; do not pull the source client record into its context.
 
+**7. Product signal.** When the gap is in your own company's product (a missing feature, a workaround you built, a limit that blocked the customer), write one product signal: what the customer needed, the workaround, how often it happens, and what it cost. Leave out customer-identifying details unless the customer's data policy permits them. Send it to the product owner named in the who-decides map; record that you sent it, not that it was accepted.
+
 A pattern learned twice is a process failure. Encoding it prevents the third time.
 
 ## Tag the customization

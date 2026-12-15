@@ -42,6 +42,8 @@ Signal: <existing alert or check>
 Meaning: <known interpretation>
 Response: <authorized action and when to escalate>
 
+For an AI path, add a short operating loop: who checks a sample of live outputs and how often; what normal output looks like, so drift is visible; which signal restores full human review; how to switch the AI path off with the supported fallback; and that each production failure becomes a regression case before its fix ships: add its input and the expected result to the case set that runs at every release. Mark any part of the loop that nobody owns as an open readiness gap.
+
 ## Open readiness gaps
 Missing evidence, owner to confirm, and proposed next check.
 ```
