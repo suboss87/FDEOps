@@ -2449,7 +2449,13 @@ function meetingDateFromNotes(text) {
   const front = s.match(/^---\n([\s\S]*?)\n---\n/)
   if (front) {
     const d = (front[1].match(/^date:\s*(\d{4}-\d{2}-\d{2})\s*$/mi) || [])[1]
-    return ok(d) ? { date: d, strip: front[0] } : { date: '', strip: '' }
+    // A private or comment marker inside the front matter may open a block that
+    // continues past it: removing the front matter would cut the opener off and
+    // publish the rest. Keep it in place; splitPrivate seals the block.
+    PRIVATE_TAG.lastIndex = 0
+    const crossing = PRIVATE_TAG.test(front[0]) || /<!--|-->/.test(front[0]) || front[0].includes(PRIVATE_MARKER)
+    PRIVATE_TAG.lastIndex = 0
+    return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
   }
   const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
   const line = (first.match(/^date:\s*(\d{4}-\d{2}-\d{2})$/i) || [])[1]
@@ -2666,8 +2672,12 @@ function runDebrief(args, eng) {
     if (smart) {
     // The proposal carries --date as its first line, so --apply (a separate
     // command that reads only the proposal) dates entries the same way.
-    const proposed = smartProposeText(input)
-    const { proposePath, clean, blocks } = writeProposal(eng, meetingDate ? `date: ${meetingDate}\n${proposed}` : proposed, { replace })
+    // Read the notes' own date before classification: a dated heading can be
+    // rewritten into a routed line ("risk: # ... review 2026-12-10") and lose it.
+    const stated = meetingDateFromNotes(input)
+    const proposeDate = meetingDate || stated.date
+    const proposed = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
+    const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
     printDebriefReview(clean, eng)
@@ -3641,7 +3651,15 @@ function parseValueLedger(eng) {
 
 function claimedValueRows(eng) {
   const { rows, columnMissing } = parseValueLedger(eng)
-  return { claimed: rows.filter(r => r.state === 'claimed').length, columnMissing }
+  // The ledger is append-only: the latest row for a slice is its current state
+  // (as in the graph). An earlier measured row must not outlive its acceptance.
+  const latest = new Map()
+  for (const r of rows) {
+    const key = String(r.slice || r.promised || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    if (!key) { latest.set(Symbol('row'), r); continue }
+    latest.delete(key); latest.set(key, r)
+  }
+  return { claimed: [...latest.values()].filter(r => r.state === 'claimed').length, columnMissing }
 }
 
 function formatValueLedgerLine(r) {
@@ -3716,16 +3734,21 @@ function hasEvalReceipt(eng) {
   const evalsPath = path.join(eng, 'evals.md')
   if (fs.existsSync(evalsPath)) {
     const e = stripTemplateNoise(readClean(eng, 'evals.md'))
+    // The latest **Verdict:** (SHIP | NO-SHIP, per the template) decides: a run
+    // date or passing rows under a NO-SHIP verdict are not a receipt.
+    const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(NO-SHIP|SHIP)\b/gi)]
+    if (verdicts.length && /^NO-SHIP$/i.test(verdicts[verdicts.length - 1][1])) return false
     // Empty G1 stub + "Pass / fail" heading is not a receipt - need a real verdict/run/result.
     if (/\*\*Verdict:\*\*\s*SHIP\b/i.test(e) || /(?:^|\n)\s*-\s*\*\*Verdict:\*\*\s*SHIP\b/i.test(e)) return true
     if (/\bLast run:\s*\d{4}-\d{2}-\d{2}/i.test(e)) return true
     if (/\|\s*G\d+\s*\|[^|\n]+\|[^|\n]+\|[^|\n]+\|[^|\n]+\|\s*pass\s*\|/i.test(e)) return true
   }
   const del = stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md')))
-  if (/#{1,6}\s+Eval\b/i.test(del) && /\b(pass|SHIP|\d+\/\d+)\b/i.test(sectionBody(del, 'Eval', { lastNonEmpty: true }) || del)) return true
-  if (/\beval (pack|receipt)[:\s].*\b(pass|SHIP)\b/i.test(del)) return true
+  // "NO-SHIP" contains SHIP after a word boundary; it is never a pass.
+  if (/#{1,6}\s+Eval\b/i.test(del) && /\b(pass|(?<!NO-)SHIP|\d+\/\d+)\b/i.test(sectionBody(del, 'Eval', { lastNonEmpty: true }) || del)) return true
+  if (/\beval (pack|receipt)[:\s].*\b(pass|(?<!NO-)SHIP)\b/i.test(del)) return true
   const receipts = sectionBody(del, 'Ship receipts', { lastNonEmpty: true }) || ''
-  if (/\bevals\.md\b/i.test(receipts) && /\b(pass|SHIP)\b/i.test(receipts) && !/\*\([^)]*evals\.md[^)]*\)\*/i.test(receipts)) {
+  if (/\bevals\.md\b/i.test(receipts) && /\b(pass|(?<!NO-)SHIP)\b/i.test(receipts) &&!/\*\([^)]*evals\.md[^)]*\)\*/i.test(receipts)) {
     return true
   }
   return false
