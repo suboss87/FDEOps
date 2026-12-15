@@ -3679,6 +3679,7 @@ function parseValueLedger(eng) {
   const table = parseMdTable(withRows || [...bodies].reverse().find(Boolean) || '')
   if (!table) return { rows: [], columnMissing: false }
   const idx = {
+    date: colIndex(table.headers, /^date$/i),
     slice: colIndex(table.headers, /slice/i),
     promised: colIndex(table.headers, /promised/i),
     measured: colIndex(table.headers, /measured/i),
@@ -3698,7 +3699,7 @@ function parseValueLedger(eng) {
     const evidence = cell(row, idx.evidence)
     const acceptanceStatus = idx.acceptanceStatus === -1 ? undefined : cell(row, idx.acceptanceStatus)
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
-    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket) })
+    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date) })
   }
   return { rows: reconcileValueRows(rows, readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
 }

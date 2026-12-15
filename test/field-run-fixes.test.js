@@ -585,3 +585,12 @@ test('replaying the current next action is not counted as routed', t => {
   assert.equal(again.status, 0)
   assert.doesNotMatch(again.stdout, /1 next action/)
 })
+
+test('a backfilled approval dated before a withdrawal stays in doubt', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'Invoice match|cost-save|3d to 1d|2.5d|superseded|log 1|off [source: Lena Moss, 2026-12-08]']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Invoice match|cost-save|3d to 1d|2.5d|Lena Moss 2026-12-01|log 0|off [source: Lena Moss, 2026-12-01]\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-12-01']).status, 0)
+  assert.match(f.run(['status', '--current']).stdout, /conflicting withdrawal/)
+})
