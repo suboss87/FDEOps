@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.9.5 - 2026-12-15
+
+- `fde log --undo` takes back only the latest memory change. Phase changes can now be undone. When the latest change cannot be undone, such as a hand commit or `fde tidy`, undo refuses and changes nothing. Automatic session saves do not block undo.
+- `fde log phase close` refuses when the value ledger has no rows, or when a bucket has no accepted latest row. `--force` overrides it.
+- Close counts a kill switch line with no dated tested status as untested. It also reads runbook sections in handoff.md.
+- Ship refuses a SHIP verdict when its receipt shows critical fails or a golden score below the threshold.
+- A replay lists the retired-risk matches and drops them, so a plain apply works. `--allow-replay` keeps them. It never prints private or commented text.
+- `fde doctor` does not merge two full names that share a first name.
+- `fde defend` lists superseded rows apart from the claims.
+
 ## 5.9.4 - 2026-12-15
 
 - Status and defend mark an older ledger row as superseded when a later row exists for the same slice.
