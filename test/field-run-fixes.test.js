@@ -568,3 +568,20 @@ test('status shows the latest signal when two people share the worst level on on
   assert.match(out, /TRUST_LATEST/)
   assert.doesNotMatch(out, /Mei Chen skipped/)
 })
+
+test('a superseded row is followed by a re-accepted row for the same slice', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'Invoice match|cost-save|3d to 1d|2.5d|superseded|log 1|off [source: Lena Moss, 2026-12-08]']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'Invoice match|cost-save|3d to 1d|1.2d|Lena Moss 2026-12-12|log 2|off [source: Lena Moss, 2026-12-12]']).status, 0)
+  assert.doesNotMatch(f.run(['status', '--current']).stdout, /conflicting withdrawal/)
+})
+
+test('replaying the current next action is not counted as routed', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: SAME_NEXT book the review\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  const again = f.run(['debrief', notes])
+  assert.equal(again.status, 0)
+  assert.doesNotMatch(again.stdout, /1 next action/)
+})

@@ -73,11 +73,14 @@ function scopeIssue(row, goal) {
 
 function reconcileValueRows(rows, goal = '') {
   const key = row => String(row.slice || '').trim().toLowerCase()
-  const withdrawn = new Set(rows.filter(withdrawalMention).map(key).filter(Boolean))
-  return rows.map(row => {
+  // A withdrawal casts doubt on the rows recorded before it for the same slice,
+  // not on a later row that re-measures and re-accepts (rows are in ledger order).
+  const lastWithdrawal = new Map()
+  rows.forEach((row, i) => { if (withdrawalMention(row) && key(row)) lastWithdrawal.set(key(row), i) })
+  return rows.map((row, i) => {
     let acceptanceIssue = scopeIssue(row, goal)
     if (withdrawalMention(row)) acceptanceIssue = 'withdrawal recorded; review current acceptance'
-    else if (withdrawn.has(key(row))) acceptanceIssue = 'conflicting withdrawal for this slice; review history before relying on acceptance'
+    else if (lastWithdrawal.has(key(row)) && i < lastWithdrawal.get(key(row))) acceptanceIssue = 'conflicting withdrawal for this slice; review history before relying on acceptance'
     return acceptanceIssue ? { ...row, acceptanceIssue, state: row.state === 'unmeasured' ? 'unmeasured' : 'claimed' } : row
   })
 }

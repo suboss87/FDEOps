@@ -1786,7 +1786,7 @@ function cmdLog(args) {
       }
       if (closing.length) {
         parts.push(`${closing.length} close check(s) still fail (fde doctor shows the same after the move):\n` +
-          closing.map(i => `  - ${clipLine(maskDisplay(i), 200)}`).join('\n'))
+          closing.map(i => { const t = maskDisplay(i), c = clipLine(t, 400); return `  - ${c}${c.length < t.length ? '...' : ''}` }).join('\n'))
       }
       console.error(`refused: ${parts.join('\n')}\nResolve them, or pass --force if moving on is intentional.`)
       process.exit(1)
@@ -2504,6 +2504,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const ctxLines = []
   let repeatedCtx = 0
   const knownStatements = new Map()
+  const nextSections = [...String(readClean(eng, 'context.md') || '').matchAll(/^##\s+Next action\b[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/gm)]
+    .map(m => m[1].split('\n').map(l => l.trim().replace(/^[-*+]\s+/, '')).find(Boolean) || '').filter(Boolean)
+  const currentNext = normalizeStatement(nextSections[nextSections.length - 1] || '')
   const knownContext = new Set(stripAllSections(String(readClean(eng, 'context.md') || ''), 'Next action').split('\n')
     .filter(l => /^\s*[-*+]\s+/.test(l)).map(l => l.replace(/^\s*[-*+]\s+/, '').replace(/\s+/g, ' ').trim()))
   let nextAction = ''
@@ -2569,6 +2572,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           }
           nextAction = body
         }
+        // Replaying the current next action changes nothing, so it is not counted as routed.
+        if (!allowReplay && normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
         counts.next++
         continue
       }
