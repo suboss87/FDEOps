@@ -19,7 +19,7 @@ test('personal setup asks three human questions and changes the initial guidance
   assert.equal((prompt.stdout.match(/^\d\. /gm) || []).length, 3)
   assert.match(prompt.stdout, /How do you work/)
   assert.doesNotMatch(prompt.stdout, /approved provider|16 KiB/)
-  for (const [work, start, action] of [['single', 'new', 'land'], ['multiple', 'daily', 'triage'], ['team', 'takeover', 'audit']]) {
+  for (const [work, start, action] of [['single', 'new', 'brief'], ['multiple', 'daily', 'triage'], ['team', 'takeover', 'audit']]) {
     assert.equal(f.save(work, start).status, 0)
     const info = JSON.parse(f.run(['setup', '--show']).stdout)
     assert.equal(info.work, work); assert.equal(info.start, start)
