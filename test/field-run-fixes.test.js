@@ -506,7 +506,35 @@ test('close needs one accepted row per value bucket and skips superseded rows', 
   assert.equal(f.run(['log', 'delivery', 'fast lane | cost-save | 20% faster | 18% faster | Priya Okafor 2026-12-15 | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
   assert.equal(f.run(['log', 'delivery', 'slow lane | cost-save | 10% faster | 9% faster | pending | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
   assert.equal(f.run(['log', 'delivery', 'old metric | risk-mitigation | 5 fewer errors | 4 fewer errors | superseded by new metric | run log 2026-12-13 [source: ci run 2026-12-13] | none']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'new metric | risk-mitigation | 5 fewer errors | 6 fewer errors | Priya Okafor 2026-12-15 | run log 2026-12-14 [source: ci run 2026-12-14] | none']).status, 0)
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /measured but not accepted/)
+})
+
+test('a superseded row with no later row still blocks close', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'only metric | risk-mitigation | 5 fewer errors | 4 fewer errors | superseded | run log 2026-12-13 [source: ci run 2026-12-13] | none']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 value ledger row\(s\) measured but not accepted/)
+})
+
+test('the same contact words with a new signal color are not skipped as a replay', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  for (const color of ['amber', 'red']) {
+    fs.writeFileSync(notes, `contact: Mei Chen COLOR_CHANGE on the export plan [signal:${color}]\n`)
+    assert.equal(f.run(['debrief', notes]).status, 0)
+  }
+  assert.match(f.read('stakeholders.md'), /\[signal:red\] Mei Chen COLOR_CHANGE/)
+  assert.match(f.run(['status']).stdout, /\[RED/)
+})
+
+test('a private note that differs only in spacing is sealed again', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '<private>SPACING_NOTE salary band 10</private>\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  fs.writeFileSync(notes, '<private>SPACING_NOTE  salary band 10</private>\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.equal((f.read('context.md').match(/SPACING_NOTE/g) || []).length, 2)
 })
 
 test('debrief --date says the date came from --date', t => {

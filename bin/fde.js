@@ -2409,6 +2409,15 @@ function recordStatementSet(eng, file) {
     return normalizeStatement(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
   }))
 }
+// "color|statement" for each record line; color is '' when the line has no
+// [signal:x] token. Used so only an exact repeat (same text, same color) skips.
+function recordSignalStatementSet(eng, file) {
+  return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
+    const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
+    return `${sig}|${normalizeStatement(text)}`
+  }))
+}
 function repeatedDebriefStatements(eng, input) {
   const repeats = []
   const records = new Map()
@@ -2509,7 +2518,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   // A sealed block already in context.md is not sealed again. Compare digests
   // of the block text, so the content is never printed or routed.
   if (!allowReplay && privateBlocks.length) {
-    const digest = block => crypto.createHash('sha256').update(String(block).replace(/\s+/g, ' ').trim()).digest('hex')
+    // Exact bytes: a note that changes only in spacing is still a new note.
+    const digest = block => crypto.createHash('sha256').update(String(block)).digest('hex')
     const stored = new Set(splitPrivate(readEng(eng, 'context.md')).blocks.map(digest))
     const fresh = privateBlocks.filter(b => !stored.has(digest(b)))
     repeatedCtx += privateBlocks.length - fresh.length
@@ -2571,9 +2581,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       if (!allowReplay && !/\[source:[^\]]+\]/i.test(body)) {
         if (!knownStatements.has(LOG_FILES[type])) knownStatements.set(LOG_FILES[type], recordStatementSet(eng, LOG_FILES[type]))
-        // The record stores the signal token in front of the text; compare without it.
+        // The record stores the signal token in front of the text. Compare the
+        // text and the color together: a new color on the same words is news.
+        const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-        if (knownStatements.get(LOG_FILES[type]).has(normalizeStatement(plain))) { repeatedCtx++; continue }
+        if (!knownStatements.has(`${LOG_FILES[type]}#signal`)) knownStatements.set(`${LOG_FILES[type]}#signal`, recordSignalStatementSet(eng, LOG_FILES[type]))
+        if (knownStatements.get(`${LOG_FILES[type]}#signal`).has(`${sig}|${normalizeStatement(plain)}`)) { repeatedCtx++; continue }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -3698,11 +3711,20 @@ function claimedValueRows(eng, { perBucket = false } = {}) {
     if (!key) { latest.set(Symbol('row'), r); continue }
     latest.delete(key); latest.set(key, r)
   }
-  // A row marked superseded was replaced by another; it awaits no acceptance.
-  const current = [...latest.values()].filter(r => !/\bsuperseded\b/i.test(`${r.accepted} ${r.acceptanceStatus || ''}`))
+  // A row marked superseded (the term valueState already reads as "not
+  // accepted") awaits no acceptance only when a later row for the same slice or
+  // bucket replaced it. A superseded row with nothing after it is the current
+  // measurement, and it still needs an acceptance.
+  const bucketOf = r => String(r.bucket || '').trim().toLowerCase()
+  const sliceOf = r => String(r.slice || r.promised || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const replaced = r => {
+    if (!/\bsuperseded\b/i.test(`${r.accepted} ${r.acceptanceStatus || ''}`)) return false
+    const i = rows.indexOf(r)
+    return rows.slice(i + 1).some(o => (sliceOf(r) && sliceOf(o) === sliceOf(r)) || (bucketOf(r) && bucketOf(o) === bucketOf(r)))
+  }
+  const current = [...latest.values()].filter(r => !replaced(r))
   let claimed = current.filter(r => r.state === 'claimed')
   if (perBucket) {
-    const bucketOf = r => String(r.bucket || '').trim().toLowerCase()
     const acceptedBuckets = new Set(current.filter(r => r.state === 'accepted' && bucketOf(r)).map(bucketOf))
     claimed = claimed.filter(r => !bucketOf(r) || !acceptedBuckets.has(bucketOf(r)))
   }
