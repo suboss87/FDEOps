@@ -68,7 +68,7 @@ Allow time for an answer.
 - **The existing internal team** - ask what they tried, what they know and what they expect to own.
 - **The sacred thing** - "Is there anything in this environment I should treat as untouchable?" Capture the stated boundary and applicable policy; hesitation alone does not identify a restriction.
 - **Exception path (operating map seed)** - "When the happy path breaks this week, what do people actually do - who do they call, what spreadsheet opens, what do they skip?" Capture the break → workaround → who owns it.
-- **AI posture and policy** - tools already in use (sanctioned or shadow), and.
+- **AI posture and policy** - tools already in use (sanctioned or shadow) and the customer's AI policy.
 - **Future operator** - "Who will run this after we leave, and have they agreed?" Record the proposed operator and unresolved ownership in `success.md`, separately from the signer.
 - **Boundaries in multi-vendor rooms** - who owns what surface, who signs off before a change crosses it.
 
