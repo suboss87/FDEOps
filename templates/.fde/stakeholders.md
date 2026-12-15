@@ -6,7 +6,7 @@
 | Who | Role | Signal | Last evidence | Notes |
 |-----|------|--------|---------------|-------|
 
-**Signal:** `green` · `amber` · `red` · `unknown` - from observed evidence, not title
+**Signal:** `green` · `amber` · `red` · `unknown` - from observed evidence, not title. Log each change as a dated entry under Signal history; without one, the dashboard shows an amber or red row as a current alert with no date.
 
 **Trust signal:** green | amber | red  
 **Last trust check:**
