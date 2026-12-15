@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.8.2 - 2026-12-15
+
+- `fde log --undo` steps back through the last 10 writes and restores the exact bytes. A debrief is one step. When a file changed after a log entry, undo removes just that entry; `--skip` moves past a step that can no longer be undone.
+- Debrief does not add a plain note, or an unsourced decision, risk or contact, that is already in the record. It reports the skip; `--allow-replay` adds it again.
+- Debrief keeps every `next:` line: the last becomes the next action, and the earlier ones stay as notes.
+- A `[source: ...]` typed at the end of a delivery row goes to the Evidence cell, so accepted value no longer reads as claimed.
+- `fde doctor` accepts a signer written as "Name - role".
+- The fit check, early security review, your own side, injection cases and user enablement now appear in the entry file of each skill. The record-write rule says how to commit a hand edit safely with `fde tidy`.
+
 ## 5.8.1 - 2026-12-15
 
 - Privacy: the computer's login name no longer goes into `.owner` or log lines. The owner is your git `user.name`, or `fde` when none is set. An owner file that an older version made from the login is replaced on the next write; an owner chosen with `fde owner set` stays.
