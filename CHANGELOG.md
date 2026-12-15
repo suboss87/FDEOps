@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.9.7 - 2026-12-15
+
+- `fde log person` dates a signal from its evidence date, or from `--date`. An older signal goes to history, and a newer signal stays current. The row keeps the evidence for the current color. `log person` now takes `--date`.
+- Ship compares the score with the highest stated bar: target, threshold, required or minimum, in common wordings.
+- A FAIL, FAILED or PARTIAL drill result, or a failed outcome such as "did not pass", blocks close even with a tested date.
+- Replay dedupes sourced contacts by route, color and text.
+- Close names an acceptance that has no source. The `--allow-replay` preview shows the same result as apply.
+- Readout pages use the sponsor's words, with no record labels, and propose the criteria for a renewal or expansion ask.
+
 ## 5.9.6 - 2026-12-15
 
 - Ship reads critical-fail counts in common receipt wordings, also with qualifiers such as "this run". It refuses a SHIP verdict when a count is above 0, when the score is below the threshold, or when a count cannot be read. `--force` overrides it.
