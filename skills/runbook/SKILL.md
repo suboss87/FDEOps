@@ -108,4 +108,4 @@ Access changes, exports of customer records, sponsor messages and closure decisi
 
 Sections shown as core steps here: the opening (Enter when, Read first); Verify when requested. Read [the full method](references/runbook.md) for their detail.
 
-Supporting references, included in this skill; load one only when the task needs it: [close](references/close.md), [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [verification](references/verification.md).
+Supporting references, included in this skill; load one only when the task needs it: [close](references/close.md), [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [rollback](references/rollback.md), [verification](references/verification.md).

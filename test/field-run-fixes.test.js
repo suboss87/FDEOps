@@ -837,7 +837,7 @@ test('close checks unrevoked access, empty ship receipts and an untested kill sw
   assert.equal(out.status, 1)
   assert.match(out.stderr, /1 access or grant row\(s\) in handoff\.md still open/)
   assert.match(out.stderr, /Ship receipts table in delivery\.md is empty/)
-  assert.match(out.stderr, /runbook\.md marks 1 kill switch or rollback drill line\(s\) as untested/)
+  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\) not marked tested/)
   assert.equal(f.run(['log', 'phase', 'close', '--force']).status, 0)
 })
 
@@ -880,4 +880,121 @@ test('fde log risk --retire refuses a line that opens or sits inside a comment o
     assert.match(out.stderr, /by hand/)
     assert.equal(f.read('risks.md'), md)
   }
+})
+
+test('a replay does not reopen a retired sourced risk', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'date: 2026-11-10\nrisk: ZetaReuse invoice numbers that two carriers reuse each year. [source: discovery notes, 2026-11-10]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.equal(f.run(['log', 'risk', '--retire', 'reuse each year', '--reason', 'dedupe key changed', '--owner', 'Pell Arquette']).status, 0)
+  const smart = f.run(['debrief', '--smart', notes])
+  assert.equal(smart.status, 0, smart.stderr)
+  assert.match(smart.stdout, /REPLAY WARNING/)
+  f.run(['debrief', '--apply'])
+  f.run(['debrief', notes])
+  assert.doesNotMatch(f.read('risks.md').split(/^## Retired/m)[0], /ZetaReuse/)
+})
+
+test('a replay does not append an older signal over a newer one for the same person', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Mara Lin worried about budget', '--signal', 'red']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'date: 2026-11-12\ncontact: Mara Lin liked the demo [signal:green] [source: demo call, 2026-11-12]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.doesNotMatch(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara Lin liked the demo/)
+})
+
+test('an older signal for a different person with the same first name is still recorded', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Mara Lin worried about budget', '--signal', 'red']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'date: 2026-11-12\ncontact: Mara Okafor liked the demo [signal:green] [source: demo call, 2026-11-12]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara Okafor liked the demo/)
+  assert.equal(f.run(['log', 'contact', 'Mara Okafor asked for the export', '--signal', 'amber']).status, 0)
+  const bare = path.join(f.cwd, 'bare.md')
+  fs.writeFileSync(bare, 'date: 2026-11-13\ncontact: Mara approved the scope [signal:green] [source: call, 2026-11-13]\n')
+  assert.equal(f.run(['debrief', bare]).status, 0)
+  assert.match(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara approved the scope/)
+})
+
+test('close keeps an access row open when its status says active beside a past revocation', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Who revokes | Status |\n|---|---|---|\n| Prod API key | Mei Chen | Active (revoked 2026-11-01, then granted again) |\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+})
+
+test('close accepts a passing rollback drill report in the rollback.md format', t => {
+  const f = fixture(t)
+  const report = result => [
+    '# Runbook', '',
+    '## Rollback drill - 2026-12-10',
+    'Change: nightly invoice match v2',
+    'Environment: staging',
+    'Rollback method: feature flag off, then code revert',
+    'Time to rollback: 2:40',
+    `Result: ${result}`, '',
+    'What worked:',
+    '- Code revert completed in 45s',
+    '- Feature flag disabled correctly', '',
+    "What didn't:",
+    '- Cache took 3 minutes to invalidate (stale data served)', '',
+    'Actions before production deploy:',
+    '- [ ] Add cache-bust step to rollback procedure', '',
+  ].join('\n')
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), report('PASS'))
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), report('FAIL'))
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\)/)
+})
+
+test('a date: line under a heading sets the meeting date', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '# Steering call\ndate: 2026-11-20\ndecision: Use the nightly batch ZetaBatch\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('decisions.md'), /- \[2026-11-20\][^\n]*ZetaBatch/)
+})
+
+test('a debrief applied again after fde log --undo sets its next action', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: Book the go-live review with Mara\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('context.md'), /Book the go-live review/)
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('context.md'), /## Next action\n\n- Book the go-live review with Mara/)
+})
+
+test('close treats an access row as open unless it says revoked with a date or evidence', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), [
+    '# Handoff', '', '## Access', '',
+    '| Grant | Who revokes | Status |', '|---|---|---|',
+    '| Prod API key | Mei Chen | revocation requested 2026-12-14 |',
+    '| Snowflake user | Mei Chen | still active |',
+    '| Slack app | Mei Chen | awaiting revocation |',
+    '| Jira token | Mei Chen | still open |',
+    '| Read-only DB account | Mei Chen | revoked 2026-12-12 |',
+    '| Give the receiving team access to Grafana | Mei Chen | open |', '',
+  ].join('\n'))
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /4 access or grant row\(s\) in handoff\.md still open/)
+})
+
+test('close blocks a kill switch or rollback drill line unless it says tested with a date', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), [
+    '# Runbook', '',
+    '- Kill switch drill: not verified',
+    '- Rollback drill: pending',
+    '- Kill switch status: TBD',
+    '- Rollback drill:',
+    '- Rollback drill: not run',
+    '- Kill switch drill: unknown',
+    '- Rollback drill: drilled by Mei Chen on 2026-12-10',
+    '- Rollback: flip the feature flag off', '',
+  ].join('\n'))
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 6 kill switch or rollback drill line\(s\)/)
 })
