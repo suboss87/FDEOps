@@ -2673,6 +2673,22 @@ function retiredRiskSet(eng) {
   }
   return out
 }
+// The full person name a signal line is about, lower case, or ''.
+function signalPersonName(text) {
+  return String(personFromSignalText(String(text || '').replace(/\[source:[^\]]*\]/gi, '')) || '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+// Same person only on the full name. A bare first name counts only when exactly
+// one known full name starts with it; two people who share a first name never
+// collide, so neither one's signal is dropped.
+function sameSignalPerson(a, b, history) {
+  if (!a || !b) return false
+  if (a === b) return true
+  const [short, full] = a.split(' ').length === 1 ? [a, b] : b.split(' ').length === 1 ? [b, a] : [null, null]
+  if (!short || full.split(' ')[0] !== short) return false
+  const fulls = new Set(history.map(h => signalPersonName(h.text)).filter(n => n.includes(' ') && n.split(' ')[0] === short))
+  fulls.add(full)
+  return fulls.size === 1
+}
 // One normal form for a risk statement, open or retired: no bullet, no leading
 // date, author, signal or (retired) tokens, no reason/owner/source tags.
 function retiredRiskKey(text) {
@@ -2937,8 +2953,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       // superseded: appending it would put an old color back as current.
       if (!allowReplay && type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
-        const who = signalSubjectKey(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, '').trim())
-        const newer = who && knownStatements.get('signal#history').some(h => h.date > date && signalSubjectKey(h.text) === who)
+        const history = knownStatements.get('signal#history')
+        const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
+        const newer = who && history.some(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history))
         if (newer) {
           repeatedCtx++
           if (dry) console.log(`→ stakeholders.md  skip: an older signal (${date}); a newer signal for this person is already recorded`)
@@ -3832,7 +3849,34 @@ function closeRecordChecks(eng) {
     // verified or drilled with a date; any other status blocks, an empty one too.
     const drill = l => /\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(l) &&
       (/\b(?:drill(?:ed)?|test(?:ed)?|untested|rehears\w*|verif\w*|unverified|status|pending|tbd|unknown|not run)\b/i.test(l) || /:\s*\|?\s*$/.test(l.trim()))
-    const untested = stripTemplateNoise(runbook).split('\n').filter(l => drill(l) && !drillClearlyDone(l))
+    // A drill report in the rollback.md format (## Rollback drill - <date>,
+    // then Result: PASS / FAIL / PARTIAL) is judged as one report: it passes
+    // with a date and a Result or Outcome of PASS, or a dated "rehearsed by" line.
+    const untested = []
+    let report = null
+    const endReport = () => {
+      if (report && !(report.dated && report.pass)) untested.push(report.heading)
+      report = null
+    }
+    for (const l of stripTemplateNoise(runbook).split('\n')) {
+      const t = l.trim()
+      if (/^#{1,6}\s/.test(t)) {
+        endReport()
+        if (/\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(t) && /\bdrill\b/i.test(t)) {
+          report = { heading: t, dated: /\d{4}-\d{2}-\d{2}/.test(t), pass: false }
+          continue
+        }
+      }
+      if (report) {
+        const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
+        if (field && /^date$/i.test(field[1]) && /\d{4}-\d{2}-\d{2}/.test(field[2])) report.dated = true
+        else if (field) report.pass = /^pass(?:ed)?\b/i.test(field[2].trim()) && !/\//.test(field[2]) && !/\b(?:fail|partial)\b/i.test(field[2])
+        else if (/\brehearsed by\b/i.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)) { report.pass = true; report.dated = true }
+        continue
+      }
+      if (drill(l) && !drillClearlyDone(l)) untested.push(l)
+    }
+    endReport()
     if (untested.length) issues.push(`runbook.md has ${untested.length} kill switch or rollback drill line(s) not marked tested, verified or drilled with a date - rehearse it with the receiving team before close`)
   }
   return { issues, hints }
@@ -3844,7 +3888,8 @@ function closeRecordChecks(eng) {
 function accessClearlyRevoked(text) {
   const t = String(text || '')
   if (!/\b(?:revoked|removed|closed|deleted|disabled|deactivated)\b/i.test(t)) return false
-  if (/\b(?:not|unrevoked|requested|request|awaiting|pending|still|to be|will be|planned|scheduled)\b/i.test(t)) return false
+  // A word for a current open state wins over a past revocation in the same cell.
+  if (/\b(?:active|open|enabled|re-?enabled|not|unrevoked|requested|request|awaiting|pending|still|to be|will be|planned|scheduled)\b/i.test(t)) return false
   return /\d{4}-\d{2}-\d{2}/.test(t) || /\[source:|\b(?:check|verified|confirmed|fails?|denied|401|403)\b/i.test(t)
 }
 function drillClearlyDone(line) {

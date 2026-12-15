@@ -905,6 +905,50 @@ test('a replay does not append an older signal over a newer one for the same per
   assert.doesNotMatch(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara Lin liked the demo/)
 })
 
+test('an older signal for a different person with the same first name is still recorded', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Mara Lin worried about budget', '--signal', 'red']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'date: 2026-11-12\ncontact: Mara Okafor liked the demo [signal:green] [source: demo call, 2026-11-12]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara Okafor liked the demo/)
+  assert.equal(f.run(['log', 'contact', 'Mara Okafor asked for the export', '--signal', 'amber']).status, 0)
+  const bare = path.join(f.cwd, 'bare.md')
+  fs.writeFileSync(bare, 'date: 2026-11-13\ncontact: Mara approved the scope [signal:green] [source: call, 2026-11-13]\n')
+  assert.equal(f.run(['debrief', bare]).status, 0)
+  assert.match(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara approved the scope/)
+})
+
+test('close keeps an access row open when its status says active beside a past revocation', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Who revokes | Status |\n|---|---|---|\n| Prod API key | Mei Chen | Active (revoked 2026-11-01, then granted again) |\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 access or grant row\(s\) in handoff\.md still open/)
+})
+
+test('close accepts a passing rollback drill report in the rollback.md format', t => {
+  const f = fixture(t)
+  const report = result => [
+    '# Runbook', '',
+    '## Rollback drill - 2026-12-10',
+    'Change: nightly invoice match v2',
+    'Environment: staging',
+    'Rollback method: feature flag off, then code revert',
+    'Time to rollback: 2:40',
+    `Result: ${result}`, '',
+    'What worked:',
+    '- Code revert completed in 45s',
+    '- Feature flag disabled correctly', '',
+    "What didn't:",
+    '- Cache took 3 minutes to invalidate (stale data served)', '',
+    'Actions before production deploy:',
+    '- [ ] Add cache-bust step to rollback procedure', '',
+  ].join('\n')
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), report('PASS'))
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), report('FAIL'))
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\)/)
+})
+
 test('a date: line under a heading sets the meeting date', t => {
   const f = fixture(t)
   const notes = path.join(f.cwd, 'notes.md')

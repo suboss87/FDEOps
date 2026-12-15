@@ -74,4 +74,4 @@ Sections shown as core steps here: Checkpoint. Read [the full method](references
 
 Read [the full method](references/close.md) for: Method; Worked example.
 
-Supporting references, included in this skill; load one only when the task needs it: [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [runbook](references/runbook.md), [verification](references/verification.md).
+Supporting references, included in this skill; load one only when the task needs it: [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [rollback](references/rollback.md), [runbook](references/runbook.md), [verification](references/verification.md).
