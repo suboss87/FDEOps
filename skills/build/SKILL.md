@@ -22,9 +22,9 @@ An implemented change with verification evidence. Apply this discipline during o
 
 Build the smallest complete change that demonstrates the agreed customer outcome through the real entry point.
 
-**Use when:** agreed behavior needs implementation in a new or existing repository. Use [debug](references/debug.md) for broken behavior and [integrate](references/integrate.md) for a system boundary.
+**Use when:** agreed behavior needs implementation in a new or existing repository.
 
-Follow [task context](references/task-context.md). Supplied permitted context or an existing engagement record can provide the contract; do not initialize `.fde/` merely to write code.
+Follow [task context](references/task-context.md).
 
 ## Understand the repository and outcome
 
@@ -36,7 +36,7 @@ State the observable outcome, constraints, and acceptance checks, reusing agreed
 
 ## Build one complete slice
 
-Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes.
+Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes. For an AI path, put the controls in code, not in the prompt: an allow-list of actions, validated inputs and outputs, rate and cost limits, and a supported way to switch the AI path off.
 
 Use existing services, fixtures, validation, and repository conventions before adding alternatives. Limit cleanup to making the changed path understandable. For dependency changes, inspect the package source, requested version, lockfile changes, and install-script policy before executing package code. Use the approved package manager and bootstrap controls; do not blanket-enable scripts or include unrelated upgrades.
 
@@ -63,6 +63,8 @@ Inspect the final diff against the agreed outcome. Update affected existing docu
 | The change grows past the agreed slice | Ship the slice and log the rest as new scope. |
 
 ## More in the method
+
+Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/build.md) for their detail.
 
 Read [the full method](references/build.md) for: Completion.
 

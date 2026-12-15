@@ -26,23 +26,47 @@ A stakeholder map with decision rights and unknowns. Apply this discipline durin
 
 Titles, influence and responsiveness can help you find the right conversation. They do not establish approval authority or explain someone's motives.
 
-## Method (you do this work)
+## Method (you do this work) (core steps)
 
-**1. Resolve the decisions in front of you.** Reuse the customer's existing agreement, delegation or decision process. For each relevant decision, identify who or what can decide, the scope of that right, its source, and whether it is confirmed, proposed, disputed or unknown. Distinguish budget/scope approval, data/AI-policy approval, release authority, customer acceptance, and operating/recovery responsibility when they differ. Do not require separate people or a full matrix for a routine decision already covered by confirmed authority.
+**1. Resolve the decisions in front of you.** Reuse the customer's existing agreement, delegation or decision process.
 
-A sponsor naming an operating team is a proposal until that team accepts responsibility. If accounts conflict, record both attributed positions and the unresolved decision; ask the applicable authority to resolve it. Do not choose an owner from seniority, authorship, repository access or silence. Continue authorized work that does not depend on the disputed right.
+A sponsor naming an operating team is a proposal until that team accepts responsibility.
 
-**2. Understand participation.** Identify the sponsor, people helping the work, access/process owners, people raising concerns, and required participants not yet consulted. One person may fill several roles; none must exist merely to complete a taxonomy. Capture their stated concerns and useful knowledge. Opposition may identify a real defect or unaccepted obligation. Being absent does not prove hidden authority or disengagement.
+**2. Understand participation.** Identify the sponsor, people helping the work, access/process owners, people raising concerns, and required participants not yet consulted.
 
-**3. Track observable changes.** Compare communication and decisions with the agreed cadence and the person's usual pattern. A delayed reply, shortened meeting or new participant may merit a check; holidays, workload, delegation and scheduling are alternative explanations to escalation. Record the observation separately from any hypothesis. Use green/amber/red only when supported by attributed evidence and its effect on the work; do not derive motives or authority from a color.
+**3. Track observable changes.** Compare communication and decisions with the agreed cadence and the person's usual pattern.
 
-Choose follow-up timing from the decision deadline and potential impact. An imminent release with a missing owner warrants prompt resolution; an ordinary delayed reply does not have an automatic 48-hour escalation clock. Offer a neutral question such as “Has anything changed in the decision or timing we should account for?” Messages and outreach still require authorization.
+Choose follow-up timing from the decision deadline and potential impact.
 
-**4. Learn from the existing team.** Ask what they tried, what constraints remain and what they expect to own. Use established terminology and credit actual contributions. Do not assume the team was passed over, resents outside help, or knows every cause. Verify consequential technical claims through the relevant evidence.
+**4. Learn from the existing team.** Ask what they tried, what constraints remain and what they expect to own.
 
-**5. Prepare the decision conversation.** For a decision involving several parties, identify unresolved questions, relevant decision rights and needed evidence. Address dependencies in a useful order through existing channels. Record stated objections faithfully; label any possible motivation as an unverified hypothesis only when it matters to the next action. A short pre-mortem can ask “What missing evidence or unresolved responsibility could prevent this decision?” It must not invent an opponent or predict agreement.
+**5. Prepare the decision conversation.** For a decision involving several parties, identify unresolved questions, relevant decision rights and needed evidence.
 
-**6. Keep identities consistent.** Use one confirmed spelling per person across the table and contact records. `fde doctor` can flag possible identity clusters; verify that they are the same person before consolidating. Do not erase historical evidence to tidy the display.
+**6. Keep identities consistent.** Use one confirmed spelling per person across the table and contact records.
+
+## Artifact
+
+Return the relevant decision rights directly, or update the existing `stakeholders.md` under the confirmed record rules. Link an existing authoritative record instead of duplicating its full contents.
+
+```markdown
+| Decision / responsibility | Person or mechanism | Scope | Source | Status / next action |
+|---------------------------|---------------------|-------|--------|----------------------|
+| <relevant decision> | <confirmed person/mechanism or unknown> | <system, environment, limit> | <actual agreement/policy/reference> | <confirmed / proposed / disputed / unknown; next step> |
+```
+
+Keep a compact participation/signal table where it helps:
+
+```markdown
+| Who | Role | Signal | Last evidence | Notes |
+|-----|------|--------|---------------|-------|
+| <name> | <observed role> | <supported signal or unknown> | <source and date> | <stated concern / unresolved question> |
+```
+
+Preserve the existing `## Signal history` section and its dated `[signal:...]` entries. CLI status, receipts and dashboard read that history; changing the display table alone does not update those signals. Use the existing confirmed contact/debrief workflow for signal changes. Never delete or overwrite history while refreshing the tables.
+
+## Checkpoint
+
+State the decision that can proceed under confirmed authority and any dependent action still blocked by an unknown or disputed right. Name who accepts the result of the work that proceeds, or state that the acceptance owner is unknown. Mark a signal that rests on one event as a single observation. Include material observed changes and the next evidence or conversation needed. If nothing relevant changed, reuse the map; no calendar interval alone requires a new review.
 
 ## Principles
 
@@ -62,4 +86,6 @@ Choose follow-up timing from the decision deadline and potential impact. An immi
 
 ## More in the method
 
-Read [the full method](references/who-decides.md) for: Artifact; Checkpoint; Worked example.
+Sections shown as core steps here: Method (you do this work). Read [the full method](references/who-decides.md) for their detail.
+
+Read [the full method](references/who-decides.md) for: Worked example.

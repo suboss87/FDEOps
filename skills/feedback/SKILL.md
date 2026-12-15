@@ -53,6 +53,8 @@ Ask a focused follow-up only if missing attribution or rationale materially chan
 
 Cross-client reuse requires an explicitly approved generalization exported to a user-chosen destination, permitted by the source customer's data policy.
 
+**7. Product signal.** When the gap is in your own company's product (a missing feature, a workaround you built, a limit that blocked the customer), write one product signal: what the customer needed, the workaround, how often it happens, and what it cost.
+
 A pattern learned twice is a process failure.
 
 ## Tag the customization
@@ -65,9 +67,9 @@ Tag each customization built in the engagement: `one-off` (this customer only), 
 
 **`retrospectives/YYYY-MM-DD-<engagement>.md`** - reference to which patterns were extracted from this engagement.
 
-## Checkpoint
+## Checkpoint (core steps)
 
-Present the extracted patterns to the FDE: "From this engagement, I've identified N patterns worth encoding. The highest-value one is <name> because <it will apply to future engagements in these situations>." Confirm the pattern is accurate - the FDE's field judgment outranks the analysis.
+Present the extracted patterns to the FDE.
 
 ## Principles
 
@@ -87,4 +89,4 @@ Present the extracted patterns to the FDE: "From this engagement, I've identifie
 
 ## More in the method
 
-Sections shown as core steps here: Method (you do this work). Read [the full method](references/encode-pattern.md) for their detail.
+Sections shown as core steps here: Method (you do this work); Checkpoint. Read [the full method](references/encode-pattern.md) for their detail.

@@ -16,7 +16,7 @@ State the observable outcome, constraints, and acceptance checks, reusing agreed
 
 ## Build one complete slice
 
-Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes.
+Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes. For an AI path, put the controls in code, not in the prompt: an allow-list of actions, validated inputs and outputs, rate and cost limits, and a supported way to switch the AI path off.
 
 Use existing services, fixtures, validation, and repository conventions before adding alternatives. Limit cleanup to making the changed path understandable. For dependency changes, inspect the package source, requested version, lockfile changes, and install-script policy before executing package code. Use the approved package manager and bootstrap controls; do not blanket-enable scripts or include unrelated upgrades.
 

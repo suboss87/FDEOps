@@ -62,6 +62,8 @@ Signal: <existing alert or check>
 Meaning: <known interpretation>
 Response: <authorized action and when to escalate>
 
+For an AI path, add a short operating loop: who checks a sample of live outputs and how often; what normal output looks like, so drift is visible; which signal restores full human review; how to switch the AI path off with the supported fallback; and that each production failure becomes a regression case before its fix ships (see the evaluate method). Mark any part of the loop that nobody owns as an open readiness gap.
+
 ## Open readiness gaps
 Missing evidence, owner to confirm, and proposed next check.
 ```
@@ -70,21 +72,21 @@ Do not pad the document with an arbitrary number of failures, contacts or comman
 
 For AI components, include relevant model and configuration versions, evaluation checks, failure limits and the supported way to pause actions. Do not assume retraining or autonomous operation is required.
 
-## Verify when requested
+## Verify when requested (core steps)
 
-Select checks based on the system's actual consequences. For example, the receiving operator may demonstrate normal operation, diagnose a known failure, or recover a failed release in a permitted test environment.
+Select checks based on the system's actual consequences.
 
-When readiness depends on a failure signal, follow the [operator-response evidence check](references/verification.md#operator-response). A draft can mark it untested; configuration alone does not prove delivery or response.
+When readiness depends on a failure signal, follow the [operator-response evidence check](references/verification.md#operator-response).
 
-Record each critical capability separately as verified, failed or untested, with evidence. A successful walkthrough cannot compensate for an untested recovery path. Avoid an averaged confidence score that hides a critical gap.
+Record each critical capability separately as verified, failed or untested, with evidence.
 
-If a procedure fails, correct the guide or system within scope and repeat the affected check. If verification is unavailable, deliver the draft with its limits and propose the next check; do not claim the handoff complete or indefinitely extend the engagement yourself.
+If a procedure fails, correct the guide or system within scope and repeat the affected check.
 
-## Deliver and retain ownership boundaries (core steps)
+## Deliver and retain ownership boundaries
 
-Return the guide, its verification status and any remaining operating decisions.
+Return the guide, its verification status and any remaining operating decisions. Save it to the requested location. In a bound engagement, propose updates to `handoff.md` and relevant current-state records under their confirmation rules.
 
-Access changes, exports of customer records, sponsor messages and closure decisions require their own authorization.
+Access changes, exports of customer records, sponsor messages and closure decisions require their own authorization. A request for a runbook does not authorize these actions. Transfer only the material the recipient is entitled to receive.
 
 ## Principles
 
@@ -104,6 +106,6 @@ Access changes, exports of customer records, sponsor messages and closure decisi
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first); Deliver and retain ownership boundaries. Read [the full method](references/runbook.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Verify when requested. Read [the full method](references/runbook.md) for their detail.
 
 Supporting references, included in this skill; load one only when the task needs it: [close](references/close.md), [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [verification](references/verification.md).

@@ -17,6 +17,7 @@ Then check - probe ONLY if it prevents a bad start:
 1. **Deadline and scope.** Ask about timing only when it changes the next action: "What result is needed by when?" Use uncertainty, dependencies, risk and access to choose the necessary structure; duration alone does not decide it.
 2. **Existing context.** If `.fde/` already exists → one line: "There's existing engagement memory here. Continuing this or starting fresh?"
 3. **Access.** If the FDE is about to start work → one line: "Got repo and environment access sorted, or is that still pending?"
+4. **Fit.** If the brief has no reachable user, no one who can accept a result, or no permitted path to the data, say so before planning. Propose the smallest discovery step that settles it; if it cannot be settled, recommend declining or reshaping the work.
 
 State your read, let the FDE correct, then land.
 
