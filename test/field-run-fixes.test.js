@@ -39,6 +39,55 @@ test('one undo removes every entry of the last debrief', t => {
   assert.equal(f.run(['log', '--undo']).status, 1)
 })
 
+test('undo restores the next action a debrief replaced', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: FIRST_ACTION\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  fs.writeFileSync(notes, 'next: SECOND_ACTION\nPlain SECOND_LINE.\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('context.md'), /SECOND_ACTION/)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.match(f.read('context.md'), /FIRST_ACTION/)
+  assert.doesNotMatch(f.read('context.md'), /SECOND_ACTION|SECOND_LINE/)
+})
+
+test('a repeated line from an earlier debrief stays after undo', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Plain SAME_LINE.\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  fs.writeFileSync(notes, 'Plain SAME_LINE.\n')
+  assert.equal(f.run(['debrief', '--smart', notes, '--allow-replay']).status, 0); assert.equal(f.run(['debrief', '--apply', '--allow-replay']).status, 0)
+  const before = f.read('context.md').split('SAME_LINE').length - 1
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.read('context.md').split('SAME_LINE').length - 1, before - 1)
+})
+
+test('undo refuses when a record changed after the debrief', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: KEEP_D [source: m 2026-12-15]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  fs.appendFileSync(path.join(f.eng, 'decisions.md'), '\nHAND_EDIT\n')
+  const undo = f.run(['log', '--undo'])
+  assert.equal(undo.status, 1); assert.match(undo.stderr, /changed after it/)
+  assert.match(f.read('decisions.md'), /HAND_EDIT/)
+})
+
+test('a failed debrief keeps the undo record of the last write', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'LOGGED_D [source: m 2026-12-15]']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: DEBRIEF_D [source: m 2026-12-15]\nrisk: DEBRIEF_R [source: m 2026-12-15]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'risks.md.lock'), 'other writer')
+  assert.equal(f.run(['debrief', '--apply']).status, 1)
+  fs.unlinkSync(path.join(f.eng, 'risks.md.lock'))
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('decisions.md'), /LOGGED_D|DEBRIEF_D/)
+})
+
 test('the FDE AI tool policy alone does not put AI in the shipped product', t => {
   const f = fixture(t)
   fs.appendFileSync(path.join(f.eng, 'trust-profile.md'), '\n## AI policy\nStatus: permitted-with-review (repo only)\nSource: Mara, 2026-12-15\n')
