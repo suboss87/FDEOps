@@ -1,4 +1,5 @@
 'use strict'
+const { clipAliasSafe } = require('./context')
 
 function createTrustApi(deps) {
   const {
@@ -138,7 +139,7 @@ function createTrustApi(deps) {
     const body = sectionBody(ctx, 'Next action', { lastNonEmpty: true })
     for (const raw of body.split('\n')) {
       const t = raw.trim().replace(/^[-*]\s+/, '')
-      if (t) return maskDisplay(t).slice(0, 120)
+      if (t) return clipAliasSafe(maskDisplay(t), 120)
     }
     return ''
   }
@@ -180,7 +181,7 @@ function createTrustApi(deps) {
       trustReason = mem.warn
     } else if (worst) {
       trust = worst.sig === 'red' ? 'RED' : worst.sig
-      trustReason = maskDisplay(worst.text || '').slice(0, 80)
+      trustReason = clipAliasSafe(maskDisplay(worst.text || ''), 80)
       if (worst.date) {
         signalAge = Math.max(0, Math.floor((Date.now() - Date.parse(worst.date)) / 86400000))
         stale = signalAge > 21
@@ -195,7 +196,7 @@ function createTrustApi(deps) {
       trust = sLines.some(l => /\bred\b/i.test(l)) ? 'RED'
         : sLines.some(l => /amber|gone quiet|routing around|escalat/i.test(l)) ? 'amber' : 'new'
     }
-    const topRisk = maskDisplay((extractRisks(eng)[0]?.text || '').replace(/\s+/g, ' ').trim()).slice(0, 80)
+    const topRisk = clipAliasSafe(maskDisplay((extractRisks(eng)[0]?.text || '').replace(/\s+/g, ' ').trim()), 80)
     // Prefer trust trigger / memory warn over a random risk line; always keep mem.warn available
     const reason = (trustReason || mem.warn) ? (trustReason || mem.warn) : topRisk
     // What the triage line is actually quoting. A risk bullet printed under

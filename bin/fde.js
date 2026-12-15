@@ -59,6 +59,8 @@ function portfolioView(args) {
   if (args.includes('--all') && args.includes('--current')) throw new Error('Choose --all or --current, not both.')
   return args.includes('--all') || (!args.includes('--current') && preferences.view === 'portfolio')
 }
+// Display cuts keep masking aliases whole ([[term:...]] is a protocol token).
+const clipLine = (text, chars) => context.clipAliasSafe(text, chars)
 function maskDisplay(text) {
   return ['dashboard', 'vault'].includes(process.argv[2]) && preferences.privacy !== 'reports' ? String(text) : masking.mask(text)
 }
@@ -155,7 +157,7 @@ function grepFiles(files, regex, cap) {
     try { text = fs.readFileSync(f, 'utf8') } catch (_) { continue }
     const lines = text.split('\n')
     for (let i = 0; i < lines.length && hits.length < cap; i++) {
-      if (regex.test(lines[i])) hits.push({ file: path.relative(process.cwd(), f), line: i + 1, text: maskDisplay(lines[i].trim()).slice(0, 120) })
+      if (regex.test(lines[i])) hits.push({ file: path.relative(process.cwd(), f), line: i + 1, text: clipLine(maskDisplay(lines[i].trim()), 120) })
     }
   }
   return hits
@@ -668,10 +670,27 @@ function readOwner(eng) {
   return null
 }
 
+// Older versions filled .owner from the OS login (`name: <login>`,
+// `email: <login>@local`) when git had no identity. That form was never chosen
+// by anyone, so it is replaced; an owner someone set stays as it is.
+function isAutoLoginOwner(o) {
+  let login = ''
+  try { login = os.userInfo().username } catch (_) {}
+  const logins = [process.env.USER, process.env.LOGNAME, process.env.USERNAME, login].filter(Boolean)
+  return logins.includes(o.name) && o.email === `${o.name.replace(/\s+/g, '.').toLowerCase()}@local`
+}
+
 function writeOwnerIfMissing(eng) {
-  if (readOwner(eng)) return readOwner(eng)
-  const name = sh('git config user.name') || process.env.USER || process.env.LOGNAME || 'fde'
+  const current = readOwner(eng)
+  let chosen = false
+  try { chosen = /^source:\s*owner set\s*$/m.test(fs.readFileSync(path.join(eng, OWNER_FILE), 'utf8')) } catch (_) {}
+  if (current && (chosen || !isAutoLoginOwner(current))) return current
+  // Only an identity the FDE configured (git user.name / user.email, or
+  // `fde owner set`). The OS login is not consent to name someone in a
+  // customer record, so without a configured name the label is neutral.
+  const name = sh('git config user.name') || 'fde'
   const email = sh('git config user.email') || `${String(name).replace(/\s+/g, '.').toLowerCase()}@local`
+  if (current && current.name === name && current.email === email) return current
   const body = `name: ${name}\nemail: ${email}\n`
   try {
     withFileLock(path.join(eng, OWNER_FILE), () => {
@@ -1003,12 +1022,14 @@ function detectOverlay(eng) {
 // HTML. Stops at the first non-table line once the table has started, so a
 // prose section (e.g. risks.md's "## Retired") after the table is never
 // swept in as rows.
+// Split on unescaped pipes only, then unescape: a ledger full of "40% \| p95"
+// otherwise shifts every later cell and the table reads as a different table.
+const tableCells = r => r.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '')
+  .split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim())
+const isTableSep = r => r.includes('-') && /^\|?[\s:|-]+\|?$/.test(r.trim())
 function parseMdTable(md) {
-  // Split on unescaped pipes only, then unescape: a ledger full of "40% \| p95"
-  // otherwise shifts every later cell and the table reads as a different table.
-  const cells = r => r.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '')
-    .split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim())
-  const isSep = r => r.includes('-') && /^\|?[\s:|-]+\|?$/.test(r.trim())
+  const cells = tableCells
+  const isSep = isTableSep
   let headers = null
   const rows = []
   for (const raw of md.split('\n')) {
@@ -1025,6 +1046,58 @@ function parseMdTable(md) {
   return headers ? { headers, rows } : null
 }
 function colIndex(headers, rx) { return headers.findIndex(h => rx.test(h)) }
+// Every pipe table in the file, in order. A redacted line inside a table stays
+// part of that table, as in parseMdTable.
+function parseMdTables(md) {
+  const tables = []
+  let block = []
+  const flush = () => { if (block.length) { const t = parseMdTable(block.join('\n')); if (t) tables.push(t) } block = [] }
+  for (const raw of String(md || '').split('\n')) {
+    const t = raw.trim()
+    if (/^\|.*\|/.test(t) || (block.length && t === PRIVATE_MARKER)) block.push(raw)
+    else flush()
+  }
+  flush()
+  return tables
+}
+// Line index → source for table rows whose table has a Source column. A row
+// like `| Use X | Mara | kickoff 2026-12-10 |` under a Source header is as
+// sourced as an inline [source: ...] tag; tbd / unknown / - stay a claim.
+function tableRowSources(md) {
+  const out = new Map()
+  let headers = null
+  String(md || '').split('\n').forEach((raw, i) => {
+    const t = raw.trim()
+    if (t === PRIVATE_MARKER) return
+    if (!/^\|.*\|/.test(t)) { headers = null; return }
+    if (isTableSep(t)) return
+    if (!headers) { headers = tableCells(t); return }
+    const at = colIndex(headers, /^sources?$/i)
+    if (at === -1) return
+    const ref = sourceReference(`[source: ${(tableCells(t)[at] || '').replace(/[\]\n]/g, ' ')}]`)
+    if (ref && !/^<.*>$/.test(ref)) out.set(i, ref)
+  })
+  return out
+}
+// People rows from stakeholders.md. who-decides puts a decision-rights table
+// above the people table, so the first table is not always the people table:
+// read every table with a Name/Who column and a Role column, and fall back to
+// tables with only a Name/Who column when no table has both.
+function stakeholderRows(md) {
+  const tables = parseMdTables(md).filter(t => colIndex(t.headers, /name|who/i) !== -1)
+  const withRole = tables.filter(t => colIndex(t.headers, /^role$/i) !== -1)
+  const rows = []
+  for (const { headers, rows: body } of withRole.length ? withRole : tables) {
+    const idx = { name: colIndex(headers, /name|who/i), role: colIndex(headers, /^role$/i), stance: colIndex(headers, /stance|signal/i), note: colIndex(headers, /notes?/i) }
+    for (const cs of body) {
+      const name = (cs[idx.name] || '').trim()
+      if (!name) continue
+      const cell = key => idx[key] === -1 ? '' : (cs[idx[key]] || '').trim()
+      rows.push({ name, role: cell('role'), stance: cell('stance'), note: cell('note') })
+    }
+  }
+  return rows
+}
 
 const {
   personFromSignalText,
@@ -1034,6 +1107,7 @@ const {
   computeSignals,
   resumeTriage,
   countOpenRisks,
+  parsePhase,
 } = createTrustApi({
   fs, path, readClean, readEng, parseMdTable, sectionBody, SIGNAL_LEDGER, memoryDirtyManual,
   stripTemplateNoise, stripLegendLines, extractRisks, maskDisplay,
@@ -1087,42 +1161,26 @@ function displayNameFromSignalText(text) {
 // Signal history / .signal-ledger (the common log-shaped path after debrief).
 function extractStakeholders(eng) {
   const md = readClean(eng, 'stakeholders.md')
-  const table = parseMdTable(md)
   const history = parseSignalHistoryEntries(eng)
   const byKey = new Map()
 
-  if (table) {
-    const { headers, rows } = table
-    const nameIdx = colIndex(headers, /name|who/i)
-    if (nameIdx !== -1) {
-      const roleIdx = colIndex(headers, /^role$/i)
-      const stanceIdx = colIndex(headers, /stance|signal/i)
-      const notesIdx = colIndex(headers, /notes?/i)
-      for (const cs of rows) {
-        const name = (cs[nameIdx] || '').trim()
-        if (!name) continue
-        const role = roleIdx !== -1 ? (cs[roleIdx] || '').trim() : ''
-        const stance = stanceIdx !== -1 ? (cs[stanceIdx] || '').trim() : ''
-        const note = notesIdx !== -1 ? (cs[notesIdx] || '').trim() : ''
-        const words = name.replace(/\([^)]*\)/g, '').split(/\s+/).filter(w => w && !/^(dr|mr|mrs|ms)\.?$/i.test(w))
-        const nameKey = signalSubjectKey(name)
-        let signal = null, matchedDate = null
-        if (nameKey) {
-          for (const h of history) {
-            if (signalSubjectKey(h.text) === nameKey && (!matchedDate || h.date >= matchedDate)) {
-              signal = h.signal; matchedDate = h.date
-            }
-          }
+  for (const { name, role, stance, note } of stakeholderRows(md)) {
+    const nameKey = signalSubjectKey(name)
+    let signal = null, matchedDate = null
+    if (nameKey) {
+      for (const h of history) {
+        if (signalSubjectKey(h.text) === nameKey && (!matchedDate || h.date >= matchedDate)) {
+          signal = h.signal; matchedDate = h.date
         }
-        if (!signal) {
-          const s = stance.toLowerCase()
-          signal = /champion|steady|\bgreen\b/.test(s) ? 'green'
-            : /resistant|hostile|blocker|\bred\b/.test(s) ? 'red'
-            : 'amber'
-        }
-        byKey.set(signalSubjectKey(name), { name, role, note, signal, source: 'table' })
       }
     }
+    if (!signal) {
+      const s = stance.toLowerCase()
+      signal = /champion|steady|\bgreen\b/.test(s) ? 'green'
+        : /resistant|hostile|blocker|\bred\b/.test(s) ? 'red'
+        : 'amber'
+    }
+    byKey.set(nameKey, { name, role, note, signal, source: 'table' })
   }
 
   // Latest signal per subject; fill gaps when the FDE never filled the table.
@@ -1135,14 +1193,14 @@ function extractStakeholders(eng) {
   for (const [key, h] of latest) {
     if (byKey.has(key)) {
       const cur = byKey.get(key)
-      byKey.set(key, { ...cur, signal: h.signal, note: cur.note || maskDisplay(h.text).slice(0, 80) })
+      byKey.set(key, { ...cur, signal: h.signal, note: cur.note || clipLine(maskDisplay(h.text), 80) })
     } else {
       const name = displayNameFromSignalText(h.text)
       if (!name || isSignalNameNoise(name)) continue
       byKey.set(key, {
         name,
         role: '',
-        note: maskDisplay(h.text).slice(0, 80),
+        note: clipLine(maskDisplay(h.text), 80),
         signal: h.signal,
         source: 'signal',
       })
@@ -1628,12 +1686,27 @@ function cmdLog(args) {
       console.error(`usage: fde log phase <${PHASES.join('|')}>`)
       process.exit(1)
     }
+    // Entering plan (or jumping past it, or returning to it to replan) with a
+    // CRITICAL assumption still OPEN.
+    const LATE = ['plan', 'ship', 'outcome', 'close']
+    const current = parsePhase(readClean(eng, 'context.md'))
+    const gated = (LATE.includes(phase) && !LATE.includes(current)) || (phase === 'plan' && current !== 'plan')
+    const blocking = gated ? openCriticalAssumptions(eng) : []
+    if (blocking.length && !force) {
+      console.error(
+        `refused: ${blocking.length} CRITICAL assumption(s) still OPEN in assumptions.md block ${phase}:\n` +
+        blocking.map(a => `  - ${clipLine(masking.mask(a), 120)}`).join('\n') + '\n' +
+        'Test them (or mark them TESTING / PARKED with a reason), or pass --force if moving on is intentional.'
+      )
+      process.exit(1)
+    }
+    if (blocking.length) console.error(`warning: moving to ${phase} with ${blocking.length} CRITICAL assumption(s) still OPEN (--force)`)
     const hash = setContextPhase(eng, phase)
     console.log(`phase → ${phase}${PHASE_ALIASES[requested] ? ` (${requested} is the older name for ${phase})` : ''}${hash ? ` @${hash}` : ''}`)
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       fde log risk --retire <text>\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text>\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -1661,6 +1734,8 @@ function cmdLog(args) {
   console.log(`logged → ${LOG_FILES[type]}${signal ? ` (signal:${signal})` : ''}${hash ? ` @${hash}` : ''}`)
   if (type === 'decision' && !hasSource(text)) {
     console.log('note: no source found, so this decision counts as a claim. Add where it was decided: [source: kickoff 2026-10-20], a PR reference or a URL.')
+  } else if (!hasSource(text)) {
+    console.log(`  note: no source found, so this ${type} entry counts as a claim. Add where it came from: [source: who, date], a PR reference or a URL.`)
   }
   // A dated bullet is a note; the ship gate reads the ledger. Say what this did
   // NOT do, once, so promised→measured→accepted does not quietly stay unassembled.
@@ -1670,6 +1745,20 @@ function cmdLog(args) {
   if (type === 'contact' && !signal) {
     console.log('  note: no --signal, so trust is unchanged - prep and status show people who carry a signal.')
   }
+}
+
+// assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
+function openCriticalAssumptions(eng) {
+  const out = []
+  for (const t of parseMdTables(stripTemplateNoise(readClean(eng, 'assumptions.md')))) {
+    const idx = { text: colIndex(t.headers, /^assumption$/i), blast: colIndex(t.headers, /blast/i), status: colIndex(t.headers, /^status$/i) }
+    if (Object.values(idx).includes(-1)) continue
+    for (const row of t.rows) {
+      const text = (row[idx.text] || '').trim()
+      if (text && /\bCRITICAL\b/i.test(row[idx.blast] || '') && /\bopen\b/i.test(row[idx.status] || '')) out.push(text)
+    }
+  }
+  return out
 }
 
 function setContextPhase(eng, phase) {
@@ -1946,7 +2035,7 @@ function previewLine(text, max = 240) {
   text = masking.mask(text)
   const t = String(text || '').replace(/\s+/g, ' ').trim()
   if (t.length <= max) return t
-  return `${t.slice(0, max)}… (${t.length} chars)`
+  return `${clipLine(t, max)}… (${t.length} chars)`
 }
 
 function writeProposal(eng, text, { replace = false, locked = false } = {}) {
@@ -2716,15 +2805,17 @@ function cmdReceipts(args) {
       for (let line = entry.line; line < entry.line + entry.text.split('\n').length; line++) decisionSources.set(line, entry)
     }
     const seenEntries = new Set()
+    const rowSources = tableRowSources(document)
     document.split('\n').forEach((line, i) => {
       if (!line.toLowerCase().includes(term.toLowerCase())) return
       const entry = decisionSources.get(i + 1)
       if (entry && seenEntries.has(entry.line)) return
       if (entry) seenEntries.add(entry.line)
       const sourceText = entry ? entry.text : line
-      const source = sourceReference(sourceText)
+      const inline = sourceReference(sourceText)
+      const source = inline || (entry ? '' : rowSources.get(i) || '')
       if (!source && scaffold.has(line.trim())) return
-      const sources = sourceReferences(sourceText)
+      const sources = inline ? sourceReferences(sourceText) : source ? [source] : []
       const attribution = masking.mask(sources.join('; '))
       const displayed = Buffer.byteLength(attribution) <= 320 ? attribution : context.clipMaskedUtf8(attribution, 240) + '… [sources truncated; use fde recall]'
       // The attribution is appended once below, so drop inline tags from the excerpt.
@@ -2938,7 +3029,7 @@ function cmdOwner(args) {
     const name = args.slice(2).join(' ') || email.split('@')[0]
     ensureMemoryGit(eng)
     withFileLock(path.join(eng, OWNER_FILE), () => {
-      atomicWriteFile(path.join(eng, OWNER_FILE), `name: ${name}\nemail: ${email}\n`)
+      atomicWriteFile(path.join(eng, OWNER_FILE), `name: ${name}\nemail: ${email}\nsource: owner set\n`)
     })
     const hash = commitMemory(eng, 'owner set', { files: [OWNER_FILE] })
     console.log(`owner → ${name} <${email}>${hash ? ` @${hash}` : ''}`)
@@ -3153,6 +3244,11 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
   if (unsourced.length) issues.push(`${unsourced.length} dated decision(s) remain CLAIM: source missing - add the actual meeting, transcript, email, or artifact reference; a log date is not evidence`)
   const success = readClean(eng, 'success.md')
   if (readiness || /^(plan|ship|outcome|close)$/.test(s.phase)) issues.push(...successContractIssues(success))
+  if (readiness) {
+    for (const a of openCriticalAssumptions(eng)) {
+      issues.push(`CRITICAL assumption still OPEN blocks plan: "${clipLine(maskDisplay(a), 100)}" - test it or mark it TESTING / PARKED in assumptions.md`)
+    }
+  }
   if (!firstLine(success, 80)) issues.push('success.md has no stated done-definition - fill before plan/ship')
   const ctxMd = readClean(eng, 'context.md')
   if (!sectionBody(ctxMd, 'Next action', { lastNonEmpty: true })) {
@@ -3169,21 +3265,27 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
       `phase is close with ${s.openRisks} open risk(s) - retire, hand off, or move still-live ones before calling the embed done`
     )
   }
-  if (s.phase === 'close' || s.phase === 'ship') {
-    if (!hasValueBucket(eng)) {
-      issues.push(
-        `phase is ${s.phase} with no value bucket (cost-save | risk-mitigation | revenue-uplift) in success.md or delivery value ledger`
-      )
-    }
+  if ((s.phase === 'close' || s.phase === 'ship') && !hasValueBucket(eng)) {
+    issues.push(
+      `phase is ${s.phase} with no value bucket (cost-save | risk-mitigation | revenue-uplift) in success.md or delivery value ledger`
+    )
+  }
+  // Outcome sits between ship and close: the readout is where an unaccepted
+  // number does the most harm, so the acceptance gap stays visible there too.
+  if (s.phase === 'ship' || s.phase === 'outcome' || s.phase === 'close') {
     const value = claimedValueRows(eng)
     if (value.claimed) {
       issues.push(
         `${value.claimed} value ledger row(s) measured but not accepted by anyone on the customer side${value.columnMissing ? ' (no "Accepted by" column)' : ''} - a number only we agree with is claimed, not delivered; name who signed off in delivery.md`
       )
     }
+  }
+  if (s.phase === 'close' || s.phase === 'ship') {
     if (engagementTouchesAI(eng) && !hasEvalReceipt(eng)) {
       issues.push(
-        `phase is ${s.phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close`
+        `phase is ${s.phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
+        // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
+        (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
       )
     } else if (!engagementTouchesAI(eng)) {
       const hit = workspaceAIHit(eng)
@@ -3197,7 +3299,7 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
   }
   const dupes = findDuplicateOpenRisks(eng)
   if (dupes.length) {
-    const sample = maskDisplay((dupes[0][0] || '').replace(/\s+/g, ' ').trim()).slice(0, 60)
+    const sample = clipLine(maskDisplay((dupes[0][0] || '').replace(/\s+/g, ' ').trim()), 60)
     issues.push(
       `${dupes.length} duplicate open-risk cluster(s) (e.g. "${sample}${sample.length >= 60 ? '…' : ''}") - consolidate or retire echoes in risks.md`
     )
@@ -3261,17 +3363,8 @@ function hasOperatingMapContent(eng) {
 // Near-duplicate stakeholder forms sharing a first-name key (Denise vs Denise Chen).
 function findAmbiguousStakeholders(eng) {
   const forms = []
-  const md = readClean(eng, 'stakeholders.md')
-  const table = parseMdTable(md)
-  if (table) {
-    const nameIdx = colIndex(table.headers, /name|who/i)
-    if (nameIdx !== -1) {
-      for (const row of table.rows) {
-        const name = (row[nameIdx] || '').trim()
-        if (!name || name.length < 2) continue
-        forms.push(name)
-      }
-    }
+  for (const { name } of stakeholderRows(readClean(eng, 'stakeholders.md'))) {
+    if (name.length >= 2) forms.push(name)
   }
   for (const h of parseSignalHistoryEntries(eng)) {
     const name = displayNameFromSignalText(h.text)
@@ -3480,7 +3573,7 @@ function hasEvalReceipt(eng) {
 function hygieneTriageLines(eng) {
   const issues = collectDoctorIssues(eng)
   if (!issues.length) return []
-  const top = maskDisplay(issues[0].replace(/\s+/g, ' ').trim()).slice(0, 72)
+  const top = clipLine(maskDisplay(issues[0].replace(/\s+/g, ' ').trim()), 72)
   return [
     `  hygiene: ${issues.length} issue(s) - ${top}${issues[0].length > 72 ? '…' : ''}`,
     '    → say "@fde clean up the fieldbook" when ready (agent runs fde doctor; nothing auto-rewrites), or: fde doctor',
@@ -3520,14 +3613,14 @@ function recordDigest(eng) {
   const signer = ((success.match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').trim()
   // "(none)" rather than a missing line: on session start, nobody named to sign
   // off is the fact worth seeing, not an absence to scroll past.
-  const lines = [`  signer: ${masking.mask(signer).slice(0, 110) || '(none)'}`]
+  const lines = [`  signer: ${clipLine(masking.mask(signer), 110) || '(none)'}`]
   const { rows } = parseValueLedger(eng)
   const promisedRow = [...rows].reverse().find(r => r.promised)
   if (promisedRow) {
-    lines.push(`  promised: ${masking.mask(formatValueLedgerLine(promisedRow)).slice(0, 110)}`)
+    lines.push(`  promised: ${clipLine(masking.mask(formatValueLedgerLine(promisedRow)), 110)}`)
   } else {
     const target = ((success.match(/^\*\*Baseline[^\S\n]*→[^\S\n]*target:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').trim()
-    if (target) lines.push(`  promised: ${masking.mask(target).slice(0, 110)}`)
+    if (target) lines.push(`  promised: ${clipLine(masking.mask(target), 110)}`)
   }
   const decisions = datedDecisions(readClean(eng, 'decisions.md')).slice(-2)
   for (const d of decisions) lines.push(`  decided: ${formatDecisionRecord(d.text)}; source: ${previewLine(sourceReference(d.text) || '(missing)', 100)}`)
@@ -3557,20 +3650,11 @@ function tableRecords(table, spec) {
 // One entry per table row by full name. extractStakeholders keys people by
 // first name for trust signals, so two people called Sam would collapse there.
 function graphStakeholders(eng) {
-  const table = parseMdTable(readClean(eng, 'stakeholders.md'))
   const signals = extractStakeholders(eng)
   const out = []
-  if (table) {
-    const nameIdx = colIndex(table.headers, /name|who/i)
-    const roleIdx = colIndex(table.headers, /^role$/i)
-    if (nameIdx !== -1) {
-      for (const row of table.rows) {
-        const name = String(row[nameIdx] || '').trim()
-        if (!name) continue
-        const match = signals.find(p => p.name === name)
-        out.push({ name, role: roleIdx === -1 ? '' : String(row[roleIdx] || '').trim(), signal: match ? match.signal : undefined })
-      }
-    }
+  for (const { name, role } of stakeholderRows(readClean(eng, 'stakeholders.md'))) {
+    const match = signals.find(p => p.name === name)
+    out.push({ name, role, signal: match ? match.signal : undefined })
   }
   for (const p of signals) if (p.source === 'signal' && !out.some(o => o.name === p.name)) out.push(p)
   return out
@@ -3764,12 +3848,12 @@ function cmdPrep(args) {
   const people = extractStakeholders(eng).slice(0, 8)
   console.log('\nStakeholders (table + signal history)')
   if (!people.length) console.log('  (none yet - log contacts with --signal)')
-  else people.forEach(p => console.log(`  [${p.signal}] ${p.name}${p.role ? ` - ${p.role}` : ''}${p.note ? ` · ${masking.mask(p.note).slice(0, 60)}` : ''}`))
+  else people.forEach(p => console.log(`  [${p.signal}] ${p.name}${p.role ? ` - ${p.role}` : ''}${p.note ? ` · ${clipLine(masking.mask(p.note), 60)}` : ''}`))
 
   const risks = extractRisks(eng).slice(0, 5)
   console.log('\nOpen risks (table + dated bullets)')
   if (!risks.length) console.log('  (none logged)')
-  else risks.forEach(r => console.log(`  [${r.severity}] ${masking.mask(r.text).slice(0, 100)}`))
+  else risks.forEach(r => console.log(`  [${r.severity}] ${clipLine(masking.mask(r.text), 100)}`))
 
   const success = firstLine(readClean(eng, 'success.md'), 160)
   console.log('\nSuccess looks like')
@@ -3780,7 +3864,7 @@ function cmdPrep(args) {
     .slice(-5)
   console.log('\nRecent decisions')
   if (!decisions.length) console.log('  (none logged)')
-  else decisions.forEach(l => console.log(`  ${masking.mask(l.trim()).slice(0, 120)}`))
+  else decisions.forEach(l => console.log(`  ${clipLine(masking.mask(l.trim()), 120)}`))
 
   const next = nextActionLine(readClean(eng, 'context.md'))
   console.log('\nWalk in with')
@@ -3820,7 +3904,7 @@ function cmdGarden(args) {
   }
   const dupes = findDuplicateOpenRisks(eng)
   if (dupes.length) {
-    const sample = maskDisplay((dupes[0][0] || '').replace(/\s+/g, ' ').trim()).slice(0, 50)
+    const sample = clipLine(maskDisplay((dupes[0][0] || '').replace(/\s+/g, ' ').trim()), 50)
     proposals.push({
       id: 'dedupe-risks',
       kind: 'apply',
@@ -4000,7 +4084,7 @@ function cmdStatus(args) {
       const eng = path.join(ENGAGEMENTS_ROOT, d, '.fde')
       if (!fs.existsSync(eng)) continue
       const s = computeSignals(eng)
-      const note = maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')).slice(0, 70)
+      const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
       rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
     }
   } else {
@@ -4010,7 +4094,7 @@ function cmdStatus(args) {
       process.exit(2)
     }
     const s = computeSignals(eng)
-    const note = maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')).slice(0, 70)
+    const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
     rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, valueLines: valueLedgerStatusLines(eng) })
   }
   if (!rows.length) { console.log('no engagements yet'); return }
@@ -4497,7 +4581,7 @@ function printUsage() {
   fde resume --init <name> create + bind engagement for this workspace (rebind replaces)
   fde resume --bind        show what this workspace is bound to, and what resolves
   fde triage               TRIAGE block only (hooks / Cursor session entry)
-  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text)
+  fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
   fde log risk --retire    move matching open-risk bullets to ## Retired
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close)
   fde log --undo           remove the last CLI log entry, or every entry of the last debrief

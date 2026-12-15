@@ -21,6 +21,17 @@ function clipMaskedUtf8(text, bytes) {
   const open = clipped.lastIndexOf('[[')
   return open > clipped.lastIndexOf(']]') ? clipped.slice(0, open) : clipped
 }
+// Character-count cut for display lines. Never leaves part of a [[kind:hex]]
+// alias: a cut inside one (or after a lone "[") drops back to before it.
+function clipAliasSafe(text, chars) {
+  text = String(text)
+  if (text.length <= chars) return text
+  let cut = text.slice(0, Math.max(0, chars))
+  const open = cut.lastIndexOf('[[')
+  if (open !== -1 && open > cut.lastIndexOf(']]')) cut = cut.slice(0, open)
+  else if (cut.endsWith('[') && text[cut.length] === '[') cut = cut.slice(0, -1)
+  return cut
+}
 function budgetArgs(args, defaultBytes = DEFAULT_BYTES) {
   const rest = [...args]
   let maxBytes = defaultBytes
@@ -133,4 +144,4 @@ function implementationCheckpoint(text) {
   if (active) checkpoint = body.join('\n').trim()
   return { checkpoint, remaining: retained.join('\n') }
 }
-module.exports = { DEFAULT_BYTES, clipUtf8, clipMaskedUtf8, budgetArgs, boundedSections, recallSections, implementationCheckpoint }
+module.exports = { DEFAULT_BYTES, clipUtf8, clipMaskedUtf8, clipAliasSafe, budgetArgs, boundedSections, recallSections, implementationCheckpoint }
