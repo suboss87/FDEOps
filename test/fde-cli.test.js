@@ -1747,7 +1747,7 @@ test('doctor ship/close: value bucket required; eval only when AI in scope', () 
 
   fs.writeFileSync(
     path.join(eng, 'evals.md'),
-    '# Eval pack\n**Verdict:** SHIP\n**Last run:** 2026-07-18\n| ID | Input | Expected | Result |\n|----|-------|----------|--------|\n| G1 | known FAQ | cited answer | pass |\n'
+    '# Eval pack\n**Critical fails:** 0\n**Golden:** 1/1 (threshold: 100%)\n**Verdict:** SHIP\n**Last run:** 2026-07-18\n| ID | Input | Expected | Result |\n|----|-------|----------|--------|\n| G1 | known FAQ | cited answer | pass |\n'
   )
   const aiOk = runFde(sandbox, ['doctor'])
   assert.equal(aiOk.status, 0, aiOk.stdout + aiOk.stderr)

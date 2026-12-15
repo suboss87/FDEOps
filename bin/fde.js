@@ -1140,7 +1140,11 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
     if (!/^#{1,6}\s+Retired\b/im.test(out)) out = out.replace(/\n*$/, '\n\n## Retired\n')
     const stamp = new Date().toISOString().slice(0, 10)
     // Why it left the open list, and who holds it now, travel with the line.
-    const why = [reason && `[reason: ${stripControlChars(reason).replace(/[\]\n]/g, ' ').trim()}]`, owner && `[owner: ${stripControlChars(owner).replace(/[\]\n]/g, ' ').trim()}]`].filter(Boolean).join(' ')
+    // A [source: ...] tag inside the reason or owner moves out to its own tag,
+    // and any other bracket is dropped, so every tag closes.
+    const sources = []
+    const tagText = v => stripControlChars(v).replace(/\[source:[^\]]*\]/gi, m => { sources.push(m.replace(/\s+/g, ' ')); return ' ' }).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim()
+    const why = [reason && `[reason: ${tagText(reason)}]`, owner && `[owner: ${tagText(owner)}]`, ...sources].filter(Boolean).join(' ')
     const block = retired.map(body => `- [${stamp}] (retired) ${body}${why ? ` ${why}` : ''}`).join('\n')
     out = appendUnderSection(out, 'Retired', block)
     atomicWriteFile(p, out.endsWith('\n') ? out : out + '\n')
@@ -1943,7 +1947,7 @@ function cmdLog(args) {
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -2804,13 +2808,16 @@ function recordStatementSet(eng, file) {
 }
 // "color|statement" for each record line; color is '' when the line has no
 // [signal:x] token. Used so only an exact repeat (same text, same color) skips.
-function recordSignalStatementSet(eng, file) {
+function recordSignalStatementSet(eng, file, { bare = false } = {}) {
   return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
     const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
-    return `${sig}|${normalizeStatement(text)}`
+    return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
   }))
 }
+// The statement without its [source: ...] tag: an unsourced replay of a line
+// that gained a source in review is the same statement.
+const bareStatement = value => normalizeStatement(String(value).replace(/\[source:[^\]]*\]/gi, ' '))
 // The text of each line under ## Retired in risks.md, without the retire stamp,
 // the original date/author tokens, and the reason/owner/source tags.
 function retiredRiskSet(eng) {
@@ -3149,7 +3156,13 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const primary = proposedSigner(stored)
         const other = primary && signerNameKey(primary) !== signerNameKey(who) ? bare(primary) : ''
         if (dry) {
-          console.log(other
+          // Show what apply writes: a name already on record (primary or also
+          // named) keeps its stored wording; apply leaves success.md as it is.
+          const alsoNamed = [...readClean(eng, 'success.md').matchAll(/^- also named:\s*(.+)$/gm)].map(a => a[1])
+          const onRecord = [stored, ...alsoNamed].find(n => n && signerNameKey(n) === signerNameKey(who))
+          console.log(onRecord
+            ? `→ success.md  signer stays: ${previewLine(bare(onRecord))} (already on record; success.md unchanged)`
+            : other
             ? `→ success.md  - also named: ${previewLine(who)} (signer on record stays ${previewLine(other)})`
             : `→ success.md  **Stakeholder who signs off:** ${previewLine(who)}`)
           console.log(`→ stakeholders.md  ${previewLine(`- [${date}] ${who} signs off`)}`)
@@ -3199,8 +3212,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // text and the color together: a new color on the same words is news.
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-        if (!knownStatements.has(`${LOG_FILES[type]}#signal`)) knownStatements.set(`${LOG_FILES[type]}#signal`, recordSignalStatementSet(eng, LOG_FILES[type]))
-        if (knownStatements.get(`${LOG_FILES[type]}#signal`).has(`${sig}|${normalizeStatement(plain)}`)) { repeatedCtx++; continue }
+        if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true }))
+        if (knownStatements.get(`${LOG_FILES[type]}#bare`).has(`${sig}|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
       // reopen it. --allow-replay reopens it, and the preview says so.
@@ -4076,7 +4089,9 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     )
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
     for (const b of evalReceiptBlockers(eng)) {
-      issues.push(b === 'unreadable'
+      issues.push(b === 'nonstandard'
+        ? `phase is ${phase} under a SHIP verdict but the eval receipt is not in the standard format; add 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines (see eval-pack.md), or pass --force`
+        : b === 'unreadable'
         ? `phase is ${phase} but the eval receipt shows a SHIP verdict and fde cannot read the critical-fail count - write it as a number (Critical fails: 0), or pass --force`
         : `phase is ${phase} but the eval receipt shows ${b} under a SHIP verdict - eval-pack.md allows SHIP only with zero critical fails and the agreed threshold met; fix and re-run the eval`)
     }
@@ -4182,8 +4197,8 @@ function closeRecordChecks(eng) {
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
         if (field && /^date$/i.test(field[1]) && pastDated(field[2])) report.dated = true
-        else if (field) report.pass = /^pass(?:ed)?\b/i.test(field[2].trim()) && !/\//.test(field[2]) && !/\b(?:fail|partial)\b/i.test(field[2])
-        else if (/\brehearsed by\b/i.test(t) && pastDated(t) && !NEGATED_STATUS_RE.test(t)) { report.pass = true; report.dated = true }
+        else if (field) report.pass = /^pass\s*$/i.test(field[2].replace(/\*\*|__|`/g, '').trim())
+        else if (drillClearlyDone(t)) { report.pass = true; report.dated = true }
         continue
       }
       if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t)) continue
@@ -4195,7 +4210,7 @@ function closeRecordChecks(eng) {
     }
     endReport()
     if (!passedDrill) untested.push(...plainRollback)
-    if (untested.length) issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) not marked tested, verified or drilled with a date - rehearse it with the receiving team before close`)
+    if (untested.length) issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record - rehearse it with the receiving team, then write \`${DRILL_STANDARD}\` on the line (or a rollback.md drill report with a date and Result: PASS)`)
   }
   return { issues, hints }
 }
@@ -4243,16 +4258,14 @@ function accessClearlyRevoked(text) {
   if (futureDatedOnly(t)) return false
   return pastDated(t) || /\[source:|\b(?:check|verified|confirmed|fails?|denied|401|403)\b/i.test(t)
 }
+// A drill passes only on the standard line, bold or code marks allowed, after
+// an optional label: "Kill switch: rehearsed by Mei Chen on 2026-12-14: PASS".
+// The date must not be in the future. Any other wording is untested.
+const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
 function drillClearlyDone(line) {
-  const t = String(line || '')
-  if (/\buntested\b|\bunverified\b|\bnot (?:yet )?(?:tested|verified|drilled|rehearsed|run)\b|\b(?:pending|tbd|unknown|failed)\b/i.test(t)) return false
-  // A dated test that did not pass is not a passed drill: "result: FAIL",
-  // "PARTIAL", "did not roll back". A "did not" counts only on the drill
-  // outcome; "PASS - did not lose any writes" is a pass.
-  if (/\b(?:fail|fails|failure|partial|partially)\b/i.test(t)) return false
-  if (/\bdid\s*(?:not|n't)\s+(?:pass|work|complete|succeed|finish|roll\s*back|rollback|restore|recover|revert|stop|switch|turn|cut|trigger|fire|run|take\s+effect|disable|halt)\b/i.test(t)) return false
-  if (NEGATED_STATUS_RE.test(t)) return false
-  return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && pastDated(t)
+  const t = String(line || '').replace(/\*\*|__|`/g, '').trim()
+  const m = t.match(/\brehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
+  return Boolean(m) && isIsoDate(m[2]) && m[2] <= new Date().toISOString().slice(0, 10)
 }
 
 // The current phase is ship or later, or the memory git log has a phase ship commit.
@@ -4741,7 +4754,46 @@ function evalReceiptBlockers(eng) {
   const after = e.slice(last.index + last[0].length)
   const nextHead = after.search(/\n#{1,6}\s|\*\*Verdict:\*\*/i)
   const receipt = e.slice(start, last.index) + after.slice(0, nextHead < 0 ? after.length : nextHead)
-  return receiptFieldBlockers(receipt)
+  // Under SHIP, only the two standard lines can pass; free-text detection adds
+  // blockers and never passes a receipt by itself.
+  const strict = /\bNO-SHIP\b/i.test(last[0]) ? [] : standardReceiptBlockers(receipt)
+  return [...new Set([...strict, ...receiptFieldBlockers(receipt)])]
+}
+
+// eval-pack.md receipt lines, bold allowed:
+//   Critical fails: <integer>
+//   Golden: <passed>/<total> (threshold: <X>)   X = 90% | 18/20 | 0.9 | 18
+// Ship passes only when both parse, critical fails is 0 and passed/total meets X.
+// A missing or unparsable line is 'nonstandard'.
+function standardReceiptBlockers(receipt) {
+  const out = []
+  const crit = [], golden = []
+  let bad = false
+  for (const raw of String(receipt || '').split('\n')) {
+    const t = raw.replace(/\*\*|__|`/g, '').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    if (/^critical fails\s*:/i.test(t)) {
+      const m = t.match(/^critical fails\s*:\s*(\d+)\s*$/i)
+      if (m) crit.push(Number(m[1])); else bad = true
+      continue
+    }
+    if (/^golden\s*:/i.test(t)) {
+      const m = t.match(/^golden\s*:\s*(\d+)\s*\/\s*(\d+)(?:\s+pass(?:ed)?)?\s*\(\s*threshold\s*:\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?\s*\)\s*$/i)
+      if (!m) { bad = true; continue }
+      const passed = Number(m[1]), total = Number(m[2]), v = Number(m[3]), unit = (m[4] || '').replace(/\s/g, '')
+      let need = null
+      if (unit === '%') need = v / 100
+      else if (unit.startsWith('/')) need = Number(unit.slice(1)) > 0 ? v / Number(unit.slice(1)) : null
+      else if (v <= 1 && /\./.test(m[3])) need = v
+      else if (Number.isInteger(v) && v <= total) need = v / total
+      if (!total || passed > total || need === null || need > 1) { bad = true; continue }
+      golden.push({ ratio: passed / total, need, shown: `${passed}/${total}`, bar: `${m[3]}${unit}` })
+    }
+  }
+  if (bad || !crit.length || !golden.length) out.push('nonstandard')
+  const worst = crit.length ? Math.max(...crit) : 0
+  if (worst > 0) out.push(`${worst} critical fail(s)`)
+  for (const g of golden) if (g.ratio < g.need) out.push(`a score of ${g.shown} below the stated threshold (${g.bar})`)
+  return out
 }
 
 // Number words a receipt may use for a small count.
@@ -5946,6 +5998,9 @@ try {
   if (cmd !== 'setup' && cmd !== 'privacy') preferences = setupStore.read() || setup.DEFAULTS
   const finishAsync = result => { if (result && typeof result.catch === 'function') result.catch(error => { console.error(error.message); process.exitCode = 1 }) }
 switch (cmd) {
+  case '--version': case '-v':
+    console.log(cliVersion() || '(version unavailable)')
+    break
   case 'setup': finishAsync(setup.command(setupStore, args)); break
   case 'privacy':
     if (args.length) { console.error('usage: fde privacy'); process.exitCode = 2; break }

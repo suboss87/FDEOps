@@ -64,6 +64,8 @@ Actions before production deploy:
 - [ ] Verify cache invalidation time is acceptable
 ```
 
+`fde log phase close` counts the report as a passed drill only with a date that is not in the future and `Result: PASS` exactly. A one-line record passes only in the form `rehearsed by <name> on <YYYY-MM-DD>: PASS`. Any other wording counts as untested.
+
 **5. The "acceptable rollback time" conversation.** With the FDE and the team:
 
 > "If this deploy fails in production, how long can the system be in a degraded state before it's a business problem?"

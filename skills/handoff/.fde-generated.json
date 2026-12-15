@@ -4,11 +4,11 @@
   "files": {
     "SKILL.md": "5dcff36633d0d4b85a3f4fc66db666800ce37915ea85a18677a1fbd626b9c747",
     "agents/openai.yaml": "93ac049cf1a9d0fdfdf67d34ca6d3dd33800e91334f38bb303828eab8c4b3aaf",
-    "references/close.md": "8a170c37fe4662a5f200e41dc444c094403b5cd05bb1ffa9cc7defad4fd2d64f",
+    "references/close.md": "1e7055d41f81fc4fcf3d6bc0a6d8c61788f16b4eb8e2e790112a716097bbfdc0",
     "references/domain-map.md": "31f43f860119c0cd0b02e7e492d8d4530a82280468d17907915e3084128b6e33",
     "references/encode-pattern.md": "c8073d4d84db3728b27ebef7ca16c18b992ba5fb2c797043944dd4307474d579",
     "references/land.md": "b9e55572a347793c3eabf66017fb2084bd07d91003af24b7c38852ad3863eb78",
-    "references/rollback.md": "cdde85caeb8e556825d0c3a156cd16d6e41550931984429e4978486ee91854cd",
+    "references/rollback.md": "d569aacfa767747fde02c0923595265ab8310da5e19d773672ca83286b38a827",
     "references/runbook.md": "cc143f23f3097fea907f29b0004948b473d2d46c1c3df4399b8e5ed17db1250b",
     "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd",
     "references/verification.md": "8ee2502112a37eedfdacf929041e7b91e9e6fabb007408a1ee2e2992e3af6ff6"

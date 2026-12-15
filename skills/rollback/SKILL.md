@@ -24,19 +24,11 @@ A rollback drill with recovery evidence and remaining gaps. Apply this disciplin
 
 **Read first:** `delivery.md` (the deployment record), `terrain.md`, `trust-profile.md` (for change-approval requirements), `context.md`.
 
-"We can always revert" is the most dangerous sentence in deployment.
+"We can always revert" is the most dangerous sentence in deployment. A rollback plan that hasn't been tested is a wish, not a plan. The drill proves the escape route works before you need it at 2am.
 
-## Method (you do this work)
+## Method (you do this work) (core steps)
 
-**1. Map the rollback path for every change type:**
-
-| Change type | Rollback method | Complication | Test |
-|-------------|----------------|--------------|------|
-| **Code deploy** | Revert the PR / redeploy previous version | Feature flags, cache invalidation | Deploy previous version to staging, verify function |
-| **Database migration** | Compatible rollback, restore, or roll-forward | Irreversible transforms, concurrent writes, old/new schema compatibility | Rehearse on representative staging data; verify integrity, elapsed time, and possible data loss |
-| **Config change** | Restore previous config | Propagation delay, dependent service restarts | Flip config, verify all services pick it up |
-| **Infrastructure** | Terraform/Pulumi rollback or manual | State drift, dependent resources | Plan the rollback, review the diff |
-| **Data backfill** | Restore from backup or reverse script | Mixed old/new data states | Run reverse on a 100-row sample |
+**1. Map the rollback path for every change type** See the full method.
 
 **2. Identify the irreversible components.** Some changes can't be rolled back:
 
@@ -48,58 +40,31 @@ A rollback drill with recovery evidence and remaining gaps. Apply this disciplin
 
 For each irreversible component: **what's the compensating action?** Not "undo" but "what do we do to recover the same effect?"
 
-**3. Run the drill.** On staging or a test environment - never on production:
+**3. Run the drill.** On staging or a test environment - never on production (see the full method).
 
-```
-DRILL PROTOCOL:
-1. Deploy the change (confirm it works)
-2. Start a timer
-3. Execute the documented rollback procedure - exactly as written, no shortcuts
-4. Measure: time to complete, services affected, data state after
-5. Verify: can users still do the critical path?
-6. Record: what worked, what was unclear, what failed
-```
+**4. The drill report.** Honest, specific, actionable (see the full method).
 
-**4. The drill report.** Honest, specific, actionable:
+`fde log phase close` counts the report as a passed drill only with a date that is not in the future and `Result: PASS` exactly.
 
-```markdown
-## Rollback drill - <date>
-Change: <what was deployed>
-Environment: staging
-Rollback method: <what was executed>
-Time to rollback: <minutes:seconds>
-Result: PASS / FAIL / PARTIAL
-
-What worked:
-- Code revert completed in 45s
-- Feature flag disabled correctly
-
-What didn't:
-- Database down migration left orphan rows in junction table
-- Cache took 3 minutes to invalidate (stale data served)
-
-Actions before production deploy:
-- [ ] Fix down migration to clean junction table
-- [ ] Add cache-bust step to rollback procedure
-- [ ] Verify cache invalidation time is acceptable
-```
-
-**5. The "acceptable rollback time" conversation.** With the FDE and the team:
-
-> "If this deploy fails in production, how long can the system be in a degraded state before it's a business problem?"
-
-| Answer | Implication |
-|--------|-------------|
-| "Minutes" | Automated rollback trigger needed - human decision loop is too slow |
-| "An hour" | Manual rollback is acceptable if the procedure is tested and documented |
-| "A day" | Gradual rollback is fine - feature flag off, monitor, clean up next morning |
-| "It can't fail" | Blue/green deployment with instant traffic switch - test both environments |
+**5. The "acceptable rollback time" conversation.** With the FDE and the team (see the full method).
 
 **6. Change-approval environments (CAB).** In regulated industries:
 
 - The rollback procedure is part of the change ticket - filed before the approval window.
 - The drill evidence goes with the change request: "Rollback tested on <date>, completed in <time>, no issues."
-- A drill that fails → the change ticket isn't ready. Better to discover that now than during the CAB.
+- A drill that fails → the change ticket isn't ready.
+
+## Artifact
+
+**`delivery.md`** - the drill report, attached to the deployment record for this change. The evidence that the rollback works.
+
+**`risks.md`** - any irreversible components identified, with the compensating action.
+
+**`decisions.md`** - if the drill failed and the deployment is delayed: what failed, the fix, the revised timeline.
+
+## Checkpoint
+
+One statement: "Rollback tested on staging. Time: <N minutes>. Result: <pass/fail>. Production deploy is / is not ready." If not ready: the specific blocker and when it'll be resolved.
 
 ## Principles
 
@@ -119,6 +84,4 @@ Actions before production deploy:
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/rollback.md) for their detail.
-
-Read [the full method](references/rollback.md) for: Artifact; Checkpoint.
+Sections shown as core steps here: Method (you do this work). Read [the full method](references/rollback.md) for their detail.
