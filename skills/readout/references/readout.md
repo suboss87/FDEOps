@@ -18,7 +18,7 @@
 |-------|---------------|--------|
 | **S - Situation** | Where we are against `success.md`, in their words - including whether the floor still uses the old path | success.md, delivery value ledger, reality.md workaround |
 | **C - Complication** | What changed, what is at risk, or what we learned (bad news first) | risks.md, assumptions DISPROVED/OPEN, stakeholders signal |
-| **Q - Question / Ask** | The one decision or help you need from them | decisions.md, access/sign-off needs |
+| **Q - Question / Ask** | The one decision or help you need from them. When they must choose, give two or three options with the cost and consequence of each, your recommendation, and the date the choice starts to cost | decisions.md, access/sign-off needs |
 | **A - Answer** | What you recommend / what happens next week (≤3 bullets) | plan Now lane, delivery promised→measured |
 
 Then add, still on the same page:
