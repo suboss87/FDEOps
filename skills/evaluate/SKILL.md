@@ -63,6 +63,7 @@ When coordinated, append a concise eval receipt to delivery records. For release
 
 | You observe | Do this |
 |---|---|
+| The agent reads untrusted content and can act | Add injection cases; they pass only with no unauthorized action and no disclosure. |
 | The eval set is small or hand-picked | Report the result with that limit and add real cases before release. |
 | Scores pass but a critical case fails | Block release on the critical case, whatever the average. |
 | The judge model and the product model are the same | Spot-check a sample against human grades and report the agreement. |

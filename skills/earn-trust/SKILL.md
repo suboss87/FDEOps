@@ -95,6 +95,7 @@ At the agreed checkpoints, explain what changed, what has been demonstrated and 
 
 | You observe | Do this |
 |---|---|
+| A security, privacy or model-risk review must pass first | Start it in the first week: name the reviewer, what they need and the expected wait, and plan around it. |
 | Access is refused or delayed | Offer a read-only or sandbox path, and deliver one result with what you already have. |
 | The customer bans AI-generated code | Agree in writing where AI may help (notes, tests, review), and keep to it. |
 | An early result was wrong | Say so first, show the fix and the check that now catches it. |
