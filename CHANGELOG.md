@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.9.4 - 2026-12-15
+
+- Status and defend mark an older ledger row as superseded when a later row exists for the same slice.
+- The overdue check covers "Also raised as next" lines.
+- `fde log person` gives a clear usage error, matches names without case and records signal changes in Signal history. People who share a first name keep separate signals.
+- `signer:` says that the first signer stays and that the new name is added as also named.
+- The graph keeps every `[source:]` tag on a line.
+- Debrief warns when `--date` and the notes date differ, and it does not print the notes date.
+- `fde log decision` and `fde log contact` take `--date`.
+- `fde log phase ship` refuses when AI is in scope and there is no eval receipt. AI listed as out of scope does not count. `--force` overrides it.
+- A sourced accept lists the acceptance source first and keeps the earlier measurement source.
+- Retired table rows drop status cells that say open or active.
+
 ## 5.9.3 - 2026-12-15
 
 - Replaying an old debrief no longer reopens a retired risk, with or without a source.
