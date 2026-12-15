@@ -418,6 +418,11 @@ function splitPrivate(md, opts = {}) {
   return { clean: out, blocks }
 }
 
+// Any opener or closer, in the same tolerant form PRIVATE_TAG reads.
+function hasPrivateTag(text) {
+  return /<\s*\/?\s*private\b/i.test(stripControlChars(String(text || '')))
+}
+
 function stripPrivate(md) {
   return stripControlChars(splitPrivate(md).clean)
 }
@@ -965,7 +970,10 @@ function valueLedgerRowCount(body) {
   return t.rows.filter(r => r.some(c => String(c || '').trim())).length
 }
 
-function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '' } = {}) {
+// byHeader: [[header, value], ...] writes each value under the column of that
+// name in the ledger the row lands in, so a ledger with its own column order or
+// an extra column (Acceptance status) keeps its shape.
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
@@ -999,6 +1007,12 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     // last with a body. A row written anywhere else is a row no gate can see.
     const withRows = [...sections].reverse().find(s => valueLedgerRowCount(s.body.join('\n')))
     const target = withRows || [...sections].reverse().find(s => s.filled) || sections[sections.length - 1]
+    const headers = byHeader && target && target.lastTable !== -1 && (parseMdTable(stripTemplateNoise(target.body.join('\n'))) || {}).headers
+    if (headers) {
+      const key = h => String(h || '').trim().toLowerCase()
+      const values = new Map(byHeader.map(([h, v]) => [key(h), v]))
+      row = `| ${headers.map(h => String(values.get(key(h)) || '').replace(/\|/g, '\\|').trim() || ' ').join(' | ')} |`
+    }
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
@@ -1779,6 +1793,11 @@ function cmdLog(args) {
     const hit = findSecretHit(args.slice(1).join(' '))
     if (hit && !force) { refuseSecret('log text', hit); process.exit(1) }
     if (hit && force) console.error(`warning: logging possible ${hit} (--force)`)
+    // A table cell cannot hold a sealed block, and the name is echoed back.
+    if (hasPrivateTag(args.slice(1).join(' '))) {
+      console.error(`refused: ${type} input holds a <private> marker. A table row cannot seal private text - edit the file by hand and keep the block on its own lines.`)
+      process.exit(1)
+    }
     if (type === 'accept') logAccept(eng, args.slice(1), onDate)
     else logPerson(eng, text)
     return
@@ -1835,7 +1854,7 @@ function cmdLog(args) {
     ensureMemoryGit(eng)
     const snaps = snapshotFiles(eng, ['risks.md'])
     const n = retireOpenRisks(eng, text, { reason: reason || '', owner: owner || '' })
-    if (!n) { console.error(`no open risk matched ${JSON.stringify(masking.mask(text))}`); process.exit(1) }
+    if (!n) { console.error('no open risk matched that text'); process.exit(1) }
     recordLastWrite(eng, 'risks.md', snaps)
     const hash = commitMemory(eng, 'retire risk', { files: ['risks.md'] })
     console.log(`retired ${n} risk(s) → risks.md${hash ? ` @${hash}` : ''}`)
@@ -1886,7 +1905,7 @@ function logAccept(eng, rest, onDate) {
   const date = onDate || stated || today
   if (!isIsoDate(date) || date > today) { console.error(`${usage}\nthe acceptance date must be a real date, not in the future`); process.exit(1) }
   if (!looksLikePersonName(who)) {
-    console.error(`refused: "${clipLine(masking.mask(who), 60)}" is not a person name - acceptance needs the named customer-side person, not a team or role.\n${usage}`)
+    console.error(`refused: the who value is not a person name - acceptance needs the named customer-side person, not a team or role.\n${usage}`)
     process.exit(1)
   }
   const { rows } = parseValueLedger(eng)
@@ -1894,18 +1913,24 @@ function logAccept(eng, rest, onDate) {
   const latest = [...rows].reverse().find(r => key(r.slice) === key(slice))
   if (!latest) {
     const known = [...new Set(rows.map(r => r.slice).filter(Boolean))]
-    console.error(`refused: no value ledger row for slice "${clipLine(masking.mask(slice), 60)}". Known slices: ${known.length ? known.map(s => `"${s}"`).join(', ') : '(none - add one with fde log delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback")'}`)
+    console.error(`refused: no value ledger row for that slice. Known slices: ${known.length ? known.map(s => `"${clipLine(masking.mask(s), 60)}"`).join(', ') : '(none - add one with fde log delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback")'}`)
     process.exit(1)
   }
   if (latest.state === 'unmeasured') {
-    console.error(`refused: slice "${latest.slice}" has no measured result yet - log the measurement first; acceptance accepts a measured number`)
+    console.error(`refused: slice "${clipLine(masking.mask(latest.slice), 60)}" has no measured result yet - log the measurement first; acceptance accepts a measured number`)
     process.exit(1)
   }
-  const evidence = [latest.evidence, source].filter(Boolean).join(' ')
-  appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date: today })
+  // A pending or blank Evidence cell is a placeholder: the source replaces it.
+  const placeholder = !latest.evidence || PENDING_CELL_RE.test(latest.evidence)
+  const evidence = source && placeholder ? source : [latest.evidence, source].filter(Boolean).join(' ')
+  // Copy the latest row by header name. The row is dated on the acceptance date,
+  // so an acceptance given before a later withdrawal never reads as current.
+  const set = [[/^date$/i, date], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
+  const byHeader = latest.cells.map(([h, v]) => [h, (set.find(([rx]) => rx.test(h)) || [null, v])[1]])
+  appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date, byHeader })
   const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
   const hash = memoryHead(eng)
-  console.log(`logged → delivery.md (value ledger): ${latest.slice} accepted by ${who} ${date}${hash ? ` @${hash}` : ''}`)
+  console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
   if (now && now.state !== 'accepted') {
     console.log(`  note: the row still reads as ${now.state}${now.acceptanceIssue ? ` (${now.acceptanceIssue})` : ''}${now.evidenceMissing ? ' - Evidence has no source; add [source: who, date]' : ''}`)
   }
@@ -1927,17 +1952,26 @@ function logPerson(eng, text) {
   const p = path.join(eng, 'stakeholders.md')
   const snaps = snapshotFiles(eng, ['stakeholders.md'])
   let action = 'added'
+  let refusal = ''
   withFileLock(p, () => {
     let md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
     const lines = md.split('\n')
-    // Table blocks with their line ranges; skip lines inside HTML comments.
+    // Table blocks with their line ranges; skip lines inside HTML comments and
+    // inside <private> blocks, so a parse never splits a sealed block.
     const blocks = []
+    const depthAfter = []
     let inComment = false
+    let depth = 0
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i].trim()
+      const before = depth
+      for (const m of lines[i].matchAll(PRIVATE_TAG)) depth = m[1] ? Math.max(0, depth - 1) : depth + 1
+      depthAfter[i] = depth
       if (inComment) { if (t.includes('-->')) inComment = false; continue }
       if (t.startsWith('<!--') && !t.includes('-->')) { inComment = true; continue }
-      if (/^\|.*\|$/.test(t)) {
+      if (before > 0) continue
+      // A row that opens a sealed block ends in the opener, not a pipe.
+      if (/^\|.*\|$/.test(t) || (/^\|/.test(t) && depth > 0)) {
         const last = blocks[blocks.length - 1]
         if (last && last.end === i - 1) last.end = i
         else blocks.push({ start: i, end: i })
@@ -1951,6 +1985,8 @@ function logPerson(eng, text) {
       const row = render([who, role, want.signal, evidence, notes])
       const block = `${PEOPLE_HEADER}\n${PEOPLE_RULE}\n${row}\n`
       const hist = lines.findIndex(l => /^#{1,6}\s+Signal history\b/i.test(l.trim()))
+      const at = hist === -1 ? lines.length - 1 : hist - 1
+      if (at >= 0 && depthAfter[at] > 0) { refusal = 'the place for the people table is inside a <private> block'; return }
       if (hist === -1) md = `${md.replace(/\n*$/, '\n\n')}${block}`
       else { lines.splice(hist, 0, block); md = lines.join('\n') }
     } else {
@@ -1961,6 +1997,11 @@ function logPerson(eng, text) {
         if (isTableSep(t)) continue
         if ((tableCells(t)[idx.who] || '').trim().toLowerCase() === who.toLowerCase()) { found = i; break }
       }
+      // Rewriting a row that holds or opens a sealed block would drop its marker
+      // and leave the private text in the clear; a new row below an opener would
+      // land inside the block.
+      if (found !== -1 && hasPrivateTag(lines[found])) { refusal = 'that row holds a <private> block'; return }
+      if (found === -1 && depthAfter[table.end] > 0) { refusal = 'the last row of the people table opens a <private> block'; return }
       const base = found === -1 ? table.headers.map(() => '') : tableCells(lines[found].trim())
       while (base.length < table.headers.length) base.push('')
       for (const [k, i] of Object.entries(idx)) if (i !== -1 && (k === 'who' || want[k])) base[i] = want[k]
@@ -1971,9 +2012,13 @@ function logPerson(eng, text) {
     }
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
+  if (refusal) {
+    console.error(`refused: ${refusal}. Edit that row in stakeholders.md by hand and keep the <private> block whole.`)
+    process.exit(1)
+  }
   recordLastWrite(eng, 'stakeholders.md', snaps)
   const hash = commitMemory(eng, 'log person', { files: ['stakeholders.md'] })
-  console.log(`${action} → stakeholders.md people table: ${who}${hash ? ` @${hash}` : ''}`)
+  console.log(`${action} → stakeholders.md people table: ${masking.mask(who)}${hash ? ` @${hash}` : ''}`)
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -3837,7 +3882,7 @@ function parseValueLedger(eng) {
     const evidence = cell(row, idx.evidence)
     const acceptanceStatus = idx.acceptanceStatus === -1 ? undefined : cell(row, idx.acceptanceStatus)
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
-    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback) })
+    rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback), cells: table.headers.map((h, i) => [h, cell(row, i)]) })
   }
   return { rows: reconcileValueRows(rows, readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
 }
