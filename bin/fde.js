@@ -2668,12 +2668,17 @@ function retiredRiskSet(eng) {
   for (const line of md.slice(at).split('\n').slice(1)) {
     if (/^#{1,6}\s/.test(line.trim())) break
     if (!/^\s*[-*+]\s+/.test(line)) continue
-    const text = line.replace(/^\s*[-*+]\s+/, '')
-      .replace(/^(?:(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]|\(retired\))\s*)+/i, '')
-      .replace(/\s*\[(?:reason|owner|source):[^\]]*\]/gi, '')
-    if (text.trim()) out.add(normalizeStatement(text))
+    const key = retiredRiskKey(line)
+    if (key) out.add(key)
   }
   return out
+}
+// One normal form for a risk statement, open or retired: no bullet, no leading
+// date, author, signal or (retired) tokens, no reason/owner/source tags.
+function retiredRiskKey(text) {
+  return normalizeStatement(String(text || '').replace(/^\s*[-*+]\s+/, '')
+    .replace(/^(?:(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]|\(retired\))\s*)+/i, '')
+    .replace(/\s*\[(?:reason|owner|source):[^\]]*\]/gi, ''))
 }
 
 // The earlier next actions a replay could restore: the "Also raised as next"
@@ -2693,15 +2698,21 @@ function earlierNextActions(eng) {
   try {
     // One git call: full-context diffs rebuild each version of the file, old
     // side and new side, so each version is read section by section.
-    const log = execFileSync('git', ['log', '-p', '-U100000', '--format=', '--', 'context.md'], {
+    // Oldest first: an `undo` commit takes back the next action that the undone
+    // write introduced, so a re-apply after fde log --undo is not a replay.
+    const log = execFileSync('git', ['log', '--reverse', '-p', '-U100000', '--format=%x00%s', '--', 'context.md'], {
       cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
     })
-    let inHunk = false, before = [], after = []
+    let inHunk = false, before = [], after = [], subject = ''
     const flush = () => {
-      for (const side of [before, after]) for (const body of nextActionBodies(side.join('\n'))) add(body)
+      const was = nextActionBodies(before.join('\n')).map(normalizeStatement)
+      const now = new Set(nextActionBodies(after.join('\n')).map(normalizeStatement))
+      if (/^undo\b/i.test(subject)) { for (const b of was) if (!now.has(b)) out.delete(b) }
+      else for (const b of [...was, ...now]) add(b)
       before = []; after = []
     }
     for (const l of log.split('\n')) {
+      if (l.startsWith('\0')) { flush(); inHunk = false; subject = l.slice(1); continue }
       if (l.startsWith('diff --git ')) { flush(); inHunk = false; continue }
       if (l.startsWith('@@')) { flush(); inHunk = true; continue }
       if (!inHunk || l.startsWith('\\')) continue
@@ -2731,7 +2742,12 @@ function repeatedDebriefStatements(eng, input) {
       })
       records.set(file, new Set(statements))
     }
-    if (records.get(file).has(normalize(body))) repeats.push(body)
+    if (records.get(file).has(normalize(body))) { repeats.push(body); continue }
+    // A retired risk is recorded too: the replay must not reopen it.
+    if (file === 'risks.md') {
+      if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
+      if (records.get('risks.md#retired').has(retiredRiskKey(body))) repeats.push(body)
+    }
   }
   return repeats
 }
@@ -2764,8 +2780,16 @@ function meetingDateFromNotes(text) {
     return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
   }
   const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
-  const line = (first.match(/^date:\s*(\d{4}-\d{2}-\d{2})$/i) || [])[1]
-  if (line) return ok(line) ? { date: line, strip: first } : { date: '', strip: '' }
+  // A `date:` line anywhere before the first routed line, such as under a
+  // `# Steering call` heading. Stop at a comment or private marker: text inside
+  // one is never read for metadata.
+  for (const raw of s.split('\n')) {
+    const t = raw.trim()
+    if (/<!--|<\s*\/?\s*private\b/i.test(t) || t.includes(PRIVATE_MARKER)) break
+    if (/^(?:[-*+]\s+)?(?:\*\*)?(?:decision|risk|delivery|contact|next|signer)\b(?:\*\*)?:/i.test(t)) break
+    const line = (t.match(/^date:\s*(\d{4}-\d{2}-\d{2})$/i) || [])[1]
+    if (line) return ok(line) ? { date: line, strip: t } : { date: '', strip: '' }
+  }
   const heading = (first.match(/^#{1,6}\s+.*?\b(\d{4}-\d{2}-\d{2})\b/) || [])[1]
   return ok(heading) ? { date: heading, strip: '' } : { date: '', strip: '' }
 }
@@ -2899,14 +2923,26 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#signal`)) knownStatements.set(`${LOG_FILES[type]}#signal`, recordSignalStatementSet(eng, LOG_FILES[type]))
         if (knownStatements.get(`${LOG_FILES[type]}#signal`).has(`${sig}|${normalizeStatement(plain)}`)) { repeatedCtx++; continue }
-        // A risk already retired is recorded; a replayed note must not reopen it.
-        if (type === 'risk') {
-          if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
-          if (knownStatements.get('risks.md#retired').has(normalizeStatement(plain))) {
-            repeatedCtx++
-            if (dry) console.log(`→ risks.md  skip: ${previewLine(plain)} is already retired`)
-            continue
-          }
+      }
+      // A risk already retired is recorded, sourced or not; a replay must not reopen it.
+      if (!allowReplay && type === 'risk') {
+        if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
+        if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) {
+          repeatedCtx++
+          if (dry) console.log(`→ risks.md  skip: ${previewLine(body)} is already retired`)
+          continue
+        }
+      }
+      // An older-dated signal for a person who already has a newer one is
+      // superseded: appending it would put an old color back as current.
+      if (!allowReplay && type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
+        if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
+        const who = signalSubjectKey(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, '').trim())
+        const newer = who && knownStatements.get('signal#history').some(h => h.date > date && signalSubjectKey(h.text) === who)
+        if (newer) {
+          repeatedCtx++
+          if (dry) console.log(`→ stakeholders.md  skip: an older signal (${date}); a newer signal for this person is already recorded`)
+          continue
         }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
@@ -3769,17 +3805,16 @@ function closeRecordChecks(eng) {
     }
     const tables = bodies.flatMap(b => parseMdTables(b.join('\n')))
     if (!tables.length) hints.push('handoff.md has no access table under ## Access - list each grant the FDE holds, who revokes it and the check that should now fail')
-    const open = /^(?:open|unrevoked|not revoked|active|pending|requested|live|in use)\b/i
     // Giving the receiving team its own access is handover work, not FDE access left open.
     const handover = /\b(?:give|grant|provision|set up|add|onboard)\b.{0,60}\b(?:receiving team|successor|customer team|their team|new owner|operators?)\b|\b(?:receiving team|successor)\b.{0,40}\baccess\b/i
     let n = 0
     for (const t of tables) {
-      // A status or revocation column decides when there is one; else any cell.
-      const statusCols = t.headers.map((h, i) => /status|state|revok/i.test(h) ? i : -1).filter(i => i !== -1)
+      // A status or revocation column decides when there is one; else the row.
+      const statusCols = t.headers.map((h, i) => /status|state|\brevoked\b|revocation/i.test(h) ? i : -1).filter(i => i !== -1)
       for (const r of t.rows) {
         if (handover.test(r.join(' '))) continue
-        const cells = statusCols.length ? statusCols.map(i => r[i] || '') : r
-        if (cells.some(c => open.test(String(c).trim()) || /\b(?:unrevoked|not (?:yet )?revoked)\b/i.test(c))) n++
+        const status = (statusCols.length ? statusCols.map(i => r[i] || '') : r).join(' ')
+        if (!accessClearlyRevoked(status)) n++
       }
     }
     if (n) issues.push(`${n} access or grant row(s) in handoff.md still open or unrevoked - revoke each and record the check that now fails before close`)
@@ -3793,11 +3828,29 @@ function closeRecordChecks(eng) {
   const runbook = readClean(eng, 'runbook.md')
   if (!runbook.trim()) hints.push('no runbook.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
-    const untested = stripTemplateNoise(runbook).split('\n')
-      .filter(l => /\b(?:kill[- ]?switch|rollback|roll back|disable)\b/i.test(l) && /\buntested\b|\bnot (?:yet )?(?:tested|rehearsed|drilled)\b/i.test(l))
-    if (untested.length) issues.push(`runbook.md marks ${untested.length} kill switch or rollback drill line(s) as untested - rehearse it with the receiving team before close`)
+    // A kill switch or rollback drill line passes only when it says tested,
+    // verified or drilled with a date; any other status blocks, an empty one too.
+    const drill = l => /\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(l) &&
+      (/\b(?:drill(?:ed)?|test(?:ed)?|untested|rehears\w*|verif\w*|unverified|status|pending|tbd|unknown|not run)\b/i.test(l) || /:\s*\|?\s*$/.test(l.trim()))
+    const untested = stripTemplateNoise(runbook).split('\n').filter(l => drill(l) && !drillClearlyDone(l))
+    if (untested.length) issues.push(`runbook.md has ${untested.length} kill switch or rollback drill line(s) not marked tested, verified or drilled with a date - rehearse it with the receiving team before close`)
   }
   return { issues, hints }
+}
+
+// Revoked, removed or closed, with a date or evidence, and not a request,
+// a plan or a negation. Anything else is still open (close.md: a revocation
+// request is not revocation).
+function accessClearlyRevoked(text) {
+  const t = String(text || '')
+  if (!/\b(?:revoked|removed|closed|deleted|disabled|deactivated)\b/i.test(t)) return false
+  if (/\b(?:not|unrevoked|requested|request|awaiting|pending|still|to be|will be|planned|scheduled)\b/i.test(t)) return false
+  return /\d{4}-\d{2}-\d{2}/.test(t) || /\[source:|\b(?:check|verified|confirmed|fails?|denied|401|403)\b/i.test(t)
+}
+function drillClearlyDone(line) {
+  const t = String(line || '')
+  if (/\buntested\b|\bunverified\b|\bnot (?:yet )?(?:tested|verified|drilled|rehearsed|run)\b|\b(?:pending|tbd|unknown|failed)\b/i.test(t)) return false
+  return /\b(?:tested|verified|drilled|rehearsed)\b/i.test(t) && /\d{4}-\d{2}-\d{2}/.test(t)
 }
 
 // The current phase is ship or later, or the memory git log has a phase ship commit.
