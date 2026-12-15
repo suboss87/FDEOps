@@ -211,6 +211,20 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     else g.nodes.get(id).status = 'claim'
   }
 
+  // Decision rights (stakeholders.md): who decides each named decision. A
+  // blank, unknown or TBD decider is a gap, not a person.
+  for (const r of input.decisionRights || []) {
+    const label = present(r.decision)
+    if (!label) continue
+    const status = present(r.status)
+    const id = g.node('decision', label, { key: `rights-${slug(label)}`, files: ['stakeholders.md'], status: status || undefined })
+    const raw = clean(r.decider).replace(/[*_`]/g, '')
+    const who = present(raw) && !/^(?:unknown|tbd|pending|not stated|unassigned|nobody|no one|none|\?)/i.test(raw)
+      ? party(raw, 'stakeholders.md', 'decides') : []
+    if (who.length) g.edge(id, 'decided by', who, { file: 'stakeholders.md', status: UNCONFIRMED.test(status) ? 'unconfirmed' : 'recorded' })
+    else g.nodes.get(id).deciderMissing = true
+  }
+
   // Value ledger: promised -> measured -> accepted by -> evidence.
   // The ledger is append-only: a later row for the same slice is the current
   // state of that deliverable. Earlier rows stay in delivery.md as history.
@@ -379,6 +393,17 @@ function graphGaps(graph) {
       text: `${undecided.length} open conflict(s) name nobody who decides (e.g. "${undecided[0].label}") - fill Who decides in terrain.md`,
     })
   }
+  const noDecider = graph.nodes.filter(n => n.type === 'decision' && n.deciderMissing)
+  if (noDecider.length) {
+    gaps.push({
+      kind: 'decision-no-decider',
+      file: 'stakeholders.md',
+      ids: noDecider.map(n => n.id),
+      title: noDecider.length === 1 ? `Nobody decides "${noDecider[0].label}"` : `${noDecider.length} decision rights have nobody who decides`,
+      fix: 'Name the person who decides in the decision-rights table in stakeholders.md.',
+      text: `${noDecider.length} decision right(s) name nobody who decides (e.g. "${noDecider[0].label}") - name the person in the decision-rights table in stakeholders.md`,
+    })
+  }
   const unsourced = graph.unsourcedRows || []
   if (unsourced.length) {
     gaps.push({
@@ -418,7 +443,7 @@ function toText(graph, title = '') {
     if (!list.length) continue
     out.push('', type.toUpperCase())
     for (const n of list) {
-      const flags = [n.status, n.inStakeholders === false ? 'not in stakeholders.md' : '', n.evidenceMissing ? 'no evidence' : ''].filter(Boolean)
+      const flags = [n.status, n.inStakeholders === false ? 'not in stakeholders.md' : '', n.evidenceMissing ? 'no evidence' : '', n.deciderMissing ? 'nobody decides' : ''].filter(Boolean)
       out.push(`  ${n.label}${flags.length ? `  [${flags.join('; ')}]` : ''}`)
       for (const e of graph.edges.filter(x => x.from === n.id)) {
         const to = byId.get(e.to)

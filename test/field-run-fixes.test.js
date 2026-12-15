@@ -339,3 +339,123 @@ test('a configured git user name is used for the owner instead of the OS login',
   assert.match(f.read('.owner'), /name: Casey Field/)
   assert.doesNotMatch(f.read('.owner') + f.read('decisions.md'), /osloginmarker/)
 })
+
+test('a decision-rights row links its decider and an unknown decider is a graph gap', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), [
+    '# Stakeholders', '',
+    '## Decision rights',
+    '| Decision | Who decides | Status |',
+    '|---|---|---|',
+    '| RightsGolive approval | Mara Lin | confirmed |',
+    '| RightsRelease to production | unknown | open |',
+    '| RightsSchedule change | TBD (Mara to confirm) | open |',
+    '| RightsBlank budget | | open |', '',
+    '## People',
+    '| Who | Signal | Notes |',
+    '|---|---|---|',
+    '| Mara Lin | green | sponsor |', '',
+  ].join('\n'))
+  const graph = f.run(['graph']).stdout
+  assert.match(graph, /RightsGolive approval[^\n]*\n\s+-> decided by: Mara Lin/)
+  for (const open of ['RightsRelease', 'RightsSchedule', 'RightsBlank']) assert.match(graph, new RegExp(`${open}[^\\n]*nobody decides`))
+  assert.doesNotMatch(graph, /RightsGolive[^\n]*nobody decides/)
+  assert.match(f.run(['graph', '--gaps']).stdout, /3 decision right\(s\) name nobody who decides/)
+  assert.doesNotMatch(f.run(['prep']).stdout, /\] Rights/)
+})
+
+test('the move to close is refused while close checks block, unless forced', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'risk', 'CLOSE_RISK vendor API rate limit unknown [source: m 2026-12-15]']).status, 0)
+  const blocked = f.run(['log', 'phase', 'close'])
+  assert.equal(blocked.status, 1)
+  assert.match(blocked.stderr, /refused/)
+  assert.match(blocked.stderr, /1 open risk/)
+  assert.match(blocked.stderr, /no value bucket/)
+  assert.match(blocked.stderr, /--force/)
+  assert.doesNotMatch(f.read('context.md'), /\*\*Phase:\*\* close/)
+  const forced = f.run(['log', 'phase', 'close', '--force'])
+  assert.equal(forced.status, 0, forced.stderr)
+  assert.match(forced.stderr, /warning: moving to close/)
+  assert.match(f.read('context.md'), /\*\*Phase:\*\* close/)
+})
+
+test('a next action with a past due date is flagged by doctor and status', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: send the export sample to Mei by 2020-01-06 [source: kickoff 2019-12-20]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.run(['doctor']).stdout, /next action is overdue \(due 2020-01-06\)/)
+  assert.match(f.run(['status']).stdout, /next action overdue \(due 2020-01-06\)/)
+  fs.writeFileSync(notes, 'next: book the readout (due 2099-01-06) [source: kickoff 2019-12-20]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.doesNotMatch(f.run(['doctor']).stdout, /overdue/)
+  assert.doesNotMatch(f.run(['status']).stdout, /overdue/)
+})
+
+test('debrief entries take the meeting date from the notes or --date', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '# Kickoff 2026-12-10\ndecision: DATED_HEADING keep the pilot small [source: kickoff 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('decisions.md'), /- \[2026-12-10\] [^\n]*DATED_HEADING/)
+  fs.writeFileSync(notes, '---\ndate: 2026-12-11\n---\nrisk: DATED_FRONT export may slip [source: sync 2026-12-11]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('risks.md'), /- \[2026-12-11\] [^\n]*DATED_FRONT/)
+  fs.writeFileSync(notes, 'contact: Mei Chen DATED_FLAG asked for the sample [source: call 2026-12-09]\n')
+  assert.equal(f.run(['debrief', '--smart', notes, '--date', '2026-12-09']).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('stakeholders.md'), /- \[2026-12-09\] [^\n]*DATED_FLAG/)
+  assert.equal(f.run(['debrief', notes, '--date', '2026-13-40']).status, 1)
+  fs.writeFileSync(notes, 'decision: DATED_NONE keep it [source: m 2026-12-01]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.doesNotMatch(f.read('decisions.md'), /- \[2026-12-01\] [^\n]*DATED_NONE/)
+})
+
+test('a private block that crosses the date front matter stays private', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '---\ndate: 2026-12-11\n<private>\n---\nPRIV_SECRET merger code name\n</private>\ndecision: keep the pilot small [source: sync 2026-12-11]\n')
+  const dry = f.run(['debrief', '--dry-run', notes])
+  assert.doesNotMatch(dry.stdout + dry.stderr, /PRIV_SECRET/)
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  const outside = name => f.read(name).replace(/<private>[\s\S]*?<\/private>/g, '')
+  for (const name of ['context.md', 'decisions.md', 'risks.md', 'stakeholders.md']) assert.doesNotMatch(outside(name), /PRIV_SECRET/)
+})
+
+test('smart debrief keeps a heading date even when the heading routes as a risk', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '# Release risk review 2026-12-10\ndecision: DATED_RISKHEAD ship behind a flag [source: review 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0)
+  assert.match(f.read('.debrief-propose'), /^date: 2026-12-10\n/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('decisions.md'), /- \[2026-12-10\] [^\n]*DATED_RISKHEAD/)
+})
+
+test('a later accepted row for a slice clears the earlier measured row', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer failures | 18% fewer failures | pending | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'retry slice | cost-save | 20% fewer failures | 18% fewer failures | Priya Okafor 2026-12-15 | run log 2026-12-14 [source: ci run 2026-12-14] | revert flag']).status, 0)
+  assert.equal(f.run(['log', 'phase', 'outcome']).status, 0)
+  assert.doesNotMatch(f.run(['doctor']).stdout, /measured but not accepted/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /measured but not accepted/)
+})
+
+test('a NO-SHIP eval verdict is not an eval receipt for close', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'AI in scope: the triage assistant drafts replies [source: kickoff 2026-12-10]']).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\nLast run: 2026-12-14\n\n- **Verdict:** NO-SHIP\n')
+  const blocked = f.run(['log', 'phase', 'close'])
+  assert.equal(blocked.status, 1)
+  assert.match(blocked.stderr, /AI in scope but no eval receipt/)
+})
+
+test('status shows the latest signal when two people share the worst level on one day', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Priya Okafor has not replied about the runbook', '--signal', 'amber']).status, 0)
+  assert.equal(f.run(['log', 'contact', 'Mei Chen skipped the export review', '--signal', 'amber']).status, 0)
+  assert.equal(f.run(['log', 'contact', 'Priya Okafor TRUST_LATEST pushed back on the go-live date', '--signal', 'amber']).status, 0)
+  const out = f.run(['status']).stdout
+  assert.match(out, /TRUST_LATEST/)
+  assert.doesNotMatch(out, /Mei Chen skipped/)
+})
