@@ -109,6 +109,44 @@ test('a plain note applied again is not added to context twice', t => {
   assert.equal(f.read('context.md').split('REPLAY_PLAIN').length - 1, 1)
 })
 
+test('undoing a delivery row after a debrief leaves the debrief undoable', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: S1|Time|2h|1h|pending|demo|revert [source: m 2026-12-15]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  const afterDebrief = f.read('delivery.md')
+  assert.equal(f.run(['log', 'delivery', 'S2|Time|3h|-|pending|-|revert']).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.equal(f.read('delivery.md'), afterDebrief)
+  const undo = f.run(['log', '--undo'])
+  assert.equal(undo.status, 0, undo.stderr)
+})
+
+test('undo --skip moves past a step that changed afterwards', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'decision', 'SKIP_OLDER unsourced']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'risk: SKIP_NEWER risk [source: m 2026-12-15]\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  fs.appendFileSync(path.join(f.eng, 'risks.md'), '\nHAND_EDIT\n')
+  assert.equal(f.run(['log', '--undo']).status, 1)
+  assert.equal(f.run(['log', '--undo', '--skip']).status, 0)
+  assert.equal(f.run(['log', '--undo']).status, 0)
+  assert.doesNotMatch(f.read('decisions.md'), /SKIP_OLDER/)
+  assert.match(f.read('risks.md'), /HAND_EDIT/)
+})
+
+test('the replaced next action is kept as a note', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'next: OLD_NEXT_ACTION\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  fs.writeFileSync(notes, 'OLD_NEXT_ACTION\nnext: NEW_NEXT_ACTION\n')
+  assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('context.md'), /OLD_NEXT_ACTION/)
+  assert.match(f.read('context.md'), /NEW_NEXT_ACTION/)
+})
+
 test('the FDE AI tool policy alone does not put AI in the shipped product', t => {
   const f = fixture(t)
   fs.appendFileSync(path.join(f.eng, 'trust-profile.md'), '\n## AI policy\nStatus: permitted-with-review (repo only)\nSource: Mara, 2026-12-15\n')

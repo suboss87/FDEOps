@@ -515,10 +515,43 @@ function pushUndo(eng, rec, { locked = false } = {}) {
   const write = () => writeUndoStack(eng, [...readUndoStack(eng), rec])
   if (locked) write(); else withFileLock(path.join(eng, LAST_WRITE), write)
 }
-function recordLastWrite(eng, file, entry) {
+// Snapshot the files a write may change, so undo can restore exact bytes.
+function snapshotFiles(eng, files) {
+  const snaps = new Map()
+  for (const file of files) {
+    const target = path.join(eng, file)
+    let st = null
+    try { st = fs.lstatSync(target) } catch (_) {}
+    // Only regular files: never block on a FIFO or follow a link; the write guard refuses those.
+    if (st && !st.isFile()) continue
+    snaps.set(target, st ? { bytes: fs.readFileSync(target), mode: st.mode & 0o777 } : null)
+  }
+  return snaps
+}
+function undoRecordFrom(eng, snapshots, allowed) {
+  const files = {}
+  for (const file of allowed) {
+    const target = path.join(eng, file)
+    if (!snapshots.has(target)) continue
+    const before = snapshots.get(target)
+    let st = null
+    try { st = fs.lstatSync(target) } catch (_) {}
+    if (st && !st.isFile()) continue
+    const now = st ? fs.readFileSync(target) : null
+    if ((before && now && before.bytes.equals(now)) || (!before && !now)) continue
+    files[file] = {
+      before: before ? before.bytes.toString('base64') : null,
+      mode: before ? before.mode : null,
+      after: now ? crypto.createHash('sha256').update(now).digest('hex') : null,
+    }
+  }
+  return files
+}
+function recordLastWrite(eng, file, snapshots, entry) {
   // Inside a debrief, the debrief records one snapshot for all its writes.
   if (debriefTransactionActive) return
-  pushUndo(eng, { file, entry, at: new Date().toISOString() })
+  const files = undoRecordFrom(eng, snapshots, [file, SIGNAL_LEDGER])
+  if (Object.keys(files).length) pushUndo(eng, { files, label: file, file, entry, at: new Date().toISOString() })
 }
 
 function removeExactEntryLine(md, entry) {
@@ -831,6 +864,7 @@ function appendUnderSection(md, heading, entry) {
 function appendLogEntry(eng, type, entry, opts = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, LOG_FILES[type])
+  const snaps = debriefTransactionActive ? null : snapshotFiles(eng, [LOG_FILES[type], SIGNAL_LEDGER])
   if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) {
     withFileLock(p, () => {
       atomicWriteFile(p, appendUnderSection(readEng(eng, LOG_FILES[type]), 'Signal history', entry))
@@ -847,7 +881,7 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   } else {
     lockedAppendFile(p, `\n${entry}\n`)
   }
-  recordLastWrite(eng, LOG_FILES[type], entry)
+  if (snaps) recordLastWrite(eng, LOG_FILES[type], snaps, entry)
   if (!opts.skipCommit) {
     const files = [LOG_FILES[type]]
     if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) files.push(SIGNAL_LEDGER)
@@ -932,6 +966,7 @@ function valueLedgerRowCount(body) {
 function appendValueLedgerRow(eng, cells, { skipCommit = false } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
+  const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
   let row
   withFileLock(p, () => {
     let md = readEng(eng, 'delivery.md')
@@ -975,7 +1010,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false } = {}) {
     }
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
-  recordLastWrite(eng, 'delivery.md', row)
+  if (deliverySnaps) recordLastWrite(eng, 'delivery.md', deliverySnaps, row)
   if (!skipCommit) commitMemory(eng, 'log delivery', { files: ['delivery.md'] })
 }
 
@@ -1608,7 +1643,7 @@ function resumeView(md) {
   return `${head}\n\n_(\u2026 ${hidden} lines of earlier session log hidden \u2014 \`fde resume --full\` or open context.md for the full history)_\n\n${tail}`
 }
 
-function cmdLogUndo() {
+function cmdLogUndo({ skip = false } = {}) {
   const eng = resolveEngagement({ forWrite: true })
   if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
   const metaPath = path.join(eng, LAST_WRITE)
@@ -1619,25 +1654,34 @@ function cmdLogUndo() {
       meta = stack.pop()
       if (!meta) throw new Error('nothing to undo - no prior fde log/debrief write recorded')
       rest = stack
-      if (meta.debrief && typeof meta.debrief === 'object') {
-        const entries = Object.entries(meta.debrief)
+      if (meta.debrief && !meta.files) { meta.files = meta.debrief; meta.label = 'debrief' }
+      if (skip) { writeUndoStack(eng, rest); return }
+      if (meta.files && typeof meta.files === 'object') {
+        const entries = Object.entries(meta.files)
         if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
-        const changed = entries.filter(([file, rec]) => {
-          const target = path.join(eng, file)
-          const now = fs.existsSync(target) ? fs.readFileSync(target) : null
-          const hash = now ? crypto.createHash('sha256').update(now).digest('hex') : null
-          return hash !== rec.after
-        }).map(([file]) => file)
-        if (changed.length) throw new Error(`cannot undo the last debrief - ${changed.join(', ')} changed after it. Remove its entries by hand.`)
-        for (const [file, rec] of entries) {
-          const target = path.join(eng, file)
-          withFileLock(target, () => {
+        // Check and restore under every file's lock, so no write lands between them.
+        const lockAll = (i, fn) => i >= entries.length ? fn()
+          : withFileLock(path.join(eng, entries[i][0]), () => lockAll(i + 1, fn), { soft: true })
+        const restored = lockAll(0, () => {
+          const changed = entries.filter(([file, rec]) => {
+            const target = path.join(eng, file)
+            const now = fs.existsSync(target) ? fs.readFileSync(target) : null
+            const hash = now ? crypto.createHash('sha256').update(now).digest('hex') : null
+            return hash !== rec.after
+          }).map(([file]) => file)
+          if (changed.length) return changed
+          for (const [file, rec] of entries) {
+            const target = path.join(eng, file)
             if (rec.before === null) { try { fs.unlinkSync(target) } catch (_) {} }
             else atomicWriteFile(target, Buffer.from(rec.before, 'base64'), { mode: rec.mode || undefined, soft: true })
-          }, { soft: true })
-        }
-        writeUndoStack(eng, rest)
-        return
+          }
+          return null
+        })
+        if (!restored) { writeUndoStack(eng, rest); return }
+        // A log entry whose file changed since (another writer, a hand edit):
+        // remove just that entry line, as the line-based undo always did.
+        if (meta.entry && meta.label !== 'debrief') meta.files = null
+        else throw new Error(`cannot undo the last ${meta.label === 'debrief' ? 'debrief' : 'write'} - ${restored.join(', ')} changed after it. Remove its entries by hand, then run fde log --undo --skip to move past it.`)
       }
       if (!Object.values(LOG_FILES).includes(meta.file) || !meta.entry) {
         throw new Error('corrupt .last-write - cannot undo')
@@ -1663,10 +1707,14 @@ function cmdLogUndo() {
     console.error(e.message)
     process.exit(1)
   }
-  if (meta.debrief) {
-    const files = Object.keys(meta.debrief)
-    const hash = commitMemory(eng, 'undo debrief', { files })
-    console.log(`undid last debrief → restored ${files.join(', ')}${hash ? ` @${hash}` : ''}`)
+  if (skip) {
+    console.log(`skipped the last ${meta.label === 'debrief' ? 'debrief' : 'write'} in the undo history; its entries stay in the record`)
+    return
+  }
+  if (meta.files) {
+    const files = Object.keys(meta.files)
+    const hash = commitMemory(eng, meta.label === 'debrief' ? 'undo debrief' : `undo ${meta.label || 'write'}`, { files })
+    console.log(`undid last ${meta.label === 'debrief' ? 'debrief' : 'write'} → restored ${files.join(', ')}${hash ? ` @${hash}` : ''}`)
     return
   }
   const undoFiles = [meta.file]
@@ -1677,7 +1725,7 @@ function cmdLogUndo() {
 
 function cmdLog(args) {
   args = args.slice()
-  if (args[0] === '--undo') { cmdLogUndo(); return }
+  if (args[0] === '--undo') { cmdLogUndo({ skip: args.includes('--skip') }); return }
   let force = false
   const forceIdx = args.indexOf('--force')
   if (forceIdx !== -1) { force = true; args.splice(forceIdx, 1) }
@@ -1724,7 +1772,7 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text>\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text>\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -2251,22 +2299,8 @@ function readSealedProposal(eng) {
 // holds exactly what the debrief wrote, so a later edit is never overwritten.
 const DEBRIEF_UNDO_FILES = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER]
 function recordDebriefUndo(eng, snapshots) {
-  const files = {}
-  for (const file of DEBRIEF_UNDO_FILES) {
-    const target = path.join(eng, file)
-    if (!snapshots.has(target)) continue
-    const before = snapshots.get(target)
-    const now = fs.existsSync(target) ? fs.readFileSync(target) : null
-    if (before && now && before.bytes.equals(now)) continue
-    if (!before && !now) continue
-    files[file] = {
-      before: before ? before.bytes.toString('base64') : null,
-      mode: before ? before.mode : null,
-      after: now ? crypto.createHash('sha256').update(now).digest('hex') : null,
-    }
-  }
-  if (!Object.keys(files).length) return
-  pushUndo(eng, { debrief: files, at: new Date().toISOString() }, { locked: true })
+  const files = undoRecordFrom(eng, snapshots, DEBRIEF_UNDO_FILES)
+  if (Object.keys(files).length) pushUndo(eng, { files, label: 'debrief', at: new Date().toISOString() }, { locked: true })
 }
 
 function withDebriefRecords(eng, apply, files = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md',
@@ -2384,7 +2418,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
   const ctxLines = []
   let repeatedCtx = 0
-  const knownContext = new Set(String(readClean(eng, 'context.md') || '').split('\n')
+  const knownContext = new Set(stripAllSections(String(readClean(eng, 'context.md') || ''), 'Next action').split('\n')
     .filter(l => /^\s*[-*+]\s+/.test(l)).map(l => l.replace(/^\s*[-*+]\s+/, '').replace(/\s+/g, ' ').trim()))
   let nextAction = ''
   if (!dry) ensureMemoryGit(eng)
@@ -4607,7 +4641,7 @@ function printUsage() {
   fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
   fde log risk --retire    move matching open-risk bullets to ## Retired
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close)
-  fde log --undo           remove the last CLI log entry, or every entry of the last debrief
+  fde log --undo           step back one write (up to 10): the last CLI log entry, or the whole last debrief; --skip drops a step that can no longer be undone
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
     --review              inspect the pending REVIEW after editing, without replacing it
