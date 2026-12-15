@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.8.0 - 2026-12-15
+
+- Methods cover more of the field, with short additions to existing skills and no new skills:
+  - `brief`: a fit check before planning (reachable user, someone who can accept, permitted data path).
+  - `earn-trust`: start a required security, privacy or model-risk review in the first week.
+  - `who-decides`: map your own side too (account owner, product contact, support).
+  - `build`: AI controls in code (allow-list, validation, limits, off switch).
+  - `evaluate`: prompt-injection cases for agents that read untrusted content and can act.
+  - `runbook`: an operating loop for an AI feature after go-live.
+  - `readout`: name a next problem only with evidence.
+  - `handoff`: enable the people who use the result, with a named customer-side contact.
+  - `feedback`: a product signal to your own product owner.
+- Generated task skill entries keep each step's instruction; steps that introduce a table or a list point to the full method.
+- `fde log --undo` after a debrief restores every record the debrief changed. It refuses when a record changed after the debrief.
+- `fde log` no longer erases the line after `**Last updated:**`.
+- `fde doctor` no longer asks for an eval receipt when the AI policy covers only the FDE's own tools.
+- `fde setup` points new users to `brief`.
+
 ## 5.7.0 - 2026-12-14
 
 - New `fde graph`: a read-only map of the customer record. It links the outcome, people, decisions, deliverables, risks, assumptions, the customer's terms, systems of record and evidence, using only table cells, approval stamps, owner lines and source tags. Links from unconfirmed cells are marked; `--about` looks up one topic and says `NOT IN THE RECORD` when nothing matches; `--json` and `--mermaid` export it.
