@@ -41,7 +41,7 @@ After confirm, `fde ingest apply` writes thin dated facts into `.fde/` (same rou
 questions, and bare words such as `approved` do not identify acceptance.
 Legacy name-only rows remain readable; they record an assertion, not verified consent.
 
-The current state of a slice is its latest ledger row by row date. A row dated before the current one (old notes replayed through `fde debrief`, a backfill) is kept as history and never supersedes it; a tie keeps ledger order.
+The current state of a slice is its latest ledger row by row date. A row dated before the current one (old notes replayed through `fde debrief`, a backfill) is kept as history and never supersedes it; a tie keeps ledger order. A row from notes with no date of their own (no `--date`, no date line) over a dated current row is history too: debrief dates it as the current row and writes it before that row.
 
 Acceptance cells must put the customer-side name first (for example, `Priya Shah, approved 2026-09-10`). Approval prose such as `approved 2026-09-10`, or a generic role such as `customer sponsor`, does not identify a signer and remains claimed.
 
