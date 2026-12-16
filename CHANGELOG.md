@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.10.3 - 2026-12-16
+
+- Undated debrief or ingest input never moves the current value row. An incoming row is kept as history before a dated current row, and the CLI asks you to pass `--date`. A same-day rerun with `--date` then becomes current. When the row cannot be placed, it is skipped.
+- The preview names a row that would replace an accepted row. The writer fills an Acceptance status column when the ledger has one.
+- An older signal is kept as history with its own date. `signer:` replaces a placeholder, and doctor reads operating-map roles as roles.
+- Ship warns about a latest kill-switch FAIL. Below-bar and drill refusals quote the line and name the writer.
+
 ## 5.10.2 - 2026-12-16
 
 - debrief skips a value row that repeats an earlier row while a newer row is current, and prints a REPLAY WARNING. `--allow-replay` keeps it as history next to the row it repeats, so it never becomes current.
