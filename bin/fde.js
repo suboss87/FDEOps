@@ -2057,7 +2057,7 @@ function cmdLog(args) {
 // Appends a dated run block to evals.md in the standard receipt format. The
 // verdict is checked against the numbers: SHIP is refused when critical fails
 // are above 0 or the golden score misses the bar.
-const EVAL_USAGE = 'usage: fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]   (X: 90% | 18/20 | 0.9 | 18)'
+const EVAL_USAGE = 'usage: fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]   (X: 90% | 18/20 | 0.9)'
 function logEval(eng, { verdict, golden, threshold, critical, date, rest }) {
   const fail = why => { console.error(`${EVAL_USAGE}\n${why}`); process.exit(1) }
   if (rest.length) fail(`unexpected argument: ${rest[0]}`)
@@ -2067,7 +2067,9 @@ function logEval(eng, { verdict, golden, threshold, critical, date, rest }) {
   if (!g || Number(g[2]) === 0 || Number(g[1]) > Number(g[2])) fail('--golden must be P/T with P <= T, such as 19/20')
   if (!/^\d+$/.test(String(critical || ''))) fail('--critical must be a whole number, such as 0')
   const th = String(threshold || '').replace(/\s+/g, '')
-  if (!/^\d+(?:\.\d+)?(?:%|\/\d+)?$/.test(th)) fail('--threshold must be a percent (90%), a fraction (18/20 or 0.9) or a count (18)')
+  // A bare whole number (1, 18) is unclear next to P/T: a count or a rate?
+  if (/^\d+$/.test(th)) fail(`--threshold ${th} is unclear - write it as a percent (90%) or a fraction of the golden set (18/20)`)
+  if (!/^\d+(?:\.\d+)?(?:%|\/\d+)?$/.test(th)) fail('--threshold must be a percent (90%) or a fraction (18/20 or 0.9)')
   const day = date || new Date().toISOString().slice(0, 10)
   const lines = [`- Critical fails: ${Number(critical)}`, `- Golden: ${g[1]}/${g[2]} (threshold: ${th})`]
   // The same reader the gate uses decides whether the numbers pass.
@@ -2080,9 +2082,13 @@ function logEval(eng, { verdict, golden, threshold, critical, date, rest }) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'evals.md')
   const snaps = snapshotFiles(eng, ['evals.md'])
-  const block = `## Eval run ${day}\n\n${lines.join('\n')}\n- **Verdict:** ${v}\n`
+  let run = 1
   withFileLock(p, () => {
     const md = readEng(eng, 'evals.md') || '# Evals\n'
+    // The writer records the order of same-day runs in the heading, so a later
+    // rerun on the same day is provably newer than the run above it.
+    for (const h of md.matchAll(/^#{1,6}\s+Eval run (\d{4}-\d{2}-\d{2}) \(fde log eval, run (\d+)\)/gim)) if (h[1] === day) run = Math.max(run, Number(h[2]) + 1)
+    const block = `## Eval run ${day} (fde log eval, run ${run})\n\n${lines.join('\n')}\n- **Verdict:** ${v}\n`
     atomicWriteFile(p, `${md.replace(/\n*$/, '\n')}\n${block}`)
   })
   recordLastWrite(eng, 'evals.md', snaps)
@@ -2164,9 +2170,17 @@ function logAccept(eng, rest, onDate) {
     : (placeholder || evidenceSource(kept) ? 'pending' : kept)
   // Copy the latest row by header name. The row is dated on the acceptance date,
   // so an acceptance given before a later withdrawal never reads as current.
-  const set = [[/^date$/i, date], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
+  // Readers order rows by date, so a row dated before the row it accepts would
+  // read as history. When the result was logged after the customer accepted
+  // it, the row takes the result's date; the Accepted by cell keeps the
+  // acceptance date. A withdrawal is never re-dated: an acceptance given
+  // before it stays older.
+  const latestDate = (String(latest.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  const withdrawn = /withdrawal/i.test(latest.acceptanceIssue || '')
+  const rowDate = latestDate && latestDate > date && !withdrawn ? latestDate : date
+  const set = [[/^date$/i, rowDate], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
   const byHeader = latest.cells.map(([h, v]) => [h, (set.find(([rx]) => rx.test(h)) || [null, v])[1]])
-  appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date, byHeader })
+  appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date: rowDate, byHeader })
   const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
   const hash = memoryHead(eng)
   console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
@@ -3345,7 +3359,13 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
             continue
           }
         }
-        if (dry) console.log(`→ delivery.md ## Value ledger  ${previewLine(body)}`)
+        // An incoming row dated before the current row for its slice and
+        // bucket does not change the current state: say so, keep it as history.
+        const key = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        const current = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
+        const currentDate = current ? (String(current.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] : ''
+        if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
+        if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}`)
         else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
         counts.delivery++
         continue
@@ -4234,20 +4254,22 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   for (const p of evalState ? evalState.problems : []) {
     issues.push(p.kind === 'future'
       ? `phase is ${phase} but an eval run in ${p.v.where} is dated ${p.v.date} ("${p.v.line}") - eval run dated in the future; record the run on the day it ran, or pass --force`
+      : p.kind === 'critical'
+      ? `phase is ${phase} but "${p.v.line}" in ${p.v.where} shows ${p.v.n} critical fail(s) in an eval run that is not provably older than the SHIP verdict - fix and re-run the eval (fde log eval records it), or pass --force`
       : `phase is ${phase} but the eval verdict "${p.v.line}" in ${p.v.where} is not provably older than the SHIP verdict - give both runs a dated heading (YYYY-MM-DD) so the order is clear, or remove the stale verdict, or pass --force`)
   }
   if (evalState && evalState.problems.length) {
     // Refused above; the receipt checks below assume a clear SHIP.
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
     issues.push(
-      `phase is ${phase} but the latest eval verdict in ${verdict.where} is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
+      `phase is ${phase} but the latest eval verdict in ${verdict.where} is NO-SHIP ("${verdict.line}") - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
   } else if (verdict && verdict.value === 'OTHER') {
     // Fail closed: any verdict word other than SHIP is not a pass.
     issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP${verdict.conditional ? ' - a conditional verdict is not a pass' : ''} - write exactly **Verdict:** SHIP or **Verdict:** NO-SHIP (fde log eval writes it), or pass --force`)
   } else if ((phase === 'close' || phase === 'ship') && !verdict && engagementTouchesAI(eng) && fs.existsSync(path.join(eng, 'evals.md'))) {
     // Golden rows or a run date alone are not a receipt: only a verdict line is.
-    issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - add **Verdict:** SHIP or **Verdict:** NO-SHIP with the 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines, or pass --force.${aiScopeHint(eng)}`)
+    issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - record the run with fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N, or pass --force.${aiScopeHint(eng)}`)
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
     for (const b of evalReceiptBlockers(eng)) {
       issues.push(b === 'nonstandard'
@@ -4298,16 +4320,17 @@ function closeRecordChecks(eng) {
     // Giving the receiving team its own access is handover work, not FDE access left open.
     const handover = /\b(?:give|grant|provision|set up|add|onboard)\b.{0,60}\b(?:receiving team|successor|customer team|their team|new owner|operators?)\b|\b(?:receiving team|successor)\b.{0,40}\baccess\b/i
     let n = 0
+    const open = []
     for (const t of tables) {
       // A status or revocation column decides when there is one; else the row.
       const statusCols = t.headers.map((h, i) => /status|state|\brevoked\b|revocation/i.test(h) ? i : -1).filter(i => i !== -1)
       for (const r of t.rows) {
         if (handover.test(r.join(' '))) continue
         const status = (statusCols.length ? statusCols.map(i => r[i] || '') : r).join(' ')
-        if (!accessClearlyRevoked(status)) n++
+        if (!accessClearlyRevoked(status)) { n++; open.push(`"${clipLine(masking.mask(`| ${r.join(' | ')} |`), 70)}"`) }
       }
     }
-    if (n) issues.push(`${n} access or grant row(s) in handoff.md still open or unrevoked - revoke each and record the check that now fails before close`)
+    if (n) issues.push(`${n} access or grant row(s) in handoff.md still open or unrevoked (${open.slice(0, 3).join('; ')}${n > 3 ? '; ...' : ''}) - revoke each and record the check that now fails before close`)
   }
   const delivery = readClean(eng, 'delivery.md')
   const receipts = sectionBodies(delivery, 'Ship receipts')
@@ -4348,6 +4371,8 @@ function closeRecordChecks(eng) {
     const plainRollback = []
     const ksNeeds = []
     const ksEvents = []
+    // Rollback drills follow the same rule: the latest event decides.
+    const rbEvents = []
     const subjectless = []
     let passedDrill = false
     const untested = []
@@ -4358,11 +4383,9 @@ function closeRecordChecks(eng) {
     let pos = 0
     const endReport = () => {
       if (report) {
-        if (!(report.dated && report.pass)) untested.push(report.heading)
-        else {
-          if (rollbackSubject(report.heading)) passedDrill = true
-          if (killSwitch(report.heading)) ksEvents.push({ pos: report.pos, date: dateOf(report.heading), pass: true, line: report.heading })
-        }
+        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.heading }
+        if (rollbackSubject(report.heading)) rbEvents.push(ev)
+        if (killSwitch(report.heading)) ksEvents.push(ev)
       }
       report = null
       if (section && section.ks && !section.done) ksNeeds.push(section.heading)
@@ -4382,7 +4405,7 @@ function closeRecordChecks(eng) {
           if (drillClearlyDone(t)) {
             section.done = true
             if (section.ks) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
-            if (section.rb) passedDrill = true
+            if (section.rb) rbEvents.push({ pos, date: dateOf(t), pass: true, line: t })
           }
           continue
         }
@@ -4403,24 +4426,30 @@ function closeRecordChecks(eng) {
       if (drillClearlyDone(l)) {
         const coversKs = isKs || ksCovered(l)
         if (!coversKs && !isRb) { subjectless.push(t); continue }
-        if (isRb) passedDrill = true
+        if (isRb) rbEvents.push({ pos, date: dateOf(t), pass: true, line: t })
         if (coversKs) { ksEvents.push({ pos, date: dateOf(t), pass: true, line: t }); if (section && section.ks) section.done = true }
         continue
       }
       const claims = drill(l) || FAILED_RE.test(l)
       if (isKs && claims) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
-      if (isRb && !isKs && claims) untested.push(t)
+      if (isRb && !isKs && claims) rbEvents.push({ pos, date: dateOf(t), pass: false, line: t })
       else if (isKs && !claims && killSwitch(l)) ksNeeds.push(t)
       else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
     }
     endReport()
     // A pass and a fail on the same day, in any file, is unclear: the fail wins.
-    const ordered = ksEvents.every(e => e.date)
-      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
-      : [...ksEvents].sort((a, b) => a.pos - b.pos)
-    const latestKs = ordered.length ? ordered[ordered.length - 1] : null
+    const latestOf = events => {
+      const ordered = events.every(e => e.date)
+        ? [...events].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
+        : [...events].sort((a, b) => a.pos - b.pos)
+      return ordered.length ? ordered[ordered.length - 1] : null
+    }
+    const latestRb = latestOf(rbEvents)
+    if (latestRb && latestRb.pass) passedDrill = true
+    if (latestRb && !latestRb.pass) untested.push(latestRb.line)
+    const latestKs = latestOf(ksEvents)
     const ksPassed = Boolean(latestKs && latestKs.pass)
-    if (latestKs && !latestKs.pass) untested.push(latestKs.line)
+    if (latestKs && !latestKs.pass && latestKs !== latestRb) untested.push(latestKs.line)
     if (!ksPassed) untested.push(...ksNeeds)
     if (!passedDrill) untested.push(...plainRollback)
     if (untested.length) {
@@ -4711,6 +4740,9 @@ function findAmbiguousStakeholders(eng) {
     const multi = c.forms.every(f => f.split(/\s+/).length >= 2)
     const sorted = [...c.forms].sort((a, b) => a.length - b.length)
     c.prefixOnly = multi && sorted.slice(1).every(f => sorted.some(g => g !== f && f.startsWith(g) && /^[-\s]/.test(f.slice(g.length))))
+    // A hyphenated surname part ("Solberg" / "Solberg-Nakamura") is a usual
+    // way to name a different person: no hint at all.
+    c.hyphenOnly = c.prefixOnly && sorted.slice(1).every(f => sorted.some(g => g !== f && f.startsWith(g) && /^-/.test(f.slice(g.length))))
   }
   return clusters
 }
@@ -4793,7 +4825,23 @@ function parseValueLedger(eng) {
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
     rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback), cells: table.headers.map((h, i) => [h, cell(row, i)]) })
   }
-  return { rows: reconcileValueRows(rows, readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
+  return { rows: reconcileValueRows(sortLedgerRowsByDate(rows), readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
+}
+// Every reader takes the last row for a slice as its current state, so the
+// rows go in row-date order: an older-dated row appended later (a replay of
+// old notes, a backfill) is history and never supersedes a newer one. A row
+// with no date keeps its place after the dated row above it; a tie keeps the
+// ledger order.
+function sortLedgerRowsByDate(rows) {
+  let carry = ''
+  return rows
+    .map((r, i) => {
+      const d = (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+      if (d && isIsoDate(d)) carry = d
+      return { r, i, k: carry }
+    })
+    .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
+    .map(x => x.r)
 }
 
 // perBucket (the close gate): close needs one customer acceptance per value
@@ -4983,18 +5031,14 @@ function evalVerdicts(eng) {
   // Both sources are read together: a newer NO-SHIP in the Eval or Ship
   // receipts sections of delivery.md blocks a SHIP in evals.md, and the other
   // way round. delivery.md verdicts pass only on the same standard lines.
-  return [...evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md'), ...evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')]
-    .map((v, i) => ({ ...v, order: i }))
-}
-function deliveryEvalSections(eng) {
-  const out = []
-  let keep = false
-  for (const line of stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md'))).split('\n')) {
-    const h = line.trim().match(/^#{1,6}\s+(.*)$/)
-    if (h) keep = /\beval\b|\bship receipts?\b/i.test(h[1])
-    if (keep) out.push(line)
-  }
-  return out.join('\n')
+  // In delivery.md every verdict line counts, in an eval or ship receipt
+  // section or in a delivery log row; prose such as "do not ship" counts only
+  // in an eval or ship receipt section. No legend line is dropped here.
+  const own = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md', () => true)
+  const del = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'delivery.md')), 'delivery.md', h => /\beval\b|\bship receipts?\b/i.test(h))
+  const out = [...own, ...del].map((v, i) => ({ ...v, order: i }))
+  out.criticals = [...own.criticals, ...del.criticals]
+  return out
 }
 // A date in the forms receipts use: 2026-12-12, 2026/12/12, Dec 12, 2026,
 // 12 Dec 2026. Returns YYYY-MM-DD, or '' when none parses.
@@ -5021,15 +5065,28 @@ const ANY_DATE_RE = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|ju
 // SHIP only when it is exactly SHIP (a date may follow); NO SHIP, NOSHIP and
 // DO NOT SHIP are NO-SHIP; anything else, such as "SHIP with conditions", is
 // OTHER. The run date is a date on the line, else the date in the heading above.
-function evalVerdictsIn(e, where) {
+// prose(heading) says whether "do not ship" prose counts under that heading.
+// "Critical fails: N" lines are returned too, as out.criticals.
+const DO_NOT_SHIP_RE = /\b(?:do\s+not|don'?t|must\s+not|should\s+not|cannot|can'?t)\s+ship\b/i
+const EVAL_WRITER_RE = /\(fde log eval, run (\d+)\)/i
+function evalVerdictsIn(e, where, prose = () => false) {
   const lines = e.split('\n')
   const out = []
+  const criticals = []
   let pos = 0, heading = null, table = null
   const found = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const t = line.trim()
-    if (/^#{1,6}\s/.test(t)) heading = { at: pos, date: parseAnyDate(t) }
+    if (/^#{1,6}\s/.test(t)) {
+      const w = t.match(EVAL_WRITER_RE)
+      heading = { at: pos, date: parseAnyDate(t), text: t, writerRun: w ? Number(w[1]) : 0 }
+    }
+    const crit = t.replace(/\*\*|__|`/g, '').match(/(?:^|[\s|(])critical fails?\s*(?:[:=]|[-\u2013\u2014](?=\s))\s*(\w+)/i)
+    if (crit) {
+      const n = readCount(crit[1])
+      if (n !== null && n > 0) criticals.push({ at: pos, n, line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70), date: (heading && heading.date) || parseAnyDate(line), where })
+    }
     const values = []
     if (/^\|/.test(t)) {
       const cells = t.replace(/^\||\|$/g, '').split('|').map(c => c.replace(/\*\*|__|`/g, '').trim())
@@ -5049,17 +5106,20 @@ function evalVerdictsIn(e, where) {
       }
     } else {
       table = null
-      const m = t.match(/(?:^|[\s(*_])(?:\*\*|__)?verdict(?:\*\*|__)?\s*(?:\*\*|__)?\s*[:=]\s*(?:\*\*|__)?\s*(.*)$/i)
+      // A colon, an equals sign or a dash after the label: "**Verdict** - NO-SHIP".
+      const m = t.match(/(?:^|[\s(*_])(?:\*\*|__)?verdict(?:\*\*|__)?\s*(?:\*\*|__)?\s*(?:[:=]|[-\u2013\u2014](?=\s))\s*(?:\*\*|__)?\s*(.*)$/i)
       if (m) values.push(m[1])
+      else if (DO_NOT_SHIP_RE.test(t) && prose(heading ? heading.text : '')) values.push({ prose: (t.match(DO_NOT_SHIP_RE) || [''])[0] })
     }
     for (const v of values) {
-      const raw = String(v).replace(/\*\*|__|`/g, '').trim()
+      const isProse = typeof v === 'object'
+      const raw = String(isProse ? v.prose : v).replace(/\*\*|__|`/g, '').trim()
       if (!raw) continue
       const bare = raw.replace(ANY_DATE_RE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+[-\u2013\u2014,;:]+\s*$|^\s*[-\u2013\u2014,;:]+\s+/g, ' ').replace(/[\s.!,;:\-\u2013\u2014]+$/g, '').trim()
       const value = /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP'
         : /^ship$/i.test(bare) ? 'SHIP' : 'OTHER'
       found.push({
-        at: pos, value,
+        at: pos, value: isProse ? 'NO-SHIP' : value, prose: isProse,
         word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 5).join(' ')), 40),
         line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70),
         conditional: value === 'OTHER' && /^ship\b/i.test(raw),
@@ -5072,16 +5132,20 @@ function evalVerdictsIn(e, where) {
     pos += line.length + 1
   }
   const headAt = [...e.matchAll(/^#{1,6}\s.*$/gm)].map(h => h.index)
+  // Prose lines are verdicts, but not block bounds: a receipt keeps its lines.
+  const bounds = found.filter(v => !v.prose)
   for (let i = 0; i < found.length; i++) {
-    const v = found[i], prev = found[i - 1], next = found[i + 1]
+    const v = found[i], b = bounds.indexOf(v)
+    const prev = b > 0 ? bounds[b - 1] : null, next = b !== -1 ? bounds[b + 1] : null
     // The block runs from the heading above (or the verdict line when an
     // earlier verdict shares the section) to the next heading or verdict.
     const sectionStart = v.heading ? v.heading.at : 0
     const start = prev && prev.at >= sectionStart ? v.at : sectionStart
     const nextHead = headAt.find(h => h > v.at)
     const end = Math.min(nextHead === undefined ? e.length : nextHead, next && next.at > v.at ? next.at : e.length)
-    out.push({ value: v.value, word: v.word, line: v.line, conditional: v.conditional, date: v.date, order: i, block: e.slice(start, end), where })
+    out.push({ value: v.value, word: v.word, line: v.line, conditional: v.conditional, date: v.date, order: i, block: e.slice(start, end), start, end, writerRun: v.heading ? v.heading.writerRun : 0, where })
   }
+  out.criticals = criticals
   return out
 }
 // The verdict that decides, and every reason it cannot pass. The latest is by
@@ -5095,10 +5159,20 @@ function evalVerdictState(eng) {
   const today = new Date().toISOString().slice(0, 10)
   const problems = []
   for (const v of all) if (v.date && v.date > today) problems.push({ kind: 'future', v })
+  // Same day: a later run block from fde log eval wins over an earlier one;
+  // the writer records the run number in its heading.
+  const older = (v, than) => Boolean(v.date && than.date && (v.date < than.date ||
+    (v.date === than.date && than.writerRun && than.order > v.order && than.where === v.where)))
   if (latest.value === 'SHIP') {
     for (const v of all) {
       if (v === latest || v.value === 'SHIP') continue
-      if (!(v.date && latest.date && v.date < latest.date)) problems.push({ kind: 'newer', v })
+      if (!older(v, latest)) problems.push({ kind: 'newer', v })
+    }
+    // "Critical fails: N" above 0 blocks in any eval block not provably older,
+    // whatever its verdict says. The SHIP's own receipt is checked below.
+    for (const c of all.criticals || []) {
+      if (c.where === latest.where && c.at >= latest.start && c.at < latest.end) continue
+      if (!(c.date && latest.date && (c.date < latest.date || (c.date === latest.date && latest.writerRun && c.where === latest.where && c.at < latest.start)))) problems.push({ kind: 'critical', v: c })
     }
   }
   return { latest, all, problems }
@@ -5460,7 +5534,7 @@ function cmdDoctor(args = []) {
   const issues = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
   console.log(`FDE DOCTOR - ${engagementSlugFromPath(eng)}`)
   printTriageBlock(eng)
-  for (const c of findAmbiguousStakeholders(eng).filter(x => x.prefixOnly)) {
+  for (const c of findAmbiguousStakeholders(eng).filter(x => x.prefixOnly && !x.hyphenOnly)) {
     console.log(`\nhint: "${c.forms.slice(0, 3).join(' / ')}" - one name extends the other; if this is one person, consolidate in stakeholders.md`)
   }
   if (!issues.length) {

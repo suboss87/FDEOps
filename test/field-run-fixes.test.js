@@ -991,17 +991,19 @@ test('close blocks a kill switch or rollback drill line unless it says tested wi
   const f = fixture(t)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), [
     '# Runbook', '',
+    '- Rollback drill: rehearsed by Mei Chen on 2026-12-10: PASS',
     '- Kill switch drill: not verified',
     '- Rollback drill: pending',
     '- Kill switch status: TBD',
     '- Rollback drill:',
     '- Rollback drill: not run',
     '- Kill switch drill: unknown',
-    '- Rollback drill: rehearsed by Mei Chen on 2026-12-10: PASS',
     '- Rollback: flip the feature flag off', '',
   ].join('\n'))
-  // The latest kill switch status counts once; the three rollback claims count each.
-  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 4 kill switch or rollback drill line\(s\)/)
+  // The latest kill switch status and the latest rollback status count once
+  // each (by position: not every line has a date); with no passed rollback
+  // drill as the latest, the plain rollback line blocks too.
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 3 kill switch or rollback drill line\(s\)/)
 })
 
 test('status marks an older ledger row superseded when a later row exists for the slice', t => {
@@ -2027,7 +2029,7 @@ test('fde log eval writes a dated standard receipt and refuses SHIP on failing n
   assert.equal(f.run(['log', 'eval', '--verdict', 'SHIP', '--golden', '19/20', '--threshold', '90%', '--critical', '1']).status, 1)
   const ok = f.run(['log', 'eval', '--verdict', 'SHIP', '--golden', '19/20', '--threshold', '90%', '--critical', '0', '--date', '2026-12-10'])
   assert.equal(ok.status, 0, ok.stderr)
-  assert.match(f.read('evals.md'), /## Eval run 2026-12-10\n\n- Critical fails: 0\n- Golden: 19\/20 \(threshold: 90%\)\n- \*\*Verdict:\*\* SHIP\n/)
+  assert.match(f.read('evals.md'), /## Eval run 2026-12-10 \(fde log eval, run 1\)\n\n- Critical fails: 0\n- Golden: 19\/20 \(threshold: 90%\)\n- \*\*Verdict:\*\* SHIP\n/)
   const ship = f.run(['log', 'phase', 'ship'])
   assert.equal(ship.status, 0, ship.stderr)
   assert.equal(f.run(['log', '--undo']).status, 0)
@@ -2088,10 +2090,15 @@ test('fde log delivery does not write an identical row twice', t => {
 
 test('doctor gives a hint, not an error, when one name extends another', t => {
   const f = fixture(t)
-  fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), '# Stakeholders\n\n| Who | Role | Signal | Last evidence | Notes |\n|---|---|---|---|---|\n| Ysolde Marchetti | Sponsor | green | kickoff | |\n| Ysolde Marchetti-Rao | Ops lead | amber | kickoff | |\n\n## Signal history\n\n- [2026-12-02] [signal:amber] Ysolde Marchetti-Rao worried about rollout\n- [2026-12-03] [signal:green] Ysolde Marchetti happy with demo\n')
+  const people = (a, b) => fs.writeFileSync(path.join(f.eng, 'stakeholders.md'), `# Stakeholders\n\n| Who | Role | Signal | Last evidence | Notes |\n|---|---|---|---|---|\n| ${a} | Sponsor | green | kickoff | |\n| ${b} | Ops lead | amber | kickoff | |\n\n## Signal history\n\n- [2026-12-02] [signal:amber] ${b} worried about rollout\n- [2026-12-03] [signal:green] ${a} happy with demo\n`)
+  people('Ysolde Marchetti', 'Ysolde Marchetti Rao')
   const out = f.run(['doctor'])
   assert.doesNotMatch(out.stdout, /\d+\. .*identity cluster/)
-  assert.match(out.stdout, /hint: "ysolde marchetti \/ ysolde marchetti-rao"/)
+  assert.match(out.stdout, /hint: "ysolde marchetti \/ ysolde marchetti rao"/)
+  // A hyphenated surname part names a different person: no hint at all.
+  people('Ingrid Solberg', 'Ingrid Solberg-Nakamura')
+  const hyphen = f.run(['doctor'])
+  assert.doesNotMatch(hyphen.stdout, /identity cluster|hint: "ingrid solberg/)
 })
 
 test('a verdict takes its date from the run heading, not from dates in its text', t => {
@@ -2131,4 +2138,97 @@ test('fde log delivery writes a return to an earlier result for the same slice',
   assert.equal((f.read('delivery.md').match(/\| Alert \| risk-mitigation/g) || []).length, 3)
   assert.match(f.run(['log', 'delivery', a]).stdout, /already logged/)
   assert.equal((f.read('delivery.md').match(/\| Alert \| risk-mitigation/g) || []).length, 3)
+})
+
+// 5.10.0 e2e: older rows, rollback order, more verdict forms, small refusals.
+const LEDGER_HEAD = '# Delivery log\n\n## Value ledger\n\n| Date | Slice | Bucket | Promised | Measured | Accepted by | Evidence | Rollback |\n|---|---|---|---|---|---|---|---|\n'
+
+test('an older-dated ledger row never supersedes a newer accepted row, and debrief says so', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-16 | Supervisor guide | risk-mitigation | zero self-approved drafts | 0 self-approved in 20 replays | Odalys Fenwright 2026-12-16 | [source: readout call, 2026-12-16] | withdraw guide |\n`)
+  const notes = path.join(f.cwd, 'old.md')
+  fs.writeFileSync(notes, 'delivery: Supervisor guide | risk-mitigation | zero self-approved drafts | pending | pending | pending | withdraw guide\n')
+  const preview = f.run(['debrief', '--smart', notes, '--date', '2026-12-11'])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /older than the current ledger row \(2026-12-16\); kept as history/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('delivery.md'), /\| 2026-12-11 \| Supervisor guide/)
+  const status = f.run(['status'])
+  assert.doesNotMatch(status.stdout, /Supervisor guide[^\n]*not yet measured/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /no accepted row|have no accepted row/)
+})
+
+test('a rollback PASS after an earlier FAIL passes the close drill check', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Mei Chen', '--result', 'FAIL', '--date', '2026-12-10']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Mei Chen', '--result', 'PASS', '--date', '2026-12-15']).status, 0)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Mei Chen', '--result', 'FAIL', '--date', '2026-12-16']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+})
+
+test('ship refuses a later failing eval in a dash verdict, prose, a delivery log entry or a legend-style line', t => {
+  const f = fixture(t)
+  const base = `## Run 2026-12-10\n${STD_SHIP}\n`
+  evalsWith(f, `${base}## Eval run 2026-12-15\n- Critical fails: 2\n- **Verdict** - NO-SHIP\n`)
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /latest eval verdict in evals\.md is NO-SHIP/)
+  evalsWith(f, `${base}## Eval run 2026-12-15\nG4 regressed, so we do not ship this build.\n`)
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
+  evalsWith(f, base)
+  assert.equal(f.run(['log', 'delivery', 'Eval rerun Verdict: NO-SHIP after the G4 regression [source: eval log, 2026-12-15]']).status, 0)
+  const logged = f.run(['log', 'phase', 'ship'])
+  assert.equal(logged.status, 1)
+  assert.match(logged.stderr, /in delivery\.md/)
+})
+
+test('ship reads a bold NO-SHIP legend-style line in delivery.md', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}`)
+  fs.appendFileSync(path.join(f.eng, 'delivery.md'), '\n## Eval receipt 2026-12-15\n\n**Verdict:** NO-SHIP\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /latest eval verdict in delivery\.md is NO-SHIP/)
+})
+
+test('critical fails above 0 in an eval block that is not provably older block ship', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Rerun notes 2026-12-15\n- Critical fails: 2\n`)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /"Critical fails: 2" in evals\.md shows 2 critical fail\(s\)/)
+  evalsWith(f, `## Rerun notes 2026-12-01\n- Critical fails: 2\n\n## Run 2026-12-10\n${STD_SHIP}`)
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+})
+
+test('fde log eval refuses a bare whole-number threshold', t => {
+  const f = fixture(t)
+  const out = f.run(['log', 'eval', '--verdict', 'SHIP', '--golden', '2/30', '--threshold', '1', '--critical', '0'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /--threshold 1 is unclear - write it as a percent \(90%\) or a fraction of the golden set \(18\/20\)/)
+})
+
+test('NO-SHIP and access refusals quote the line, and no verdict names fde log eval', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'success.md'), '\nAI in scope: yes\n')
+  evalsWith(f, '- Critical fails: 2\n- Golden: 10/20 (threshold: 90%)\n- **Verdict:** NO-SHIP\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /is NO-SHIP \("\*\*Verdict:\*\* NO-SHIP"\)/)
+  evalsWith(f, '**Last run:** 2026-12-10\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /no eval verdict - record the run with fde log eval/)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Access\n\n| Grant | Who revokes | Status |\n|---|---|---|\n| Prod API key | Mei Chen | open |\n')
+  assert.match(f.run(['log', 'phase', 'close', '--force']).stderr + f.run(['doctor']).stdout, /still open or unrevoked \("\| Prod API key \| Mei Chen \| open \|"\)/)
+})
+
+test('a same-day rerun from fde log eval wins over the run above it', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'eval', '--verdict', 'NO-SHIP', '--golden', '15/20', '--threshold', '90%', '--critical', '1', '--date', '2026-12-10']).status, 0)
+  assert.equal(f.run(['log', 'eval', '--verdict', 'SHIP', '--golden', '19/20', '--threshold', '90%', '--critical', '0', '--date', '2026-12-10']).status, 0)
+  assert.match(f.read('evals.md'), /## Eval run 2026-12-10 \(fde log eval, run 2\)/)
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.equal(f.run(['log', 'phase', 'discover']).status, 0)
+  // A hand-written same-day NO-SHIP below the writer block is still unclear.
+  fs.appendFileSync(path.join(f.eng, 'evals.md'), '\n## Eval run 2026-12-10\n- **Verdict:** NO-SHIP\n')
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
 })
