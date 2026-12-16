@@ -1771,14 +1771,17 @@ test('the shipped delivery.md template cannot satisfy the eval-receipt gate it d
   assert.notEqual(untouched.status, 0)
   assert.match(untouched.stdout, /eval receipt/i, 'day-1 template prose must not satisfy the gate')
 
-  // A dated Ship receipts row is a receipt, and still clears it.
+  // A dated Ship receipts row with free text is not enough (fail closed): the
+  // receipt needs a SHIP verdict with the two standard lines.
   const del = fs.readFileSync(path.join(eng, 'delivery.md'), 'utf8').replace(
     /(\| Date \| Slice \| Audit receipt \| Eval receipt \|\n\|[-|]+\|)/,
     '$1\n| 2026-07-18 | reranker v1 | 2026-07-10 exception path verified with Tom | evals.md 18/18 pass, HITL owner Priya |'
   )
   fs.writeFileSync(path.join(eng, 'delivery.md'), del)
+  assert.match(runFde(sandbox, ['doctor']).stdout, /eval receipt/i, 'a free-text ship receipt row does not clear the gate')
+  fs.appendFileSync(path.join(eng, 'delivery.md'), '\n## Eval receipt\n- Critical fails: 0\n- Golden: 18/18 (threshold: 90%)\n- **Verdict:** SHIP\n')
   const receipted = runFde(sandbox, ['doctor'])
-  assert.doesNotMatch(receipted.stdout, /eval receipt/i, 'a dated ship receipt clears the gate')
+  assert.doesNotMatch(receipted.stdout, /eval receipt/i, 'a standard SHIP receipt clears the gate')
 })
 
 test('doctor calls out a measured benefit nobody on the customer side accepted', () => {

@@ -4115,11 +4115,11 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   const verdict = (phase === 'close' || phase === 'ship') ? latestEvalVerdictEntry(eng) : null
   if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
     issues.push(
-      `phase is ${phase} but the latest eval verdict in evals.md is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
+      `phase is ${phase} but the latest eval verdict in ${verdict.where} is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
   } else if (verdict && verdict.value === 'OTHER') {
     // Fail closed: any verdict word other than SHIP is not a pass.
-    issues.push(`phase is ${phase} but the latest eval verdict in evals.md is "${verdict.word}", not SHIP - write **Verdict:** SHIP or **Verdict:** NO-SHIP, or pass --force`)
+    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP - write **Verdict:** SHIP or **Verdict:** NO-SHIP, or pass --force`)
   } else if ((phase === 'close' || phase === 'ship') && !verdict && engagementTouchesAI(eng) && fs.existsSync(path.join(eng, 'evals.md'))) {
     // Golden rows or a run date alone are not a receipt: only a verdict line is.
     issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - add **Verdict:** SHIP or **Verdict:** NO-SHIP with the 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines, or pass --force. ${AI_SCOPE_HINT}`)
@@ -4796,7 +4796,23 @@ function workspaceAIHit(eng) {
 // value: SHIP, NO-SHIP ("NO SHIP", "NOSHIP", "DO NOT SHIP" too) or OTHER for
 // any other word. The run date is the date in the nearest heading above.
 function evalVerdicts(eng) {
-  const e = stripTemplateNoise(readClean(eng, 'evals.md'))
+  const own = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md')
+  if (own.length) return own
+  // No verdict in evals.md: the Eval and Ship receipts sections of delivery.md
+  // are read the same way, and pass only on the same standard lines.
+  return evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')
+}
+function deliveryEvalSections(eng) {
+  const out = []
+  let keep = false
+  for (const line of stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md'))).split('\n')) {
+    const h = line.trim().match(/^#{1,6}\s+(.*)$/)
+    if (h) keep = /\beval\b|\bship receipts?\b/i.test(h[1])
+    if (keep) out.push(line)
+  }
+  return out.join('\n')
+}
+function evalVerdictsIn(e, where) {
   const lines = e.split('\n')
   const out = []
   let pos = 0, heading = null
@@ -4823,7 +4839,7 @@ function evalVerdicts(eng) {
     const start = prev && prev.at >= sectionStart ? v.at : sectionStart
     const nextHead = headAt.find(h => h > v.at)
     const end = Math.min(nextHead === undefined ? e.length : nextHead, next ? next.at : e.length)
-    out.push({ value: v.value, word: v.word, date: v.heading ? v.heading.date : '', order: i, block: e.slice(start, end) })
+    out.push({ value: v.value, word: v.word, date: v.heading ? v.heading.date : '', order: i, block: e.slice(start, end), where })
   }
   return out
 }
@@ -5002,25 +5018,11 @@ function receiptFieldBlockers(receipt) {
   return out
 }
 
+// Fail closed: only a SHIP verdict counts, in evals.md or else in the Eval or
+// Ship receipts sections of delivery.md; its standard lines are checked by
+// evalReceiptBlockers. Golden rows, run dates or a "pass" word alone are not a receipt.
 function hasEvalReceipt(eng) {
-  const evalsPath = path.join(eng, 'evals.md')
-  if (fs.existsSync(evalsPath)) {
-    // The latest verdict decides: a run date or passing rows under a NO-SHIP
-    // verdict are not a receipt.
-    if (latestEvalVerdict(eng) === 'NO-SHIP') return false
-    // Empty G1 stub + "Pass / fail" heading is not a receipt - need a real verdict/run/result.
-    if (latestEvalVerdict(eng) === 'SHIP') return true
-    // A run date or golden rows alone are not a receipt: only a verdict line is.
-  }
-  const del = stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md')))
-  // "NO-SHIP" contains SHIP after a word boundary; it is never a pass.
-  if (/#{1,6}\s+Eval\b/i.test(del) && /\b(pass|(?<!NO-)SHIP|\d+\/\d+)\b/i.test(sectionBody(del, 'Eval', { lastNonEmpty: true }) || del)) return true
-  if (/\beval (pack|receipt)[:\s].*\b(pass|(?<!NO-)SHIP)\b/i.test(del)) return true
-  const receipts = sectionBody(del, 'Ship receipts', { lastNonEmpty: true }) || ''
-  if (/\bevals\.md\b/i.test(receipts) && /\b(pass|(?<!NO-)SHIP)\b/i.test(receipts) &&!/\*\([^)]*evals\.md[^)]*\)\*/i.test(receipts)) {
-    return true
-  }
-  return false
+  return latestEvalVerdict(eng) === 'SHIP'
 }
 
 // Lean line for session-start TRIAGE - count + top issue + NL cue. Omitted when clean.
