@@ -523,7 +523,8 @@ test('the same contact words with a new signal color are not skipped as a replay
   const notes = path.join(f.cwd, 'notes.md')
   for (const color of ['amber', 'red']) {
     fs.writeFileSync(notes, `contact: Mei Chen COLOR_CHANGE on the export plan [signal:${color}]\n`)
-    assert.equal(f.run(['debrief', notes]).status, 0)
+    // Dated notes: an undated color over a dated current signal is history (5.10.3).
+    assert.equal(f.run(['debrief', notes, '--date', new Date().toISOString().slice(0, 10)]).status, 0)
   }
   assert.match(f.read('stakeholders.md'), /\[signal:red\] Mei Chen COLOR_CHANGE/)
   assert.match(f.run(['status']).stdout, /\[RED/)
@@ -1202,7 +1203,7 @@ test('ship refuses a SHIP verdict with critical fails or a score under its thres
   pack('20/20 pass (threshold: 18/20)', 1)
   const crit = f.run(['log', 'phase', 'ship'])
   assert.equal(crit.status, 1)
-  assert.match(crit.stderr, /eval receipt shows 1 critical fail\(s\) under a SHIP verdict/)
+  assert.match(crit.stderr, /eval receipt shows 1 critical fail\(s\) \("Critical fails: 1"\) under a SHIP verdict/)
   pack('15/20 pass (threshold: 90%)', 0)
   const low = f.run(['log', 'phase', 'ship'])
   assert.equal(low.status, 1)
@@ -2622,4 +2623,120 @@ test('a ledger with an Acceptance status column gets the status filled, or the p
   assert.match(g.run(['debrief', '--smart', notes]).stdout, /replaces accepted row \(2026-12-10\)/)
   assert.equal(g.run(['debrief', '--apply']).status, 0)
   assert.match(g.read('delivery.md'), /\| 2026-12-14 \| Supervisor guide \|[^\n]*\| Tomas Reyes 2026-12-14 \| pending \|/)
+})
+
+// 5.10.3 e2e
+const UNDATED_SIGNAL_RE = /undated signal kept as history; pass --date to record it as current/
+
+test('an undated signal never moves a dated current signal, from debrief or log person', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Pia Rook worried about the rollout [source: call, 2026-12-14]', '--signal', 'red', '--date', '2026-12-14']).status, 0)
+  const notes = path.join(f.cwd, 'undated.md')
+  fs.writeFileSync(notes, '# Notebook\n- contact: Pia Rook liked the new plan [signal:green]\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, UNDATED_SIGNAL_RE)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  assert.match(apply.stdout, UNDATED_SIGNAL_RE)
+  assert.match(f.read('stakeholders.md'), /Pia Rook liked the new plan/)
+  assert.doesNotMatch(f.read('stakeholders.md'), new RegExp(`\\[${new Date().toISOString().slice(0, 10)}\\][^\\n]*\\[signal:green\\]`))
+  assert.match(f.run(['status']).stdout, /\[RED +\] acme/)
+  // With --date the same notes record the signal as current.
+  const dated = f.run(['debrief', notes, '--date', '2026-12-16'])
+  assert.equal(dated.status, 0, dated.stderr)
+  assert.doesNotMatch(dated.stdout, UNDATED_SIGNAL_RE)
+  assert.match(f.run(['status']).stdout, /\[green +\] acme/i)
+  // log person: a Last evidence cell with no date is undated.
+  const g = fixture(t)
+  assert.equal(g.run(['log', 'contact', 'Pia Rook worried about the rollout [source: call, 2026-12-14]', '--signal', 'red', '--date', '2026-12-14']).status, 0)
+  const person = g.run(['log', 'person', 'Pia Rook|Sponsor|green|liked the plan|'])
+  assert.equal(person.status, 0, person.stderr)
+  assert.match(person.stdout, UNDATED_SIGNAL_RE)
+  assert.match(g.run(['status']).stdout, /\[RED +\] acme/)
+  assert.equal(g.run(['log', 'person', 'Pia Rook|Sponsor|green|liked the plan|', '--date', '2026-12-16']).status, 0)
+  assert.match(g.run(['status']).stdout, /\[green +\] acme/i)
+})
+
+test('close reads drills under the handoff Recovery and Deploy and recover headings', t => {
+  for (const heading of ['## Recovery', '## Deploy and recover', '## Drill log']) {
+    const f = fixture(t)
+    fs.writeFileSync(path.join(f.eng, 'handoff.md'), `# Handoff\n\n${heading}\n\nKill switch: rehearsed by Oskar Vane on 2026-12-11: FAIL\n`)
+    const out = f.run(['log', 'phase', 'close'])
+    assert.equal(out.status, 1, heading)
+    assert.match(out.stderr, /Kill switch: rehearsed by Oskar Vane on 2026-12-11: FAIL/, heading)
+    const g = fixture(t)
+    assert.equal(g.run(['log', 'phase', 'ship']).status, 0)
+    fs.writeFileSync(path.join(g.eng, 'handoff.md'), `# Handoff\n\n${heading}\n\nRollback: rehearsed by Oskar Vane on 2026-12-11: PASS\n`)
+    assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/, heading)
+  }
+})
+
+test('doctor --ready reads "N of M" as a pass target', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'success.md'), f.read('success.md').replace(/^\*\*Done when:\*\*.*$/m, '**Done when:** Input: a sync run of 50 work orders\nPass when: 48 of 50 work orders sync to WOS'))
+  assert.doesNotMatch(f.run(['doctor', '--ready']).stdout, /binary acceptance check/)
+})
+
+test('the critical-fails refusal quotes its line', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\n## Pass / fail (this ship)\n- **Golden:** 20/20 pass (threshold: 90%)\n- **Critical fails:** 2\n- **Verdict:** SHIP\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /2 critical fail\(s\) \("Critical fails: 2"\)/)
+})
+
+test('log delivery names a pending row that replaces an accepted row', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+  const out = f.run(['log', 'delivery', 'Supervisor guide | risk-mitigation | every gate clerk trained | pending | pending | pending | pending'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /replaces accepted row \(2026-12-10\)/)
+})
+
+test('receipts does not count a record file name as a source', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'decisions.md'), '\n## Plan\n\n| Step | Owner | Where |\n|---|---|---|\n| Run the golden set before ship | FDE | evals.md |\n')
+  const out = f.run(['receipts', 'golden set'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout, /ON RECORD/)
+  assert.match(out.stdout, /Run the golden set[^\n]*\[source missing\]/)
+})
+
+test('a late next action dated before the current one is kept as history', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'n.md')
+  fs.writeFileSync(notes, 'date: 2026-12-02\n- next: Send the export spec by 2026-12-20\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  fs.writeFileSync(notes, 'date: 2026-11-17\n- next: Book the depot visit\n')
+  const late = f.run(['debrief', notes])
+  assert.equal(late.status, 0, late.stderr)
+  assert.match(late.stdout, /older than the current next action \(2026-12-02\); kept as history/)
+  const next = () => (f.read('context.md').split(/^## Next action/m)[1] || '').split(/^## /m)[0]
+  assert.match(next(), /Send the export spec/)
+  assert.doesNotMatch(next(), /Book the depot visit/)
+  assert.match(f.read('context.md'), /Book the depot visit/)
+  fs.writeFileSync(notes, '- next: Call the depot\n')
+  const undated = f.run(['debrief', notes])
+  assert.equal(undated.status, 0, undated.stderr)
+  assert.match(undated.stdout, /undated next action kept as history; pass --date to record it as current/)
+  assert.match(next(), /Send the export spec/)
+  fs.writeFileSync(notes, 'date: 2026-12-10\n- next: Call the depot\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(next(), /Call the depot/)
+})
+
+test('status --all lists the current value row first, not a superseded one', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['resume', '--init', 'beta']).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-01 | Supervisor guide | risk-mitigation | every gate clerk trained | 6/12 trained | pending | [source: sheet, 2026-12-01] | pending |\n${ACCEPTED_GUIDE}| 2026-12-11 | Gate list | cost-save | paper list gone | 0 paper lists | Tomas Reyes 2026-12-11 | [source: audit, 2026-12-11] | pending |\n`)
+  const out = f.run(['status', '--all'])
+  assert.equal(out.status, 0, out.stderr)
+  const block = out.stdout.split('\n')
+  const at = block.findIndex(l => /\] acme\b/.test(l))
+  assert.notEqual(at, -1, out.stdout)
+  // The value lines print above the engagement line.
+  const value = block.slice(0, at).reverse().find(l => /Supervisor guide|Gate list/.test(l)) || ''
+  assert.match(value, /accepted by/)
+  assert.doesNotMatch(value, /superseded/)
 })
