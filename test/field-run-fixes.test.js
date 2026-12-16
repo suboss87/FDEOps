@@ -841,7 +841,7 @@ test('close checks unrevoked access, empty ship receipts and an untested kill sw
   assert.equal(out.status, 1)
   assert.match(out.stderr, /1 access or grant row\(s\) in handoff\.md still open/)
   assert.match(out.stderr, /Ship receipts table in delivery\.md is empty/)
-  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\) without a passed drill/)
+  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\) [^\n]*no passed (?:rollback|kill switch) drill on record/)
   assert.equal(f.run(['log', 'phase', 'close', '--force']).status, 0)
 })
 
@@ -900,13 +900,16 @@ test('a replay does not reopen a retired sourced risk', t => {
   assert.doesNotMatch(f.read('risks.md').split(/^## Retired/m)[0], /ZetaReuse/)
 })
 
-test('a replay does not append an older signal over a newer one for the same person', t => {
+test('an older signal for the same person is kept as history and never becomes current', t => {
   const f = fixture(t)
   assert.equal(f.run(['log', 'contact', 'Mara Lin worried about budget', '--signal', 'red']).status, 0)
   const notes = path.join(f.cwd, 'notes.md')
   fs.writeFileSync(notes, 'date: 2026-11-12\ncontact: Mara Lin liked the demo [signal:green] [source: demo call, 2026-11-12]\n')
-  assert.equal(f.run(['debrief', notes]).status, 0)
-  assert.doesNotMatch(f.read('stakeholders.md'), /\[signal:green\][^\n]*Mara Lin liked the demo/)
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /older than the current signal; kept as history/)
+  assert.match(f.read('stakeholders.md'), /\[2026-11-12\][^\n]*\[signal:green\][^\n]*Mara Lin liked the demo/)
+  assert.match(f.run(['status']).stdout, /\[RED +\] acme/)
 })
 
 test('an older signal for a different person with the same first name is still recorded', t => {
@@ -1864,12 +1867,12 @@ test('a passed rollback report does not cover a kill switch it says was not test
   const report = '## Rollback drill - 2026-12-10\nResult: PASS\nKill switch not tested in this drill.\n'
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n${report}`)
   const out = f.run(['log', 'phase', 'close'])
-  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch not tested in this drill\."\)/)
+  assert.match(out.stderr, /runbook\.md has 1 kill switch or rollback drill line\(s\) \("Kill switch not tested in this drill\."\)/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n${report}\n## Kill switch\n- Kill switch: set flag off\n- Kill switch: rehearsed by Mei Chen on 2026-12-11: PASS\n`)
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: set flag off\n- Kill switch drill: pending\n')
   const named = f.run(['log', 'phase', 'close']).stderr
-  assert.match(named, /2 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch drill: pending"; "Kill switch: set flag off"\)/)
+  assert.match(named, /2 kill switch or rollback drill line\(s\) \("Kill switch drill: pending"; "Kill switch: set flag off"\)/)
 })
 
 test('a replayed ledger row is not written again', t => {
@@ -1941,10 +1944,10 @@ test('a rehearsed line covers only the drill it names', t => {
   const f = fixture(t)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Incident playbook: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n')
   const out = f.run(['log', 'phase', 'close']).stderr
-  assert.match(out, /runbook\.md has 1 kill switch or rollback drill line\(s\) without a passed drill on record \("Rollback: redeploy the previous image"\)/)
+  assert.match(out, /runbook\.md has 1 kill switch or rollback drill line\(s\) \("Rollback: redeploy the previous image"\)/)
   assert.match(out, /a rehearsed line that names no drill \("Incident playbook: rehearsed by Mei Chen on 2026-12-10: PASS"\) - it covers nothing; name the drill on it: "Rollback: rehearsed by \.\.\." or "Kill switch: rehearsed by \.\.\."/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n- Kill switch: set flag off\n')
-  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch: set flag off"\)/)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) \("Kill switch: set flag off"\)/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Revert drill: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n- Flag off: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: set flag off\n')
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
 })
@@ -1952,7 +1955,7 @@ test('a rehearsed line covers only the drill it names', t => {
 test('a newer kill switch failure blocks close after an older pass', t => {
   const f = fixture(t)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: FAIL on 2026-12-12\n')
-  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch: FAIL on 2026-12-12"\)/)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) \("Kill switch: FAIL on 2026-12-12"\)/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: FAIL\n')
   assert.match(f.run(['log', 'phase', 'close']).stderr, /\("Kill switch: FAIL"\)/)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: FAIL on 2026-12-08\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n')
@@ -2329,7 +2332,7 @@ test('close needs a passed, dated rollback drill for a rollback section or after
   const g = fixture(t)
   assert.equal(g.run(['log', 'phase', 'ship']).status, 0)
   const shipped = g.run(['log', 'phase', 'close'])
-  assert.match(shipped.stderr, /a ship phase was logged but no passed, dated rollback drill is on record[^\n]*fde log drill rollback/)
+  assert.match(shipped.stderr, /a ship phase was logged but no passed rollback drill on record[^\n]*fde log drill rollback/)
 })
 
 test('refusals quote the line; no evals.md names fde log eval; a repeat close reruns the checks', t => {
@@ -2393,4 +2396,230 @@ test('close reads a rollback drill recorded in delivery.md', t => {
   const g = fixture(t)
   assert.equal(g.run(['log', 'delivery', 'Alert | risk-mitigation | alert in 15m | alert in 8m | pending | PR#42 | revert rule']).status, 0)
   assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+})
+
+// 5.10.2 e2e
+const ACCEPTED_GUIDE = '| 2026-12-10 | Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 gate clerks trained (attendance sheet) | Tomas Reyes 2026-12-10 | [source: attendance sheet, Tomas Reyes, 2026-12-10] | pending |\n'
+const UNDATED_RE = /undated notes: row kept as history; pass --date to record it as current/
+
+test('undated notes never move the current ledger row, sourced or not, through every path', t => {
+  const rows = [
+    'delivery: Supervisor guide|risk-mitigation|every gate clerk trained|pending|pending|[source: depot huddle notes, Nia Holt]|pending',
+    'delivery: Supervisor guide|risk-mitigation|every gate clerk trained|pending|pending|pending|pending',
+    'delivery: Supervisor guide|risk-mitigation|all gate clerks trained|10/12 trained, 2 on leave|pending|[source: depot huddle notes, Nia Holt]|pending',
+  ]
+  for (const row of rows) {
+    for (const mode of ['direct', 'propose', 'ingest']) {
+      const f = fixture(t)
+      fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+      const notes = path.join(f.cwd, 'undated.md')
+      fs.writeFileSync(notes, `# Guide follow-up\n- ${row}\n`)
+      let out
+      if (mode === 'direct') {
+        out = f.run(['debrief', notes])
+      } else if (mode === 'propose') {
+        const preview = f.run(['debrief', '--smart', notes])
+        assert.equal(preview.status, 0, preview.stderr)
+        assert.match(preview.stdout, UNDATED_RE, `${mode}: ${row}`)
+        out = f.run(['debrief', '--apply'])
+      } else {
+        assert.equal(f.run(['ingest', 'stage', notes, '--source', 'manual', '--title', 'huddle']).status, 0)
+        const id = fs.readdirSync(path.join(path.dirname(f.eng), '.inbox')).find(file => file.endsWith('.md'))
+        const preview = f.run(['ingest', 'propose', id])
+        assert.equal(preview.status, 0, preview.stderr)
+        assert.match(preview.stdout, UNDATED_RE, `${mode}: ${row}`)
+        out = f.run(['ingest', 'apply'])
+      }
+      assert.equal(out.status, 0, out.stderr)
+      assert.match(out.stdout + out.stderr, UNDATED_RE, `${mode}: ${row}`)
+      const ledger = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide \|/.test(l))
+      assert.equal(ledger.length, 2, `${mode}: ${row}`)
+      assert.match(ledger[1], /Tomas Reyes 2026-12-10/, `${mode}: ${row}`)
+      assert.doesNotMatch(ledger[0], new RegExp(`\\| ${new Date().toISOString().slice(0, 10)} \\|`), `${mode}: ${row}`)
+      assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*not yet measured/, `${mode}: ${row}`)
+      assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /no accepted row/, `${mode}: ${row}`)
+    }
+  }
+  // An undated row equal to the current row is already in the record.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+  const same = path.join(g.cwd, 'same.md')
+  fs.writeFileSync(same, 'delivery: Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 gate clerks trained (attendance sheet) | Tomas Reyes 2026-12-10 | [source: attendance sheet, Tomas Reyes, 2026-12-10] | pending\n')
+  const again = g.run(['debrief', same])
+  assert.match(again.stdout + again.stderr, /already/)
+  assert.equal((g.read('delivery.md').match(/\| Supervisor guide \|/g) || []).length, 1)
+  // --date records the same notes as current.
+  const h = fixture(t)
+  fs.writeFileSync(path.join(h.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+  const dated = path.join(h.cwd, 'dated.md')
+  fs.writeFileSync(dated, `- ${rows[2]}\n`)
+  const out = h.run(['debrief', dated, '--date', '2026-12-16'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout + out.stderr, UNDATED_RE)
+  const ledger = h.read('delivery.md').split('\n').filter(l => /\| Supervisor guide \|/.test(l))
+  assert.match(ledger[ledger.length - 1], /\| 2026-12-16 \| Supervisor guide \| risk-mitigation \| all gate clerks trained/)
+})
+
+test('the preview names a dated row that replaces an accepted row with a pending one', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+  const notes = path.join(f.cwd, 'r5.md')
+  fs.writeFileSync(notes, 'date: 2026-12-14\n# Guide follow-up\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|pending|pending|[source: depot huddle notes, Nia Holt]|pending\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /replaces accepted row \(2026-12-10\)/)
+  // A measured, accepted row in the notes replaces nothing accepted.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE}`)
+  fs.writeFileSync(notes, 'date: 2026-12-14\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|12/12 trained|Tomas Reyes 2026-12-14|[source: call, Tomas Reyes, 2026-12-14]|pending\n')
+  assert.doesNotMatch(g.run(['debrief', '--smart', notes]).stdout, /replaces accepted row/)
+})
+
+test('an older signal in debrief notes is kept as history, never "already in the record"', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Sponsor|green|demo|']).status, 0)
+  assert.equal(f.run(['log', 'contact', 'Pia Rook liked the demo [source: demo, 2026-12-15]', '--signal', 'green', '--date', '2026-12-15']).status, 0)
+  const notes = path.join(f.cwd, 'old.md')
+  fs.writeFileSync(notes, 'date: 2026-12-10\n- contact: Pia Rook worried about the rollout [signal:red] [source: call, 2026-12-10]\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /older than the current signal; kept as history/)
+  assert.doesNotMatch(preview.stdout, /already in the record/)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  assert.doesNotMatch(apply.stdout, /already in the record/)
+  assert.match(f.read('stakeholders.md'), /\[2026-12-10\][^\n]*\[signal:red\][^\n]*Pia Rook worried about the rollout/)
+  assert.match(f.run(['status']).stdout, /\[green \] acme/)
+  // Applying the same notes again is a replay.
+  fs.writeFileSync(notes, 'date: 2026-12-10\n- contact: Pia Rook worried about the rollout [signal:red] [source: call, 2026-12-10]\n')
+  const again = f.run(['debrief', notes])
+  assert.match(again.stdout + again.stderr, /already/)
+  assert.equal((f.read('stakeholders.md').match(/Pia Rook worried about the rollout/g) || []).length, 1)
+})
+
+test('signer: over a placeholder replaces it; preview, apply and doctor agree', t => {
+  for (const placeholder of ['unknown - ask', 'TBD', '?']) {
+    const f = fixture(t)
+    const success = f.read('success.md').replace(/^\*\*Stakeholder who signs off:\*\*.*$/m, `**Stakeholder who signs off:** ${placeholder}`)
+    fs.writeFileSync(path.join(f.eng, 'success.md'), success)
+    const notes = path.join(f.cwd, 'signer.md')
+    fs.writeFileSync(notes, 'signer: Tomas Reyes signs off [source: call, 2026-12-16]\n')
+    const preview = f.run(['debrief', '--smart', notes])
+    assert.equal(preview.status, 0, preview.stderr)
+    assert.match(preview.stdout, /success\.md {2}\*\*Stakeholder who signs off:\*\* Tomas Reyes/, placeholder)
+    const apply = f.run(['debrief', '--apply'])
+    assert.equal(apply.status, 0, apply.stderr)
+    assert.doesNotMatch(apply.stdout, /also named/, placeholder)
+    const md = f.read('success.md')
+    assert.match(md, /^\*\*Stakeholder who signs off:\*\* Tomas Reyes/m, placeholder)
+    assert.doesNotMatch(md, /also named/, placeholder)
+    assert.doesNotMatch(f.run(['doctor', '--ready']).stdout, /named customer-side signer/, placeholder)
+  }
+  // A real name stays the signer; a second name is "also named".
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'success.md'), g.read('success.md').replace(/^\*\*Stakeholder who signs off:\*\*.*$/m, '**Stakeholder who signs off:** Priya Shah (pending confirmation)'))
+  const notes = path.join(g.cwd, 'signer.md')
+  fs.writeFileSync(notes, 'signer: Tomas Reyes signs off [source: call, 2026-12-16]\n')
+  assert.equal(g.run(['debrief', notes]).status, 0)
+  assert.match(g.read('success.md'), /Priya Shah \(pending confirmation\)\n- also named: Tomas Reyes/)
+})
+
+test('doctor --ready reads a one-word role in the operating map as a role, not a missing person', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Sponsor|green|demo|']).status, 0)
+  const terrain = f.read('terrain.md').replace(/(\| Exception \/ break \|[^\n]*\n\|[-| ]+\|\n)/, '$1| Late appointment change | Clerk | Writes it on a paper list | paper list | truck waits | gate shadowing 2026-11-09 |\n')
+  assert.notEqual(terrain, f.read('terrain.md'))
+  fs.writeFileSync(path.join(f.eng, 'terrain.md'), terrain)
+  const ready = f.run(['doctor', '--ready'])
+  assert.doesNotMatch(ready.stdout, /Clerk[^\n]*not in stakeholders|not in stakeholders[^\n]*Clerk/)
+  // A decider who is not in stakeholders.md is still a gap.
+  fs.appendFileSync(path.join(f.eng, 'decisions.md'), '\n- [2026-12-12] Keep the paper list [approved: Ilse Varga 2026-12-12] [source: call, 2026-12-12]\n')
+  assert.match(f.run(['doctor', '--ready']).stdout, /not in stakeholders\.md[^\n]*Ilse Varga/)
+})
+
+test('ship warns on a latest kill switch FAIL and says close will require a pass', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'drill', 'kill-switch', '--by', 'Ana Ruiz', '--result', 'PASS', '--date', '2026-12-10']).status, 0)
+  assert.equal(f.run(['log', 'drill', 'kill-switch', '--by', 'Ana Ruiz', '--result', 'FAIL', '--date', '2026-12-16']).status, 0)
+  const ship = f.run(['log', 'phase', 'ship'])
+  assert.equal(ship.status, 0, ship.stderr)
+  assert.match(ship.stderr, /warning: the latest kill switch drill failed \("[^"]*FAIL[^"]*"\)[^\n]*close will require a passed kill switch drill[^\n]*fde log drill kill-switch --by "<name>" --result PASS/)
+  // A FAIL then a PASS: no warning.
+  const g = fixture(t)
+  assert.equal(g.run(['log', 'drill', 'kill-switch', '--by', 'Ana Ruiz', '--result', 'FAIL', '--date', '2026-12-10']).status, 0)
+  assert.equal(g.run(['log', 'drill', 'kill-switch', '--by', 'Ana Ruiz', '--result', 'PASS', '--date', '2026-12-16']).status, 0)
+  const ok = g.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.doesNotMatch(ok.stderr, /kill switch/)
+})
+
+test('a below-bar refusal quotes the receipt line; the drill refusal names the missing drill and the writer', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'evals.md'), '# Evals\n\n## Pass / fail (this ship)\n- **Golden:** 15/20 pass (threshold: 90%)\n- **Critical fails:** 0\n- **Verdict:** SHIP\n<private>\nGolden: 2/20 pass (threshold: 90%) PRIVMARK-EVAL\n</private>\n')
+  const low = f.run(['log', 'phase', 'ship'])
+  assert.equal(low.status, 1)
+  assert.match(low.stderr, /a score of 15\/20 below the stated threshold \(90%\) \("Golden: 15\/20 pass \(threshold: 90%\)"\)/)
+  assert.doesNotMatch(low.stderr + low.stdout, /PRIVMARK/)
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'runbook.md'), '# Runbook\n\n- Rollback: drill pending\n- Kill switch: drill pending\n')
+  const close = g.run(['log', 'phase', 'close'])
+  assert.match(close.stderr, /no passed rollback drill on record/)
+  assert.match(close.stderr, /no passed kill switch drill on record/)
+  assert.match(close.stderr, /run fde log drill rollback --by "<name>" --result PASS/)
+  assert.match(close.stderr, /fde log drill kill-switch --by "<name>" --result PASS/)
+  assert.doesNotMatch(close.stderr, /without a passed drill on record/)
+})
+
+// PR #257 review
+test('an undated row is placed before a current row that carries an inline comment', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE.replace('| Supervisor guide |', '| Supervisor guide <!-- renamed 2026-12-09 --> |')}`)
+  const notes = path.join(f.cwd, 'undated.md')
+  fs.writeFileSync(notes, '- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|pending|pending|pending|pending\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide/.test(l))
+  assert.equal(rows.length, 2)
+  assert.match(rows[1], /Tomas Reyes 2026-12-10/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*not yet measured/)
+})
+
+test('a dated rerun after an undated update kept as history becomes current', t => {
+  const f = fixture(t)
+  const today = new Date().toISOString().slice(0, 10)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| ${today} | Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 trained | Tomas Reyes ${today} | [source: attendance sheet, ${today}] | pending |\n`)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|11/12 trained|pending|[source: huddle notes, Nia Holt]|pending\n')
+  assert.match(f.run(['debrief', notes]).stdout, /undated notes: row kept as history/)
+  const preview = f.run(['debrief', '--smart', notes, '--date', today])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /replaces accepted row/)
+  assert.doesNotMatch(preview.stdout, /REPLAY WARNING|already in the/)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide \|/.test(l))
+  assert.equal(rows.length, 3)
+  assert.match(rows[2], /11\/12 trained/)
+  assert.match(f.run(['status']).stdout, /Supervisor guide[^\n]*claimed, not yet accepted/)
+})
+
+test('a ledger with an Acceptance status column gets the status filled, or the preview warns', t => {
+  const head = '# Delivery log\n\n## Value ledger\n\n| Date | Slice | Bucket | Promised | Measured | Accepted by | Acceptance status | Evidence | Rollback |\n|---|---|---|---|---|---|---|---|---|\n'
+  const accepted = '| 2026-12-10 | Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 trained | Tomas Reyes 2026-12-10 | accepted | [source: attendance sheet, 2026-12-10] | pending |\n'
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${head}${accepted}`)
+  const notes = path.join(f.cwd, 'n.md')
+  fs.writeFileSync(notes, 'date: 2026-12-14\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|12/12 trained, refresher done|Tomas Reyes 2026-12-14|[source: call, Tomas Reyes, 2026-12-14]|pending\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.doesNotMatch(preview.stdout, /replaces accepted row/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('delivery.md'), /\| 2026-12-14 \| Supervisor guide \|[^\n]*\| Tomas Reyes 2026-12-14 \| accepted \|/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*(?:claimed|not yet measured)/)
+  // A signer with no source: the row is pending, and the preview names the change.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'delivery.md'), `${head}${accepted}`)
+  fs.writeFileSync(notes, 'date: 2026-12-14\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|12/12 trained|Tomas Reyes 2026-12-14|pending|pending\n')
+  assert.match(g.run(['debrief', '--smart', notes]).stdout, /replaces accepted row \(2026-12-10\)/)
+  assert.equal(g.run(['debrief', '--apply']).status, 0)
+  assert.match(g.read('delivery.md'), /\| 2026-12-14 \| Supervisor guide \|[^\n]*\| Tomas Reyes 2026-12-14 \| pending \|/)
 })

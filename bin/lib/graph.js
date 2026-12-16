@@ -165,7 +165,9 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     // name someone the record already holds as a person.
     // Return it as is: "uses term" is not a role the person holds.
     if (usage === 'uses term' && g.nodes.get(g.idOf('person', name))) return g.idOf('person', name)
-    if (usage !== 'uses term' && looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
+    // The operating map's "who notices" column names a role ("Clerk", "Gate
+    // clerk"): it resolves to a person only when stakeholders.md holds one.
+    if (usage !== 'uses term' && usage !== 'notices' && looksLikePerson(name)) return g.node('person', name, { files: [file], inStakeholders: false, roles: [usage] })
     return g.node('role', name, { files: [file], roles: [usage] })
   }
   // A cell may name several parties: "FDE + Denise", "Sam / compliance".

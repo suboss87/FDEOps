@@ -1009,11 +1009,43 @@ function valueLedgerRowCount(body) {
 // insertAfter: the replay key of a ledger row; the new row goes right after
 // that row, not at the end, so a row kept as history never sorts last on a
 // date tie and never becomes current.
-function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '' } = {}) {
+// The key of one ledger line, read the way parseValueLedger reads it:
+// comments and template notes removed, cells taken by column name.
+function ledgerLineKey(headers, line) {
+  const t = stripTemplateNoise(line).trim()
+  if (!/^\|/.test(t) || isTableSep(t)) return ''
+  const c = tableCells(t)
+  if (!headers) return ledgerRowKey(c)
+  const at = rx => { const i = colIndex(headers, rx); return i === -1 ? '' : (c[i] || '') }
+  return ledgerRowKey([at(/^date$/i), at(/slice/i), at(/bucket/i), at(/promised/i), at(/measured/i), at(/accepted by/i), at(/evidence/i), at(/rollback/i)])
+}
+// A row the undated-notes rule kept as history carries this mark, so a later
+// dated copy of the same row is not read as a replay of it.
+const UNDATED_HISTORY_MARK = '<!-- fde:undated-history -->'
+function undatedHistoryKeys(eng) {
+  // The mark is a comment: readClean drops it, so read the raw file.
+  const raw = String(readEng(eng, 'delivery.md') || '')
+  if (!raw.includes(UNDATED_HISTORY_MARK)) return new Set()
+  const first = parseValueLedger(eng).rows[0]
+  const headers = first ? first.cells.map(c => c[0]) : null
+  return new Set(raw.split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => ledgerLineKey(headers, l)).filter(Boolean))
+}
+// The Acceptance status a written row carries, for a ledger with that column:
+// accepted only when the row has a measurement, a named signer and a source;
+// pending when one is missing; blank (unclear) for a withdrawal.
+function ledgerStatusFor(cells) {
+  const row = { measured: String(cells[3] || ''), accepted: String(cells[4] || ''), evidence: String(cells[5] || '') }
+  const state = valueState(row)
+  if (state === 'accepted') return 'accepted'
+  if (state === 'unmeasured' || !require('./lib/value-ledger').acceptanceName(row.accepted) || !evidenceSource(row.evidence)) return 'pending'
+  return ''
+}
+
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '', insertBefore = '', historyMark = false } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
-  let row, duplicate = false
+  let row, duplicate = false, notPlaced = false
   withFileLock(p, () => {
     let md = readEng(eng, 'delivery.md')
     if (!md) md = '# Delivery log\n\n## Value ledger\n\n'
@@ -1065,13 +1097,18 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
         const out = headers.map(() => '')
         at.forEach((c, i) => { if (c !== -1) out[c] = vals[i] })
         unplaced.forEach((i, k) => { out[free[k]] = vals[i] })
+        // A ledger with an Acceptance status column: fill it, so an accepted
+        // row is not written as unaccepted by a blank status.
+        const statusAt = colIndex(headers, /^acceptance status$/i)
+        if (statusAt !== -1 && !out[statusAt]) out[statusAt] = ledgerStatusFor(cells)
         row = render(out)
       }
     }
+    if (historyMark) row = row.replace(/\s*\|\s*$/, ` ${UNDATED_HISTORY_MARK} |`)
     // A row equal to the current latest row for its slice and bucket is one
     // fact logged twice: write nothing. A return to an earlier result, after a
     // different row for that slice, is a new measurement and is written.
-    const cellList = r => String(r).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
+    const cellList = r => stripTemplateNoise(String(r)).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
     if (target) {
       const body = target.body.map(l => l.trim())
       const dataRows = body.filter((l, i) => /^\|/.test(l) && !isTableSep(l) && !isTableSep(body[i + 1] || '')).map(cellList)
@@ -1087,13 +1124,18 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
       let at = target.lastTable + 1
-      if (insertAfter) {
+      if (insertAfter || insertBefore) {
+        let before = -1
         for (let i = target.heading + 1; i <= target.lastTable; i++) {
-          const t = lines[i].trim()
-          if (!/^\|/.test(t) || isTableSep(t)) continue
-          const c = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/)
-          if (ledgerRowKey(c) === insertAfter) at = i + 1
+          const k = ledgerLineKey(headers || null, lines[i])
+          if (!k) continue
+          if (insertAfter && k === insertAfter) at = i + 1
+          if (insertBefore && before === -1 && k === insertBefore) before = i
         }
+        // A row that must go before the current row and cannot find it is
+        // not written: appended last, it would become current.
+        if (insertBefore && before === -1) { notPlaced = true; return }
+        if (before !== -1) at = before
       }
       lines.splice(at, 0, row)
       md = lines.join('\n')
@@ -1106,6 +1148,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
   if (duplicate) return { duplicate: true, row }
+  if (notPlaced) return { duplicate: false, notPlaced: true, row }
   if (deliverySnaps) recordLastWrite(eng, 'delivery.md', deliverySnaps, row)
   if (!skipCommit) commitMemory(eng, 'log delivery', { files: ['delivery.md'] })
   return { duplicate: false, row }
@@ -2005,6 +2048,11 @@ function cmdLog(args) {
     }
     if (blocking.length) console.error(`warning: moving to ${phase} with ${blocking.length} CRITICAL assumption(s) still OPEN (--force)`)
     if (closing.length) console.error(`warning: moving to ${phase} with ${closing.length} ${phase} check(s) still failing (--force)`)
+    // The method enforces drills at close: ship warns on a failed kill switch.
+    if (phase === 'ship') {
+      const ksFail = closeRecordChecks(eng).ksFailLine
+      if (ksFail) console.error(`warning: the latest kill switch drill failed ("${clipLine(masking.mask(ksFail.replace(/^[-*+]\s+/, '')), 80)}") - ship goes ahead; close will require a passed kill switch drill: fde log drill kill-switch --by "<name>" --result PASS`)
+    }
     const hash = setContextPhase(eng, phase)
     console.log(`phase → ${phase}${PHASE_ALIASES[requested] ? ` (${requested} is the older name for ${phase})` : ''}${hash ? ` @${hash}` : ''}`)
     return
@@ -2531,6 +2579,15 @@ function signerNameKey(s) {
     .split(/\s*,\s*|\s+[-\u2013\u2014]\s+/)[0].replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+// A signer field that names nobody: empty, or only placeholder words and
+// punctuation ("unknown - ask", "TBD", "?", "pending"). A name with a note
+// ("Priya Shah (pending confirmation)") is a name.
+const SIGNER_PLACEHOLDER_RE = /\b(?:pending|unknown|tbd|tbc|tba|nobody|none|unassigned|unconfirmed|ask|to be (?:confirmed|decided|named)|not (?:yet )?(?:named|known))\b|\bn\/a\b/gi
+function signerPlaceholder(value) {
+  const t = String(value || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/\[source:[^\]]*\]/gi, ' ')
+  return !t.replace(SIGNER_PLACEHOLDER_RE, ' ').replace(/[^\p{L}]/gu, '').length
+}
+
 function setSigner(eng, who) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'success.md')
@@ -2542,7 +2599,9 @@ function setSigner(eng, who) {
     // named" under whatever heading followed.
     const line = /^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m
     const m = md.match(line)
-    if (m && !m[1].trim()) {
+    // A placeholder ("unknown - ask", "TBD", "?") names nobody: the first
+    // signer replaces it, as the preview shows.
+    if (m && signerPlaceholder(m[1])) {
       md = md.replace(line, `**Stakeholder who signs off:** ${who}`)
     } else if (m) {
       // Whole-name compare against the primary and every "also named" line under
@@ -2713,13 +2772,44 @@ const ledgerRowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').rep
 function recordedLedgerKeys(eng) {
   return new Set(parseValueLedger(eng).rows.map(r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])))
 }
+// How an incoming delivery row meets the current row for its slice and
+// bucket. Notes with no date of their own (no --date, no date line) cannot say
+// they are newer: over a dated current row, the row is history, dated as the
+// current row and placed before it. A dated row that would make an accepted
+// current row pending or unmeasured is named in the preview.
+function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
+  const key = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const ledgerRows = rows || parseValueLedger(eng).rows
+  const same = ledgerRows.filter(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
+  const current = same[same.length - 1] || null
+  const isoOf = r => (String((r && r.date) || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  const currentDate = isoOf(current)
+  const plan = { same, current, currentDate, isoOf, history: false, replacesAccepted: '' }
+  if (!current) return plan
+  if (!ownDate && currentDate) {
+    plan.history = true
+    plan.historyKey = ledgerRowKey([currentDate, ...cells])
+    plan.before = ledgerRowKey([current.date, current.slice, current.bucket, current.promised, current.measured, current.accepted, current.evidence, current.rollback])
+    return plan
+  }
+  // With an Acceptance status column, judge the row with the status the
+  // writer fills; a blank (unclear) status is not accepted.
+  const incoming = valueState({ measured: cells[3] || '', accepted: cells[4] || '', evidence: cells[5] || '', acceptanceStatus: current.acceptanceStatus === undefined ? undefined : ledgerStatusFor(cells) })
+  if (current.state === 'accepted' && incoming !== 'accepted' && (!currentDate || date >= currentDate)) plan.replacesAccepted = currentDate || 'undated'
+  return plan
+}
+const UNDATED_HISTORY_NOTE = 'undated notes: row kept as history; pass --date to record it as current'
+
 function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false } = {}) {
   text = masking.restore(text)
   // A ledger row already on record is skipped on apply, so the review says so.
+  const ownDate = Boolean(meetingDate || meetingDateFromNotes(text).date)
   const rowDate = meetingDate || meetingDateFromNotes(text).date || new Date().toISOString().slice(0, 10)
+  const ledgerNow = eng ? parseValueLedger(eng).rows : []
+  const undatedKeys = eng && ownDate ? undatedHistoryKeys(eng) : new Set()
   const ledgerKeys = eng && !allowReplay ? recordedLedgerKeys(eng) : new Set()
   const skipped = []
-  const repeats = repeatedDebriefStatements(eng, text)
+  const repeats = repeatedDebriefStatements(eng, text, { dated: ownDate })
   if (repeats.length) {
     const live = repeats.length - repeats.retired.length
     console.log(`REPLAY WARNING: ${repeats.length} source-backed statement(s) already recorded. Review newer facts and next action.${live ? ' Applying the repeats again requires --allow-replay, or remove them from the proposal.' : ''}${repeats.retired.length ? ' A retired risk is skipped on apply; --allow-replay reopens it.' : ''}`)
@@ -2744,10 +2834,19 @@ function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false }
     } else if (type === 'scope') {
       buckets.scope.push(previewLine(body, 100))
     } else if (type === 'delivery') {
-      let replay = false
-      if (body.includes('|')) { try { replay = ledgerKeys.has(ledgerRowKey([rowDate, ...deliveryCells(body)])) } catch (_) {} }
+      let replay = false, note = ''
+      if (body.includes('|')) {
+        try {
+          const cells = deliveryCells(body)
+          const plan = deliveryRowPlan(eng, cells, { ownDate, date: rowDate, rows: ledgerNow })
+          const k = plan.history ? plan.historyKey : ledgerRowKey([rowDate, ...cells])
+          replay = ledgerKeys.has(k) && !(ownDate && undatedKeys.has(k))
+          if (plan.history) note = `  (${UNDATED_HISTORY_NOTE})`
+          else if (plan.replacesAccepted) note = `  (replaces accepted row (${plan.replacesAccepted}))`
+        } catch (_) {}
+      }
       if (replay) skipped.push(`${previewLine(body, 100)}  (already in the value ledger)`)
-      else buckets.delivery.push(previewLine(body, 100))
+      else buckets.delivery.push(`${previewLine(body, 100)}${note}`)
     } else if (type === 'risk') {
       buckets.open.push(previewLine(body, 100))
     } else if (type === 'next') {
@@ -3064,7 +3163,7 @@ function earlierNextActions(eng) {
   return out
 }
 
-function repeatedDebriefStatements(eng, input) {
+function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
   const repeats = [], retired = [], keys = []
   const records = new Map()
   const normalize = normalizeStatement
@@ -3074,11 +3173,16 @@ function repeatedDebriefStatements(eng, input) {
     const body = match[2].trim()
     const file = LOG_FILES[match[1].toLowerCase()]
     if (!records.has(file)) {
-      const statements = String(readClean(eng, file) || '').split('\n').map(line => {
+      // Dated notes may record, as current, a row that undated notes kept as
+      // history: that history row is not a replay source.
+      const statementOf = line => {
         if (/^\s*\|/.test(line)) return normalize(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
         return normalize(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
-      })
-      records.set(file, new Set(statements))
+      }
+      const set = new Set(String(readClean(eng, file) || '').split('\n').map(statementOf))
+      // The mark is a comment, so only the raw file shows it.
+      if (dated) for (const line of String(readEng(eng, file) || '').split('\n')) if (line.includes(UNDATED_HISTORY_MARK)) set.delete(statementOf(line.replace(UNDATED_HISTORY_MARK, '')))
+      records.set(file, set)
     }
     const key = `${match[1].toLowerCase()}|${normalize(body)}`
     if (records.get(file).has(normalize(body))) { repeats.push(body); keys.push(key); continue }
@@ -3106,14 +3210,14 @@ function repeatedDebriefStatements(eng, input) {
 // A smart proposal drops risk lines that match a retired risk: the apply skips
 // them anyway, and keeping them would only force --allow-replay. The dropped
 // lines are listed in the REPLAY WARNING.
-function dropRetiredRiskLines(eng, text) {
+function dropRetiredRiskLines(eng, text, { dated = false } = {}) {
   const set = retiredRiskSet(eng)
   const original = String(text || '').split('\n')
   const publicAt = publicLinePositions(text)
   const clean = splitPrivate(text, { sealDangling: true }).clean
   // Source-backed statements already in the record: an apply would refuse the
   // whole update over them, so they leave the proposal too.
-  const repeated = new Set(repeatedDebriefStatements(eng, clean).keys)
+  const repeated = new Set(repeatedDebriefStatements(eng, clean, { dated }).keys)
   const risky = new Map()
   original.forEach((l, i) => {
     if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
@@ -3244,7 +3348,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       return result
     }, undefined, { undoable: true })
   }
-  const repeats = repeatedDebriefStatements(eng, input)
+  const repeats = repeatedDebriefStatements(eng, input, { dated: Boolean(meetingDate || meetingDateFromNotes(input).date) })
   // A retired-risk match is skipped below, so it alone never forces --allow-replay.
   if (repeats.length > repeats.retired.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
   const d = new Date()
@@ -3368,7 +3472,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // earlier result.
         if (!allowReplay) {
           if (!knownStatements.has('delivery.md#ledger')) knownStatements.set('delivery.md#ledger', recordedLedgerKeys(eng))
-          if (knownStatements.get('delivery.md#ledger').has(ledgerRowKey([date, ...cells]))) {
+          if (!knownStatements.has('delivery.md#undated')) knownStatements.set('delivery.md#undated', undatedHistoryKeys(eng))
+          const exact = ledgerRowKey([date, ...cells])
+          // A dated copy of a row kept as history by the undated rule is the
+          // update itself, not a replay.
+          if (knownStatements.get('delivery.md#ledger').has(exact) && !((meetingDate || stated.date) && knownStatements.get('delivery.md#undated').has(exact))) {
             repeatedCtx++
             if (dry) console.log(`\u2192 delivery.md ## Value ledger  skip: ${previewLine(body)} is already in the ledger`)
             continue
@@ -3376,21 +3484,30 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         }
         // An incoming row dated before the current row for its slice and
         // bucket does not change the current state: say so, keep it as history.
-        const key = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
-        const ledgerRows = parseValueLedger(eng).rows
-        const same = ledgerRows.filter(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
-        const current = same[same.length - 1]
-        const isoOf = r => (String((r && r.date) || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
-        const currentDate = isoOf(current)
+        const ownDate = Boolean(meetingDate || stated.date)
+        const plan = deliveryRowPlan(eng, cells, { ownDate, date })
+        const { same, current, currentDate, isoOf } = plan
         // Notes that repeat an earlier row of this slice, while a different and
         // newer row is current, are a replay: the row has no date of its own
         // (only the meeting date, or today), so it must not become current.
         const text = r => ledgerRowKey([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
         const incoming = ledgerRowKey(cells)
-        const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming) : null
-        const ownDate = Boolean(meetingDate || stated.date)
+        const undated = ownDate ? undatedHistoryKeys(eng) : new Set()
+        const fullKey = r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
+        const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming && !undated.has(fullKey(r))) : null
         let rowDate = date
-        if (repeated && (!ownDate || !currentDate || date <= currentDate)) {
+        let insertBefore = ''
+        if (plan.history && !repeated) {
+          // Undated notes: history, dated as the current row, placed before it.
+          if (!allowReplay && knownStatements.get('delivery.md#ledger').has(plan.historyKey)) {
+            repeatedCtx++
+            if (dry) console.log(`\u2192 delivery.md ## Value ledger  skip: ${previewLine(body)} is already in the ledger`)
+            continue
+          }
+          rowDate = currentDate
+          insertBefore = plan.before
+          console.log(`${UNDATED_HISTORY_NOTE} (delivery row "${previewLine(cells[0], 40)}"; current row ${currentDate})`)
+        } else if (repeated && (!ownDate || !currentDate || date <= currentDate)) {
           const was = isoOf(repeated) || 'undated'
           if (!allowReplay) {
             repeatedCtx++
@@ -3401,8 +3518,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           rowDate = isoOf(repeated) || date
           console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}); kept as history, dated ${rowDate} (--allow-replay)`)
         } else if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
-        if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}`)
-        else appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
+        if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}${plan.replacesAccepted ? `  (replaces accepted row (${plan.replacesAccepted}))` : ''}`)
+        else {
+          const res = appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertBefore, historyMark: Boolean(insertBefore), insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
+          if (res.notPlaced) { console.log(`could not place undated row; pass --date (delivery row "${previewLine(cells[0], 40)}" skipped)`); continue }
+        }
         counts.delivery++
         continue
       }
@@ -3430,17 +3550,14 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         }
       }
       // An older-dated signal for a person who already has a newer one is
-      // superseded: appending it would put an old color back as current.
-      if (!allowReplay && type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
+      // history: it keeps its own date, and the readers take the latest dated
+      // signal, so the newer color stays current. Say so; it is not a replay.
+      if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
         const history = knownStatements.get('signal#history')
         const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
-        const newer = who && history.some(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history))
-        if (newer) {
-          repeatedCtx++
-          if (dry) console.log(`→ stakeholders.md  skip: an older signal (${date}); a newer signal for this person is already recorded`)
-          continue
-        }
+        const newer = who ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).map(h => h.date).sort().pop() : ''
+        if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer})`)
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -3574,7 +3691,7 @@ function runDebrief(args, eng) {
     const proposeDate = meetingDate || stated.date
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
-    const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText)
+    const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText, { dated: Boolean(proposeDate) })
     const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
@@ -4386,6 +4503,8 @@ function closeRecordChecks(eng) {
   // close.md needs a passed, dated rollback drill whenever the record names a
   // rollback (a section or a procedure) or the engagement reached ship.
   let rollbackPassed = false, rollbackNamed = false
+  // The latest kill switch drill line when it failed: ship warns on it.
+  let ksFailLine = ''
   if (!runbook.trim()) hints.push('no runbook.md or runbook section in handoff.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
     // A drill line claims a status (drill, tested, rehearsed, pending, an empty
@@ -4508,18 +4627,24 @@ function closeRecordChecks(eng) {
     if (!passedDrill) untested.push(...plainRollback)
     rollbackPassed = passedDrill
     rollbackNamed = Boolean(plainRollback.length || rbEvents.length || /^#{1,6}\s.*\b(?:rollback|roll back|revert\w*)\b/im.test(runbook))
+    ksFailLine = latestKs && !latestKs.pass ? latestKs.line : ''
     if (untested.length) {
       const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
-      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line`)
+      // Name the drill that is missing and the command that records it.
+      const rbMissing = !passedDrill && (Boolean(latestRb) || plainRollback.length > 0)
+      const ksMissing = !ksPassed && (Boolean(latestKs) || ksNeeds.length > 0)
+      const missing = [rbMissing && 'no passed rollback drill on record', ksMissing && 'no passed kill switch drill on record'].filter(Boolean)
+      const writers = [rbMissing && 'fde log drill rollback --by "<name>" --result PASS', ksMissing && 'fde log drill kill-switch --by "<name>" --result PASS'].filter(Boolean)
+      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) (${named}${untested.length > 3 ? '; ...' : ''}): ${missing.join('; ') || 'no passed drill on record'} - rehearse it with the receiving team, then run ${writers.join(' and ') || 'fde log drill rollback|kill-switch --by "<name>" --result PASS'} (or write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS); a kill switch needs its own line`)
       if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
     }
   }
   // Fail closed: a rollback section with no line to quote, or a ship phase
   // with no rollback record at all, still needs the drill.
   if (!rollbackPassed && !issues.some(i => /kill switch or rollback drill line/.test(i)) && (rollbackNamed || shipPhaseLogged(eng))) {
-    issues.push(`${rollbackNamed ? `${runbookWhere} a rollback section` : 'a ship phase was logged'} but no passed, dated rollback drill is on record - rehearse the rollback with the receiving team, then run fde log drill rollback --by "<name>" --result PASS (or write \`Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS\`, or a rollback.md drill report with a date and Result: PASS)`)
+    issues.push(`${rollbackNamed ? `${runbookWhere} a rollback section` : 'a ship phase was logged'} but no passed rollback drill on record - rehearse the rollback with the receiving team, then run fde log drill rollback --by "<name>" --result PASS (or write \`Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS\`, or a rollback.md drill report with a date and Result: PASS)`)
   }
-  return { issues, hints }
+  return { issues, hints, ksFailLine }
 }
 
 // The drill records in delivery.md: sections headed drill, rollback, roll
@@ -5367,7 +5492,7 @@ function standardReceiptBlockers(receipt) {
       else if (v <= 1 && /\./.test(m[3])) need = v
       else if (Number.isInteger(v) && v <= total) need = v / total
       if (!total || passed > total || need === null || need > 1) { bad = true; continue }
-      golden.push({ ratio: passed / total, need, total, shown: `${passed}/${total}`, bar: `${m[3]}${unit}` })
+      golden.push({ ratio: passed / total, need, total, shown: `${passed}/${total}`, bar: `${m[3]}${unit}`, line: t })
       continue
     }
     // Any other stated bar in the block: "threshold agreed with sponsor: 90%",
@@ -5383,7 +5508,8 @@ function standardReceiptBlockers(receipt) {
   if (bad || !crit.length || !golden.length) out.push('nonstandard')
   const worst = crit.length ? Math.max(...crit) : 0
   if (worst > 0) out.push(`${worst} critical fail(s)`)
-  for (const g of golden) if (g.ratio < g.need) out.push(`a score of ${g.shown} below the stated threshold (${g.bar})`)
+  // Quote the receipt line, so the refusal names the line to fix.
+  for (const g of golden) if (g.ratio < g.need) out.push(`a score of ${g.shown} below the stated threshold (${g.bar}) ("${clipLine(masking.mask(g.line), 80)}")`)
   return out
 }
 
@@ -5484,7 +5610,7 @@ function receiptFieldBlockers(receipt) {
       const need = needOf(b, score.total)
       if (!top || need > top.need) top = { need, shown: b.shown }
     }
-    if (top && score.ratio < top.need) out.push(`a score of ${score.shown} below the stated threshold (${top.shown})`)
+    if (top && score.ratio < top.need) out.push(`a score of ${score.shown} below the stated threshold (${top.shown}) ("${clipLine(masking.mask(t.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/`/g, '')), 80)}")`)
   }
   return out
 }
