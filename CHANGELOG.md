@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.10.0 - 2026-12-16
+
+- **New:** `fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]` writes a standard eval receipt and refuses a SHIP that fails the numbers. `fde log drill rollback|kill-switch --by <name> --result PASS|FAIL [--date D]` writes a standard drill line. Both are undoable.
+- **Changed:** when the record is unclear, ship and close refuse. Ship reads every verdict line in evals.md and delivery.md together. It passes only when every other verdict is SHIP or provably older by its run-heading date. Conditional and future-dated verdicts refuse, and a same-day pass and fail count as a fail.
+- "Kill switch rehearsed by ..." without a colon passes, and the refusal shows the exact form.
+- A value row is skipped only when it equals the latest row for its slice and bucket. `fde log delivery` does not write an identical row twice. The replay preview shows skipped rows, and doctor gives a hint for name prefixes.
+
 ## 5.9.9 - 2026-12-16
 
 - **Changed:** with AI in scope, ship refuses when there is no eval verdict. Golden rows alone never pass. NO SHIP, NOSHIP and DO NOT SHIP read as NO-SHIP, and any word other than SHIP refuses.
