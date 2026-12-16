@@ -769,7 +769,7 @@ function authorBracket(eng) {
 
 function datedEntry(eng, date, text, signal) {
   const who = authorBracket(eng)
-  const bits = [`- [${date}]`]
+  const bits = [`- [${date || 'undated'}]`]
   if (who) bits.push(`[${who}]`)
   if (signal) bits.push(`[signal:${signal}]`)
   bits.push(stripControlChars(text))
@@ -1217,7 +1217,7 @@ function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
         if (/^[-*+|]/.test(bare) && bare.toLowerCase().includes(n)) blocked++
       }
       if (!inRetired && !sealed) {
-        const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
+        const m = t.match(/^-\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
         if (m && m[1].toLowerCase().includes(n)) {
           retired.push(t.replace(/^-\s*/, ''))
           continue
@@ -1513,7 +1513,7 @@ function extractRisks(eng) {
   }
   for (const raw of body.split('\n')) {
     const t = raw.trim()
-    const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
+    const m = t.match(/^-\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
     if (m) push(m[1])
     else {
       // Inherited Markdown may predate the dated CLI format. Keep its open
@@ -2067,6 +2067,7 @@ function cmdLog(args) {
     const closing = phase === 'close' ? phaseGateIssues(eng, 'close')
       : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format|no eval verdict|, not SHIP|not provably older|eval run dated in the future/.test(i)) : []
     if (phase === 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
+    if ((phase === 'ship' || phase === 'close') && aiScopeDeclared(eng) === 'no') console.log('  note: AI scope declared no in success.md - the eval gate is off')
     if ((blocking.length || closing.length) && !force) {
       const parts = []
       if (blocking.length) {
@@ -2121,6 +2122,8 @@ function cmdLog(args) {
   if (type === 'delivery' && text.includes('|')) {
     let cells
     try { cells = deliveryCells(text) } catch (error) { console.error(error.message); process.exitCode = 1; return }
+    const bucketIssue = unknownBucketIssue(cells[1])
+    if (bucketIssue) { console.error(`refused: ${bucketIssue}`); process.exitCode = 1; return }
     // The same note debrief prints: a pending row over an accepted one.
     const plan = deliveryRowPlan(eng, cells, { ownDate: true, date: new Date().toISOString().slice(0, 10) })
     if (appendValueLedgerRow(eng, cells).duplicate) {
@@ -2248,6 +2251,19 @@ function logAccept(eng, rest, onDate) {
   if (!latest) {
     const known = [...new Set(rows.map(r => r.slice).filter(Boolean))]
     console.error(`refused: no value ledger row for that slice. Known slices: ${known.length ? known.map(s => `"${clipLine(masking.mask(s), 60)}"`).join(', ') : '(none - add one with fde log delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback")'}`)
+    process.exit(1)
+  }
+  const bucketIssue = unknownBucketIssue(latest.bucket)
+  if (bucketIssue) { console.error(`refused: ${bucketIssue}; fix the row in delivery.md first`); process.exit(1) }
+  // The measurement date: the earliest row of the slice that records the
+  // current measured value, by the date its Measured or Evidence cell states
+  // (a row is often logged after the run), else the row date. A withdrawal
+  // row is dated by the withdrawal, not the measurement. An acceptance
+  // cannot come before the measurement it accepts.
+  const measuredAt = rows.filter(r => key(r.slice) === key(slice) && key(r.measured) === key(latest.measured) && !/withdrawal/i.test(r.acceptanceIssue || ''))
+    .map(r => datesIn(`${r.measured || ''} ${r.evidence || ''}`).sort()[0] || (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]).filter(Boolean).sort()[0] || ''
+  if (measuredAt && date < measuredAt) {
+    console.error(`refused: the acceptance date ${date} is before the measurement (${measuredAt}) it accepts - check the date; an acceptance cannot precede its measurement`)
     process.exit(1)
   }
   if (latest.state === 'unmeasured') {
@@ -2584,7 +2600,13 @@ function signerFromLine(text) {
   // A component/budget/release approver is not the engagement's acceptance
   // signer. Infer only a bare authority statement or explicit outcome/test
   // sign-off; leave other scope wording in the original note for agent review.
-  const roleWords = text => text.trim().split(/\s+/).every(word => word.match(ROLE_TOKEN)?.[0] === word)
+  // "VP Eng", "Finance controller", "Fleet Director": up to four words that
+  // end in a role word, each one a role word or a capitalized qualifier.
+  const roleWords = text => {
+    const words = text.trim().split(/\s+/)
+    const role = word => word.match(ROLE_TOKEN)?.[0] === word
+    return words.length <= 4 && role(words[words.length - 1]) && words.every(word => role(word) || /^[A-Z][a-z]+$/.test(word))
+  }
   const candidate = (match, who, rolePrefix = false) => {
     if (!match || !looksLikePersonName(who)) return ''
     const before = t.slice(0, match.index)
@@ -2595,7 +2617,9 @@ function signerFromLine(text) {
     // A sign-off on the work itself names the signer: "signs off on the pilot
     // result", "will sign off on the rollout", "will sign off once the pilot
     // passes". A scoped approval ("on API compatibility", "... only") does not.
-    const WORK = /^on\s+(?:the\s+|our\s+|this\s+)?(?:pilot|poc|proof of concept|project|engagement|rollout|roll-out|go-?live|launch|delivery|deliverables?|release|results?|outcomes?|work|migration)\b(?:\s+(?:result|results|outcome|outcomes|work|delivery|release|plan))?[.!]?$/i
+    // A place or audience after the work ("at the depot", "to the other
+    // depots") does not narrow it to a component.
+    const WORK = /^on\s+(?:the\s+|our\s+|this\s+)?(?:pilot|poc|proof of concept|project|engagement|rollout|roll-out|go-?live|launch|delivery|deliverables?|release|results?|outcomes?|work|migration)\b(?:\s+(?:result|results|outcome|outcomes|work|delivery|release|plan))?(?:\s+(?:at|in|to|across|for)\s+(?:the\s+)?(?:other\s+|all\s+)?(?:depots?|sites?|ports?|stores?|branch(?:es)?|plants?|warehouses?|regions?|teams?|offices?|yards?)\b)?[.!]?$/i
     const signOffOn = /\bsign/i.test(match[0]) && !/\bonly\b/i.test(after) &&
       (WORK.test(after) || (/\bwill\b/i.test(match[0]) && /^(?:once|when|after)\s+(?:the\s+)?(?:pilot|poc|project|rollout|go-?live|launch|release|results?|tests?)\b/i.test(after)))
     if (!signOffOn && !/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
@@ -2840,7 +2864,7 @@ function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
   const currentDate = isoOf(current)
   const plan = { same, current, currentDate, isoOf, history: false, replacesAccepted: '' }
   if (!current) return plan
-  if (!ownDate && currentDate) {
+  if (undatedInputPolicy(eng, 'delivery', { notesDated: ownDate, currentDate }) === 'history') {
     plan.history = true
     plan.historyKey = ledgerRowKey([currentDate, ...cells])
     plan.before = ledgerRowKey([current.date, current.slice, current.bucket, current.promised, current.measured, current.accepted, current.evidence, current.rollback])
@@ -2853,6 +2877,29 @@ function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
   return plan
 }
 const UNDATED_HISTORY_NOTE = 'undated notes: row kept as history; pass --date to record it as current'
+
+// One undated-input rule for every debrief and ingest route. Notes with no
+// date of their own (no --date, no date line or heading) never take today's
+// date over a dated record of the same kind:
+// - a ledger row, a signal or the next action over a dated current one is
+//   kept as history, before the current entry ('history');
+// - a decision, risk or contact is written as "[undated]" when its file has a
+//   dated entry of that kind ('undated'). Topics are not guessed: any dated
+//   entry of the kind counts, so an unclear match stays undated.
+// Otherwise the entry takes the meeting date, or today in an empty file ('dated').
+const UNDATED_HISTORY_KINDS = new Set(['delivery', 'signal', 'next'])
+const DATED_ENTRY_RE = /^\s*[-*+]\s*\[\d{4}-\d{2}-\d{2}\]|^#{2,3}\s+\[?\d{4}-\d{2}-\d{2}\b/m
+// cache: the record as it stood before this debrief, so an entry written
+// earlier in the same notes does not change how the next one is dated.
+function undatedInputPolicy(eng, kind, { notesDated = false, currentDate = '', cache = null } = {}) {
+  if (notesDated) return 'dated'
+  if (UNDATED_HISTORY_KINDS.has(kind)) return currentDate ? 'history' : 'dated'
+  if (!LOG_FILES[kind]) return 'dated'
+  const has = () => DATED_ENTRY_RE.test(readClean(eng, LOG_FILES[kind]))
+  if (cache && !cache.has(kind)) cache.set(kind, has())
+  return (cache ? cache.get(kind) : has()) ? 'undated' : 'dated'
+}
+const undatedKindNote = kind => `undated notes: ${kind} kept undated; pass --date to date it`
 
 function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false } = {}) {
   text = masking.restore(text)
@@ -3099,7 +3146,7 @@ const normalizeStatement = value => value.replace(/\s*\|\s*/g, '|').replace(/\s+
 function recordStatementSet(eng, file) {
   return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
     if (/^\s*\|/.test(line)) return normalizeStatement(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
-    return normalizeStatement(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
+    return normalizeStatement(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
   }))
 }
 // "color|statement" for each record line; color is '' when the line has no
@@ -3107,16 +3154,19 @@ function recordStatementSet(eng, file) {
 // The redacted lines of a record file. With dated input, lines the undated
 // rule kept as history are left out: a dated copy of one is the update itself.
 // The mark is a comment, so only the raw file shows which lines carry it.
+// An "[undated]" entry is left out the same way: a dated copy dates it.
+const UNDATED_ENTRY_RE = /^\s*[-*+]\s*\[undated\]/
 function recordLinesFor(eng, file, { dated = false } = {}) {
-  const lines = String(readClean(eng, file) || '').split('\n')
-  if (!dated) return lines
+  const all = String(readClean(eng, file) || '').split('\n')
+  if (!dated) return all
+  const lines = all.filter(l => !UNDATED_ENTRY_RE.test(l))
   const marked = new Set(String(readEng(eng, file) || '').split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => stripControlChars(l.replace(UNDATED_HISTORY_MARK, '')).trim()))
   return marked.size ? lines.filter(l => !marked.has(l.trim())) : lines
 }
 function recordSignalStatementSet(eng, file, { bare = false, dated = false } = {}) {
   return new Set(recordLinesFor(eng, file, { dated }).map(line => {
     const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
-    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
+    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
   }))
 }
@@ -3129,7 +3179,7 @@ function signalReplayed(eng, file, date, sig, plain, { dated = false } = {}) {
   const parsed = lines.map(line => {
     const sm = line.match(/\[signal:(red|amber|green)\]/i)
     if (!sm) return null
-    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
+    const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return { date: (line.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '', sig: sm[1].toLowerCase(), bare: bareStatement(text), who: signalFullKey(text.replace(/\[source:[^\]]*\]/gi, '')) }
   })
   for (let i = 0; i < parsed.length; i++) {
@@ -3177,7 +3227,7 @@ function sameSignalPerson(a, b, history) {
 // date, author, signal or (retired) tokens, no reason/owner/source tags.
 function retiredRiskKey(text) {
   return normalizeStatement(String(text || '').replace(/^\s*[-*+]\s+/, '')
-    .replace(/^(?:(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]|\(retired\))\s*)+/i, '')
+    .replace(/^(?:(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]|\(retired\))\s*)+/i, '')
     .replace(/\s*\[(?:reason|owner|source):[^\]]*\]/gi, ''))
 }
 
@@ -3242,9 +3292,9 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
       // history: that history row is not a replay source.
       const statementOf = line => {
         if (/^\s*\|/.test(line)) return normalize(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
-        return normalize(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
+        return normalize(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
       }
-      const set = new Set(String(readClean(eng, file) || '').split('\n').map(statementOf))
+      const set = new Set(recordLinesFor(eng, file, { dated }).map(statementOf))
       // The mark is a comment, so only the raw file shows it.
       if (dated) for (const line of String(readEng(eng, file) || '').split('\n')) if (line.includes(UNDATED_HISTORY_MARK)) set.delete(statementOf(line.replace(UNDATED_HISTORY_MARK, '')))
       records.set(file, set)
@@ -3394,10 +3444,11 @@ function meetingDateFromNotes(text) {
     PRIVATE_TAG.lastIndex = 0
     const crossing = PRIVATE_TAG.test(front[0]) || /<!--|-->/.test(front[0]) || front[0].includes(PRIVATE_MARKER)
     PRIVATE_TAG.lastIndex = 0
-    // A date inside a <private> block is used, never shown: callers redact it.
+    // A date inside a <private> block does not date the entries: the notes
+    // are undated. It is never shown either: output redacts it.
     const shown = ok(d) && new RegExp(`^date:\\s*${d}\\s*$`, 'mi').test(splitPrivate(front[1], { sealDangling: true }).clean)
-    if (ok(d) && !shown) redactPrivateDate(d)
-    return ok(d) ? { date: d, strip: crossing ? '' : front[0], private: !shown } : { date: '', strip: '' }
+    if (ok(d) && !shown) { redactPrivateDate(d); return { date: '', strip: crossing ? '' : front[0], private: true } }
+    return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
   }
   const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
   // A `date:` line anywhere before the first routed line, such as under a
@@ -3407,10 +3458,12 @@ function meetingDateFromNotes(text) {
     const t = raw.trim()
     if (/<!--|<\s*\/?\s*private\b/i.test(t) || t.includes(PRIVATE_MARKER)) break
     if (/^(?:[-*+]\s+)?(?:\*\*)?(?:decision|risk|delivery|contact|next|signer)\b(?:\*\*)?:/i.test(t)) break
-    const line = (t.match(/^date:\s*(\d{4}-\d{2}-\d{2})$/i) || [])[1]
+    // The same date forms the gates read: 2026-11-17, 17 Nov 2026, Nov 17, 2026.
+    const dl = t.match(/^date:\s*(.+)$/i)
+    const line = dl && !dl[1].replace(ANY_DATE_RE, '').trim() ? parseAnyDate(dl[1]) : ''
     if (line) return ok(line) ? { date: line, strip: t } : { date: '', strip: '' }
   }
-  const heading = (first.match(/^#{1,6}\s+.*?\b(\d{4}-\d{2}-\d{2})\b/) || [])[1]
+  const heading = /^#{1,6}\s/.test(first) ? parseAnyDate(first) : ''
   return ok(heading) ? { date: heading, strip: '' } : { date: '', strip: '' }
 }
 
@@ -3447,6 +3500,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   }
   if (dry && date !== today) console.log(`entries dated ${date} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
+  const datedKinds = new Map()
+  for (const kind of ['decision', 'risk', 'contact']) undatedInputPolicy(eng, kind, { cache: datedKinds })
   const ctxLines = []
   let repeatedCtx = 0
   const knownStatements = new Map()
@@ -3517,7 +3572,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           console.log(`→ stakeholders.md  ${previewLine(`- [${date}] ${who} signs off`)}`)
         } else {
           if (setSigner(eng, who) && other) console.log(`signer: ${masking.mask(other)} stays the signer on record; ${masking.mask(bare(who))} added as also named - edit success.md if ${masking.mask(bare(who))} now replaces ${masking.mask(other)}`)
-          appendLogEntry(eng, 'contact', datedEntry(eng, date, `${who} signs off`), { skipCommit: true })
+          const signerUndated = undatedInputPolicy(eng, 'contact', { notesDated: Boolean(meetingDate || stated.date), cache: datedKinds }) === 'undated'
+          if (signerUndated) console.log(`${undatedKindNote('contact')} ("${previewLine(`${who} signs off`, 50)}")`)
+          appendLogEntry(eng, 'contact', datedEntry(eng, signerUndated ? '' : date, `${who} signs off`), { skipCommit: true })
         }
         counts.signer++
         continue
@@ -3541,7 +3598,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // as history in context.md.
         const nextDate = currentNextDate(eng)
         const notesDate = meetingDate || stated.date || ''
-        if (nextDate && normalizeStatement(body) !== currentNext && (!notesDate || notesDate < nextDate)) {
+        if (nextDate && normalizeStatement(body) !== currentNext && (undatedInputPolicy(eng, 'next', { notesDated: Boolean(notesDate), currentDate: nextDate }) === 'history' || notesDate < nextDate)) {
           console.log(notesDate
             ? `next action dated ${notesDate} is older than the current next action (${nextDate}); kept as history`
             : `undated next action kept as history; pass --date to record it as current (current next action ${nextDate})`)
@@ -3633,7 +3690,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // text and the color together: a new color on the same words is news.
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-        if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true }))
+        if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true, dated: Boolean(meetingDate || stated.date) }))
         if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(meetingDate || stated.date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
@@ -3661,7 +3718,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer})`)
         // Undated notes cannot say they are newer: over a dated current signal
         // the entry is history, dated as the current signal and written before it.
-        const current = !(meetingDate || stated.date) && who ? history.filter(h => sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
+        const current = who && undatedInputPolicy(eng, 'signal', { notesDated: Boolean(meetingDate || stated.date), currentDate: history.length ? 'on record' : '' }) === 'history' ? history.filter(h => sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
         if (current) {
           const sig = body.match(/\[signal:(red|amber|green)\]/i)[1].toLowerCase()
           const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -3675,7 +3732,14 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-      const entry = dry ? `- [${date}]${type === 'contact' && sigInline ? ` [signal:${sigInline.toLowerCase()}]` : ''} ${body}` : datedEntry(eng, date, body, type === 'contact' && sigInline ? sigInline.toLowerCase() : '')
+      let entryDate = date
+      // A signal for a person with no signal on record has no dated entry on
+      // its topic: it keeps the meeting date (handled above when one exists).
+      if (undatedInputPolicy(eng, type === 'contact' && sigInline ? 'signal' : type, { notesDated: Boolean(meetingDate || stated.date), cache: datedKinds }) === 'undated') {
+        entryDate = ''
+        console.log(`${undatedKindNote(type)} ("${previewLine(body, 50)}")`)
+      }
+      const entry = dry ? `- [${entryDate || 'undated'}]${type === 'contact' && sigInline ? ` [signal:${sigInline.toLowerCase()}]` : ''} ${body}` : datedEntry(eng, entryDate, body, type === 'contact' && sigInline ? sigInline.toLowerCase() : '')
       if (dry) console.log(`→ ${LOG_FILES[type]}  ${previewLine(entry)}`)
       else appendLogEntry(eng, type, entry, { skipCommit: true })
       counts[type]++
@@ -3803,8 +3867,8 @@ function runDebrief(args, eng) {
     // rewritten into a routed line ("risk: # ... review 2026-12-10") and lose it.
     const stated = meetingDateFromNotes(input)
     // A date from private notes stays out of the proposal file: apply with --date.
-    const proposeDate = meetingDate || (stated.private ? '' : stated.date)
-    if (stated.private && !meetingDate) console.log('note: the meeting date is in private notes, so the proposal does not carry it; apply with --date <the meeting date> to date the entries')
+    const proposeDate = meetingDate || stated.date
+    if (stated.private && !meetingDate) console.log('note: the meeting date is in private notes, so it does not date the entries; apply with --date <the meeting date> to date them')
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
     const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText, { dated: Boolean(proposeDate) })
@@ -4125,14 +4189,18 @@ function cmdReceipts(args) {
       const excerptLimit = entry ? 1400 : 160
       const body = context.clipMaskedUtf8(excerpt, excerptLimit) + (Buffer.byteLength(excerpt) > excerptLimit ? ' [excerpt truncated; use fde recall]' : '')
       const hit = `  ${file}:${entry ? entry.line : i + 1}  ${body}${source ? ` [${sources.length > 1 ? 'sources' : 'source'}: ${displayed}]` : ' [source missing]'}${dirty.has(file) ? '  dirty file - review manual edits' : ''}`
-      ;(recordFiles.includes(file) && source ? records : claims).push({ file, hit })
+      ;(recordFiles.includes(file) && source ? records : claims).push({ file, hit, undated: UNDATED_ENTRY_RE.test(line) })
     })
   }
   // Alternate the latest and earliest matching lines per file. Otherwise a
   // long history can spend the entire packet on approvals before a withdrawal.
+  // An "[undated]" entry has no place in date order: it is listed after the
+  // dated sample, never as the latest.
   const select = hits => {
     const groups = new Map()
-    for (const { file, hit } of hits) {
+    const undated = []
+    for (const { file, hit, undated: u } of hits) {
+      if (u) { undated.push(hit); continue }
       if (!groups.has(file)) groups.set(file, [])
       groups.get(file).push(hit)
     }
@@ -4144,6 +4212,7 @@ function cmdReceipts(args) {
       }
       latest = !latest
     }
+    for (const hit of undated) if (selected.length < 24) selected.push(`${hit}  (undated: not ranked by date)`)
     return `Selected ${selected.length} of ${hits.length} matching lines; omitted matches require a narrower search.\n` + selected.join('\n')
   }
   const sections = ['RECEIPTS (dated evidence): a cited record is not proof of customer approval. File line numbers refer to the redacted view. Latest and earliest matching lines are sampled; file order is not authority. Check conflicting records.']
@@ -4350,7 +4419,7 @@ function cmdOwner(args) {
 function riskFingerprint(text) {
   return String(text || '')
     .toLowerCase()
-    .replace(/\[\d{4}-\d{2}-\d{2}\]/g, '')
+    .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/g, '')
     .replace(/\[@[^\]]+\]/g, '')
     .replace(/^\s*[-*|]\s*/, '')
     .replace(/[^a-z0-9]+/g, ' ')
@@ -4377,7 +4446,7 @@ function findDuplicateOpenRisks(eng) {
   }
   for (const raw of body.split('\n')) {
     const t = raw.trim()
-    const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
+    const m = t.match(/^-\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
     if (m && m[1].trim()) items.push(m[1].trim())
   }
   const byKey = new Map()
@@ -4662,7 +4731,11 @@ function closeRecordChecks(eng) {
     let section = null
     // The drill date: the date in "rehearsed by <name> on <date>" first (a log
     // entry also carries the day it was logged), else the first date.
-    const dateOf = x => ((String(x).match(/\brehearsed by\b.*?\bon\s+(\d{4}-\d{2}-\d{2})\b/i) || [])[1]) || ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
+    // Any date form the gates read: 2026-12-15, 15 Dec 2026, Dec 15, 2026.
+    const dateOf = x => {
+      const on = String(x).match(new RegExp(`\\brehearsed by\\b.*?\\bon\\s+(${ANY_DATE_RE.source})`, 'i'))
+      return (on && parseAnyDate(on[1])) || parseAnyDate(x)
+    }
     let pos = 0
     const endReport = () => {
       if (report) {
@@ -4675,7 +4748,10 @@ function closeRecordChecks(eng) {
       if (section && section.ks && !section.done) ksNeeds.push(section.heading)
       section = null
     }
-    for (const l of stripTemplateNoise(runbook).split('\n')) {
+    // A pointer to the drill log ("(drill below)", "(see drill log)") is not
+    // a drill event: only a line that states a rehearsal or a result is.
+    for (const raw of stripTemplateNoise(runbook).split('\n')) {
+      const l = raw.replace(DRILL_REFERENCE_RE, ' ')
       const t = l.trim()
       pos++
       if (/^#{1,6}\s/.test(t)) {
@@ -4730,11 +4806,14 @@ function closeRecordChecks(eng) {
     }
     endReport()
     // A pass and a fail on the same day, in any file, is unclear: the fail wins.
+    // The latest dated event decides by date, wherever it sits; an undated
+    // event decides only when it sits below that event (position order).
     const latestOf = events => {
-      const ordered = events.every(e => e.date)
-        ? [...events].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
-        : [...events].sort((a, b) => a.pos - b.pos)
-      return ordered.length ? ordered[ordered.length - 1] : null
+      const dated = events.filter(e => e.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
+      const undated = events.filter(e => !e.date).sort((a, b) => a.pos - b.pos)
+      const top = dated[dated.length - 1] || null
+      const below = undated.filter(e => !top || e.pos > top.pos)
+      return below.length ? below[below.length - 1] : top
     }
     const latestRb = latestOf(rbEvents)
     if (latestRb && latestRb.pass) passedDrill = true
@@ -4812,13 +4891,14 @@ function handoffRunbookSections(handoff, headingRe = DRILL_HEADING_RE) {
 // request is not revocation).
 // A date counts as evidence only when it is today or earlier (UTC): a future
 // "tested 2027-03-01" is a plan, not a result.
+// Any date form the gates read (2026-12-15, 15 Dec 2026, Dec 15, 2026).
+const datesIn = text => (String(text || '').match(ANY_DATE_RE) || []).map(parseAnyDate).filter(Boolean)
 function pastDated(text) {
   const today = new Date().toISOString().slice(0, 10)
-  return (String(text || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).some(d => isIsoDate(d) && d <= today)
+  return datesIn(text).some(d => d <= today)
 }
 function futureDatedOnly(text) {
-  const dates = String(text || '').match(/\b\d{4}-\d{2}-\d{2}\b/g) || []
-  return dates.length > 0 && !pastDated(text)
+  return datesIn(text).length > 0 && !pastDated(text)
 }
 // A negation next to the status word: "verified: no", "tested? no", "revoked - false", "✗".
 const NEGATED_STATUS_RE = /\b(?:tested|verified|drilled|rehearsed|revoked|removed|closed|deleted|disabled|deactivated)\b\s*[?:=\-\u2013\u2014]*\s*\(?\s*(?:no(?=\s*(?:[,.;:()!]|\d{4}-\d{2}-\d{2}|$))|not|false|failed)\b|\b(?:no|not|false|failed)\s*[:\-\u2013\u2014]?\s*(?:tested|verified|drilled|rehearsed|revoked|removed)\b|✗|❌/i
@@ -4836,6 +4916,7 @@ function accessClearlyRevoked(text) {
 // an optional label: "Kill switch: rehearsed by Mei Chen on 2026-12-14: PASS".
 // The date must not be in the future. Any other wording is untested.
 const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
+const DRILL_REFERENCE_RE = /\(\s*(?:see\s+(?:the\s+)?)?(?:(?:rollback|kill[- ]?switch)\s+)?drills?(?:\s+(?:log|report|record|section)s?)?(?:\s+(?:below|above))?\s*\)|\bsee\s+(?:the\s+)?drill\s+(?:log|report|record|section)s?\b|\bdrills?(?:\s+(?:log|report|record)s?)?\s+(?:below|above)\b/gi
 const DRILL_FORMS = '`Kill switch: rehearsed by <name> on <YYYY-MM-DD>: PASS` or `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (fde log drill rollback --by "<name>" --result PASS writes the rollback line; fde log drill kill-switch the kill switch line)'
 function drillClearlyDone(line) {
   // A trailing [source: ...] tag (a delivery log entry) is evidence, not text.
@@ -4843,8 +4924,13 @@ function drillClearlyDone(line) {
   // Anchored: an optional list marker, then an optional label that ends in a
   // colon, dash or comma, or a bare subject ("Kill switch rehearsed by ..."),
   // then the standard line to the end.
-  const m = t.match(/^(?:(?:[-*+]|\d+[.)])\s+)?(?:(.*?)\s*[:,\-\u2013\u2014]\s*|((?:kill[- ]?switch|rollback|roll[- ]back|revert)(?:\s+drill)?)\s+)?rehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
-  if (!m || !isIsoDate(m[4]) || m[4] > new Date().toISOString().slice(0, 10)) return false
+  // A trailing note after PASS is allowed ("PASS (with a manual cache clear)"),
+  // unless it reports a failure. The date may take any form the gates read.
+  const m = t.match(new RegExp(`^(?:(?:[-*+]|\\d+[.)])\\s+)?(?:(.*?)\\s*[:,\\-\\u2013\\u2014]\\s*|((?:kill[- ]?switch|rollback|roll[- ]back|revert)(?:\\s+drill)?)\\s+)?rehearsed by\\s+(\\S.*?)\\s+on\\s+(${ANY_DATE_RE.source})\\s*:\\s*PASS(?:\\s*\\(([^()]*)\\))?\\s*\\.?\\s*\\|?\\s*$`, 'i'))
+  if (!m) return false
+  const day = parseAnyDate(m[4])
+  if (!day || day > new Date().toISOString().slice(0, 10)) return false
+  if (m[5] && /\b(?:fail\w*|partial\w*|broken|unsuccessful|not|never|did\s*n[o']t|didn't|except|but)\b/i.test(m[5])) return false
   // A negation in front of "rehearsed" is not a pass: "not rehearsed by",
   // "never", "no", "un-rehearsed", "yet to be rehearsed by".
   const label = m[1] || m[2] || ''
@@ -4924,7 +5010,7 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
     }
   }
   const { hasSource } = require('./lib/provenance')
-  const unsourced = readClean(eng, 'decisions.md').split('\n').filter(line => /^[-*]\s*\[\d{4}-\d{2}-\d{2}\]/.test(line.trim()) && !hasSource(line))
+  const unsourced = readClean(eng, 'decisions.md').split('\n').filter(line => /^[-*]\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]/.test(line.trim()) && !hasSource(line))
   if (unsourced.length) issues.push(`${unsourced.length} dated decision(s) remain CLAIM: source missing - add the actual meeting, transcript, email, or artifact reference; a log date is not evidence`)
   const success = readClean(eng, 'success.md')
   if (readiness || /^(plan|ship|outcome|close)$/.test(s.phase)) issues.push(...successContractIssues(success))
@@ -4944,7 +5030,8 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
   }
   issues.push(...phaseGateIssues(eng, s.phase, s.openRisks))
   if (s.phase === 'close' || s.phase === 'ship') {
-    if (!engagementTouchesAI(eng)) {
+    // An explicit 'AI in scope: no' is a clear declaration: no repo scan either.
+    if (!engagementTouchesAI(eng) && aiScopeDeclared(eng) !== 'no') {
       const hit = workspaceAIHit(eng)
       if (hit) {
         issues.push(
@@ -5093,6 +5180,13 @@ function stripLegendLines(md) {
 }
 
 const VALUE_BUCKET_RE = /(cost[- ]?save|risk[- ]?mitigat|revenue[- ]?uplift)/i
+const KNOWN_BUCKETS = ['cost-save', 'risk-mitigation', 'revenue-uplift']
+// A ledger bucket must be one of the three value buckets the gates read.
+function unknownBucketIssue(bucket) {
+  const b = String(bucket || '').replace(/\*\*|__|`/g, '').trim()
+  if (VALUE_BUCKET_RE.test(b)) return ''
+  return `unknown value bucket "${clipLine(masking.mask(b), 40)}" - use one of: ${KNOWN_BUCKETS.join(', ')}`
+}
 
 function hasValueBucket(eng) {
   const success = stripTemplateNoise(readClean(eng, 'success.md'))
@@ -5297,24 +5391,49 @@ function withoutExcludedScope(md) {
   return lines.filter((_, i) => !excludedScopeLine(lines, i)).join('\n')
 }
 
-const AI_SCOPE_HINT = "When AI is in scope, write 'AI in scope: yes' in success.md."
-const AI_SCOPE_LINE_RE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?AI in scope\s*:?(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?yes\b/im
-// The hint, unless success.md already says so.
+const AI_SCOPE_HINT = "When AI is in scope, write 'AI in scope: yes' in success.md; when it is not, write 'AI in scope: no'."
+const aiScopeLineRe = word => new RegExp(`^\\s*(?:[-*+]\\s+)?(?:\\*\\*|__)?AI in scope\\s*:?(?:\\*\\*|__)?\\s*:?\\s*(?:\\*\\*|__)?${word}\\b`, 'im')
+const AI_SCOPE_LINE_RE = aiScopeLineRe('yes')
+const AI_SCOPE_NO_RE = aiScopeLineRe('no')
+// The explicit declaration in success.md: 'yes', 'no', or '' when there is
+// none. A yes line and a no line together are unclear: the gate stays on.
+function aiScopeDeclared(eng) {
+  const success = stripTemplateNoise(readClean(eng, 'success.md'))
+  const yes = AI_SCOPE_LINE_RE.test(success), no = AI_SCOPE_NO_RE.test(success)
+  return yes ? 'yes' : no ? 'no' : ''
+}
+// The hint, unless success.md already says so; with the line that turned the
+// heuristic on, so the engineer can see why the gate applies.
 function aiScopeHint(eng) {
-  return AI_SCOPE_LINE_RE.test(stripTemplateNoise(readClean(eng, 'success.md'))) ? '' : ` ${AI_SCOPE_HINT}`
+  if (aiScopeDeclared(eng) === 'yes') return ''
+  const why = aiScopeReason(eng)
+  if (!why || !why.line) return ` ${AI_SCOPE_HINT}`
+  return ` AI scope inferred from ${why.file}: "${clipLine(masking.mask(why.line.replace(/[.\s]+$/, '')), 70)}" - if AI is not in scope, write 'AI in scope: no' in success.md.`
 }
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
-  // An explicit declaration always counts.
-  if (AI_SCOPE_LINE_RE.test(stripTemplateNoise(readClean(eng, 'success.md')))) return true
+  return Boolean(aiScopeReason(eng))
+}
+// Why AI counts as in scope: { file, line } for the line that triggered it,
+// or null. An explicit declaration in success.md decides: 'AI in scope: no'
+// turns the heuristic off.
+function aiScopeReason(eng) {
+  const declared = aiScopeDeclared(eng)
+  if (declared === 'yes') return { file: 'success.md', line: '' }
+  if (declared === 'no') return null
+  // The first line of a cleaned record that matches the test.
+  const lineIn = (file, test) => {
+    for (const l of stripLegendLines(withoutExcludedScope(stripTemplateNoise(readClean(eng, file)))).split('\n')) if (l.trim() && test(l)) return { file, line: l.trim().replace(/^[-*+]\s+/, '') }
+    return null
+  }
   const trust = readClean(eng, 'trust-profile.md')
   // The ## AI policy section that earn-trust writes is the FDE's own permission to use
   // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
   const aiSec = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
     .split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
-  if (aiSec.trim().length > 20) return true
+  if (aiSec.trim().length > 20) return { file: 'trust-profile.md', line: `## AI policy: ${aiSec.trim().split('\n').find(l => l.trim()) || ''}` }
   // An eval verdict (SHIP or NO-SHIP) means a model was evaluated for this work.
-  if (latestEvalVerdict(eng)) return true
+  if (latestEvalVerdict(eng)) return { file: 'evals.md', line: 'an eval verdict is on record' }
   // Not **AI code policy:** - that field is about the FDE's own agent writing
   // code ("permitted with human review"), which every engagement now has. AI in
   // the shipped product is a different claim, and only the record's own words
@@ -5334,8 +5453,13 @@ function engagementTouchesAI(eng) {
   // "an AI triage assistant", "the AI drafts replies": AI as the thing being
   // built, in capitals. Case-sensitive, so "said" or "aim" never match, and
   // legend lines are dropped, so template guidance ("unless AI touches") does not.
-  if (/\b(?:an?|the|our|their|this|new)\s+AI\b|\bAI[- ](?:assistant|agent|model|feature|workflow|classifier|chatbot|copilot|triage|pilot|system|service|powered|generated|drafted|drafts|output|answers?|replies)\b/.test(stripLegendLines(blob))) return true
-  return /\bAI in scope\b|\b(llm|rag|embedding|model card|model output|model drift|agentic|openai|anthropic|vector database|vector db|fine-tun\w*|hallucinat\w*)\b|\bmodel inference\b|\binference (?:api|endpoint|server|engine)\b|\b(?:system|model|user)\s+prompts?\b|\bprompt (?:engineering|injection|template)/i.test(blob)
+  const AI_WORD_RE = /\b(?:an?|the|our|their|this|new)\s+AI\b|\bAI[- ](?:assistant|agent|model|feature|workflow|classifier|chatbot|copilot|triage|pilot|system|service|powered|generated|drafted|drafts|output|answers?|replies)\b/
+  const AI_TERM_RE = /\bAI in scope\b|\b(llm|rag|embedding|model card|model output|model drift|agentic|openai|anthropic|vector database|vector db|fine-tun\w*|hallucinat\w*)\b|\bmodel inference\b|\binference (?:api|endpoint|server|engine)\b|\b(?:system|model|user)\s+prompts?\b|\bprompt (?:engineering|injection|template)/i
+  const files = ['delivery.md', 'decisions.md', 'brief.md', 'success.md', 'risks.md', 'assumptions.md']
+  const at = test => files.map(file => lineIn(file, test)).find(Boolean)
+  if (AI_WORD_RE.test(stripLegendLines(blob))) return at(l => AI_WORD_RE.test(l)) || { file: 'the record', line: '' }
+  if (AI_TERM_RE.test(blob)) return at(l => AI_TERM_RE.test(l)) || { file: 'the record', line: '' }
+  return null
 }
 
 // The repo says AI even when the record does not. Read-only, capped, local: the
@@ -5403,6 +5527,9 @@ const ANY_DATE_RE = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|ju
 // 2026-12-15: Verdict ..."), a date right after the value ("NO-SHIP on
 // 2026-12-15"), or a date cell in a table row. Only then the nearest heading
 // date. A date inside explanatory text never counts.
+const NO_SHIP_TOKEN_RE = /\bNO[\s-]?SHIP\b/
+const SHIP_LEGEND_RE = /\bSHIP\s*[|/]\s*NO[\s-]?SHIP\b|\bNO[\s-]?SHIP\s*[|/]\s*SHIP\b/i
+const LOG_ENTRY_RE = /^\s*[-*+]\s+\[\d{4}-\d{2}-\d{2}\]/
 const DO_NOT_SHIP_RE = /\b(?:do\s+not|don'?t|must\s+not|should\s+not|cannot|can'?t)\s+ship\b/i
 const EVAL_WRITER_RE = /\(fde log eval, run (\d+)\)/i
 const EVAL_LABEL_SEP = '\\s*(?:\\([^)]*\\)\\s*)?(?:[:=]|[-\\u2013\\u2014](?=\\s))\\s*'
@@ -5499,7 +5626,22 @@ function evalVerdictsIn(e, where, prose = () => false) {
       }
       const plain = plainEvalText(s)
       const m = plain.match(VERDICT_LABEL_RE)
-      if (!m) continue
+      if (!m) {
+        // A NO-SHIP token with no Verdict label ("Eval receipt: NO-SHIP", a
+        // receipts cell "evals.md 2026-12-10 NO-SHIP") is a NO-SHIP verdict in
+        // an eval or ship receipt section, or in a dated delivery log entry.
+        // The "SHIP | NO-SHIP" legend form names both and is not a verdict.
+        const tok = plain.match(NO_SHIP_TOKEN_RE)
+        if (tok && !SHIP_LEGEND_RE.test(plain) && (prose(heading ? heading.text : '') || LOG_ENTRY_RE.test(t))) {
+          any = true
+          found.push({
+            at: pos, value: 'NO-SHIP', prose: true, word: tok[0], line: shown, conditional: false,
+            date: entryOwnDate(plain.slice(0, tok.index), plain.slice(tok.index + tok[0].length), seg.rowDate) || headDate,
+            heading,
+          })
+        }
+        continue
+      }
       const raw = m[1].trim()
       if (!raw) continue
       any = true
@@ -6051,12 +6193,15 @@ function cmdPrep(args) {
   console.log('\nSuccess looks like')
   console.log(success ? `  ${success}` : '  (success.md empty)')
 
-  const decisions = readClean(eng, 'decisions.md').split('\n')
-    .filter(l => /^-\s*\[\d{4}-\d{2}-\d{2}\]/.test(l.trim()))
-    .slice(-5)
+  // Newest first, by date: an entry appended late with an older date is not
+  // the most recent. "[undated]" entries are listed after, marked.
+  const decisionsMd = readClean(eng, 'decisions.md')
+  const decisions = datedDecisions(decisionsMd).filter(d => /^\s*[-*]\s*\[/.test(d.text)).slice(-5).reverse()
+  const undatedDecisions = decisionsMd.split('\n').filter(l => UNDATED_ENTRY_RE.test(l)).slice(-3)
   console.log('\nRecent decisions')
-  if (!decisions.length) console.log('  (none logged)')
-  else decisions.forEach(l => console.log(`  ${clipLine(masking.mask(l.trim()), 120)}`))
+  if (!decisions.length && !undatedDecisions.length) console.log('  (none logged)')
+  decisions.forEach(d => console.log(`  ${clipLine(masking.mask(d.text.split('\n')[0].trim()), 120)}`))
+  undatedDecisions.forEach(l => console.log(`  ${clipLine(masking.mask(l.trim()), 120)}  (undated: not ranked by date)`))
 
   const next = nextActionLine(readClean(eng, 'context.md'))
   console.log('\nWalk in with')
@@ -6237,7 +6382,7 @@ function applyRiskDedupe(eng, clusters) {
         continue
       }
       if (!inRetired) {
-        const m = t.match(/^-\s*\[\d{4}-\d{2}-\d{2}\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
+        const m = t.match(/^-\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]\s*(?:\[@[^\]]+\]\s*)?(.*)$/)
         if (m && echoTexts.has(m[1].trim())) {
           retiredLines.push(raw)
           moved++

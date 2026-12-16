@@ -115,7 +115,7 @@ test('undoing a delivery row after a debrief leaves the debrief undoable', t => 
   fs.writeFileSync(notes, 'delivery: S1|Time|2h|1h|pending|demo|revert [source: m 2026-12-15]\n')
   assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
   const afterDebrief = f.read('delivery.md')
-  assert.equal(f.run(['log', 'delivery', 'S2|Time|3h|-|pending|-|revert']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'S2|cost-save|3h|-|pending|-|revert']).status, 0)
   assert.equal(f.run(['log', '--undo']).status, 0)
   assert.equal(f.read('delivery.md'), afterDebrief)
   const undo = f.run(['log', '--undo'])
@@ -157,7 +157,7 @@ test('two next lines in one debrief keep both', t => {
 
 test('a source typed at the end of a delivery row goes to the Evidence cell', t => {
   const f = fixture(t)
-  assert.equal(f.run(['log', 'delivery', 'S1|Time|2h|1h|Priya Okafor 2027-01-16|evals.md|flag off [source: Priya Okafor, readout 2027-01-16]']).status, 0)
+  assert.equal(f.run(['log', 'delivery', 'S1|cost-save|2h|1h|Priya Okafor 2027-01-16|evals.md|flag off [source: Priya Okafor, readout 2027-01-16]']).status, 0)
   const row = f.read('delivery.md').split('\n').find(l => l.includes('S1'))
   const cells = row.split('|').map(c => c.trim())
   assert.match(cells[7], /evals\.md \[source: Priya Okafor/)
@@ -2801,4 +2801,195 @@ test('a meeting date from a private block never appears in debrief output', t =>
     const propose = path.join(f.eng, '.debrief-propose')
     if (fs.existsSync(propose)) assert.ok(!fs.readFileSync(propose, 'utf8').includes(canary), mode)
   }
+})
+
+// ---------- 5.10.4 field run ----------
+
+const UNDATED_KIND_RE = kind => new RegExp(`undated notes: ${kind} kept undated; pass --date to date it`)
+const TODAY = () => new Date().toISOString().slice(0, 10)
+
+test('undated notes never stamp a decision with today over a dated decision', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: manifest closes 15 minutes before sailing [source: ops call, Pell Ashdown]\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-12-05']).status, 0)
+  fs.writeFileSync(notes, 'decision: manifest closes 10 minutes before sailing [source: gate chat, Pell Ashdown]\n')
+  const dry = f.run(['debrief', '--dry-run', notes])
+  assert.equal(dry.status, 0, dry.stderr)
+  assert.match(dry.stdout, UNDATED_KIND_RE('decision'))
+  assert.doesNotMatch(dry.stdout, new RegExp(`\\[${TODAY()}\\][^\\n]*10 minutes`))
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, UNDATED_KIND_RE('decision'))
+  const md = f.read('decisions.md')
+  assert.match(md, /- \[undated\][^\n]*manifest closes 10 minutes/)
+  assert.doesNotMatch(md, new RegExp(`\\[${TODAY()}\\][^\\n]*10 minutes`))
+  // receipts and prep never rank the undated entry as the most recent.
+  const receipts = f.run(['receipts', 'manifest closes'])
+  assert.equal(receipts.status, 0, receipts.stderr)
+  const hits = receipts.stdout.split('\n').filter(l => /decisions\.md:\d+/.test(l))
+  assert.match(hits[0], /15 minutes/, receipts.stdout)
+  const prep = f.run(['prep'])
+  const recent = prep.stdout.split('Recent decisions')[1].split('Walk in with')[0]
+  const lines = recent.split('\n').filter(l => l.trim())
+  assert.match(lines[0], /15 minutes/, prep.stdout)
+  assert.match(recent, /undated[^\n]*10 minutes|10 minutes[^\n]*undated/i, prep.stdout)
+  // The remedy works: the same line with --date is recorded, dated.
+  const dated = f.run(['debrief', notes, '--date', '2026-12-12'])
+  assert.equal(dated.status, 0, dated.stderr + dated.stdout)
+  assert.match(f.read('decisions.md'), /- \[2026-12-12\][^\n]*manifest closes 10 minutes/)
+})
+
+test('undated notes keep risks and contacts undated over dated entries', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'risk: parser drops the new sailing IDs\ncontact: Lowri Tate owns the booking pipeline\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-12-05']).status, 0)
+  fs.writeFileSync(notes, 'risk: scanner offline at the gate\ncontact: Lowri Tate moved to the night shift\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, UNDATED_KIND_RE('risk'))
+  assert.match(out.stdout, UNDATED_KIND_RE('contact'))
+  assert.match(f.read('risks.md'), /- \[undated\][^\n]*scanner offline/)
+  assert.match(f.read('stakeholders.md'), /- \[undated\][^\n]*night shift/)
+  assert.doesNotMatch(f.read('risks.md') + f.read('stakeholders.md'), new RegExp(`\\[${TODAY()}\\]`))
+  // An undated risk is still an open risk.
+  assert.match(f.run(['prep']).stdout, /scanner offline at the gate/)
+})
+
+test('notes headings dated 17 Nov 2026 or Nov 17, 2026 date the entries', t => {
+  for (const heading of ['# Steering call 17 Nov 2026', '# Steering call Nov 17, 2026', '# Steering call\ndate: 17 Nov 2026']) {
+    const f = fixture(t)
+    const notes = path.join(f.cwd, 'notes.md')
+    fs.writeFileSync(notes, 'decision: weekly walk-up counts [source: kickoff]\n')
+    assert.equal(f.run(['debrief', notes, '--date', '2026-11-10']).status, 0)
+    fs.writeFileSync(notes, `${heading}\n\ndecision: daily walk-up counts [source: steering call]\n`)
+    const out = f.run(['debrief', notes])
+    assert.equal(out.status, 0, out.stderr)
+    assert.doesNotMatch(out.stdout, UNDATED_KIND_RE('decision'), heading)
+    assert.match(f.read('decisions.md'), /- \[2026-11-17\][^\n]*daily walk-up counts/, heading)
+  }
+})
+
+test('a date inside a private block does not date the entries', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: keep the clipboard check [source: kickoff]\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-11-10']).status, 0)
+  fs.writeFileSync(notes, '---\n<private>\ndate: 2026-11-03\n</private>\n---\ndecision: drop the clipboard check [source: depot call]\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.doesNotMatch(out.stdout + out.stderr, /2026-11-03/)
+  assert.match(f.read('decisions.md'), /- \[undated\][^\n]*drop the clipboard check/)
+  assert.doesNotMatch(f.read('decisions.md'), /2026-11-03/)
+  const doc = fs.readFileSync(path.resolve(__dirname, '../skills/fde/references/debrief.md'), 'utf8')
+  assert.match(doc, /date inside a `<private>` block does not date the entries/)
+})
+
+const QF_RUNBOOK = '# Runbook\n\n## Deploy and recover\nDeploy through the booking team\'s normal pipeline. Roll back: disable the job; banners clear; clipboard check resumes (drill below).\n\n## Drill log\n\n- Rollback: rehearsed by Lowri Tate on 2026-12-01: FAIL\n- Rollback: rehearsed by Lowri Tate on 2026-12-03: PASS\n\n## Rollback drill - 2026-12-01\nChange: QF-1 v1.1\nResult: FAIL\n\n## Rollback drill - 2026-12-03\nChange: QF-1 v1.2\nResult: PASS\n'
+
+test('a drill reference under Deploy and recover never hides a later FAIL', t => {
+  for (const ref of ['(drill below)', '(see drill log)']) {
+    const f = fixture(t)
+    fs.writeFileSync(path.join(f.eng, 'runbook.md'), QF_RUNBOOK.replace('(drill below)', ref))
+    assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/, ref)
+    assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Lowri Tate', '--result', 'FAIL', '--date', '2026-12-15']).status, 0)
+    const out = f.run(['log', 'phase', 'close'])
+    assert.equal(out.status, 1, ref)
+    assert.match(out.stderr, /no passed rollback drill on record/, ref)
+  }
+  // The same for a kill switch named on the reference line.
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Deploy and recover\nDeploy: copy the tagged release to the VM and restart the job. Roll back: redeploy the previous tag (drill below). Kill switch: set HOLDASSIST_OFF=1 in the job environment.\n\n## Drill log\n\n- Rollback: rehearsed by Ines Halloran on 2026-12-04: PASS\n- Kill switch: rehearsed by Tomas Varga on 2026-12-04: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /drill/)
+  assert.equal(f.run(['log', 'drill', 'kill-switch', '--by', 'Tomas Varga', '--result', 'FAIL', '--date', '2026-12-15']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no passed kill switch drill on record/)
+})
+
+test('a newer dated drill FAIL blocks wherever it sits, and 15 Dec 2026 is a date', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Lowri Tate on 15 Dec 2026: FAIL\n- Rollback: rehearsed by Lowri Tate on 2026-12-10: PASS\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  const out = f.run(['log', 'phase', 'close'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /no passed rollback drill on record/)
+  // The FAIL dated first and the PASS after it: the PASS stands.
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Lowri Tate on 2026-12-10: PASS\n- Rollback: rehearsed by Lowri Tate on 1 Dec 2026: FAIL\n- Kill switch: rehearsed by Lowri Tate on Dec 10, 2026: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /drill/)
+})
+
+test('PASS with a trailing note passes; a failing note does not', t => {
+  const f = fixture(t)
+  const ks = '- Kill switch: rehearsed by Oskar Vane on 2026-12-09: PASS\n'
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n- Rollback: rehearsed by Oskar Vane on 2026-12-09: PASS (with manual cache clear)\n${ks}`)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /drill/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n- Rollback: rehearsed by Oskar Vane on 2026-12-09: PASS (partial failure on the cache)\n${ks}`)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+})
+
+test('AI in scope: no in success.md turns the AI heuristic off', t => {
+  for (const line of ['**AI in scope:** no', 'AI in scope: no']) {
+    const f = fixture(t)
+    fs.writeFileSync(path.join(f.eng, 'brief.md'), '# Brief\n\nAn AI model classifies carrier invoices before payment.\n')
+    fs.appendFileSync(path.join(f.eng, 'success.md'), `\n${line}\n`)
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 0, out.stderr)
+    assert.match(out.stdout + out.stderr, /AI scope declared no in success\.md/, line)
+    assert.doesNotMatch(f.run(['doctor']).stdout, /AI in scope but no eval receipt/, line)
+  }
+})
+
+test('a heuristic AI gate names the line that turned it on; yes and no together keep it on', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'brief.md'), '# Brief\n\nAn AI model classifies carrier invoices before payment.\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /brief\.md: "An AI model classifies carrier invoices/)
+  assert.match(out.stderr, /AI in scope: no/)
+  fs.appendFileSync(path.join(f.eng, 'success.md'), '\n**AI in scope:** no\n**AI in scope:** yes\n')
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
+})
+
+test('a NO-SHIP token in a receipt section, a receipts cell or a log entry is a NO-SHIP verdict', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-01\n${STD_SHIP}`)
+  for (const delivery of [
+    '# Delivery log\n\n- [2026-12-05] Eval receipt: NO-SHIP on the mould notes\n',
+    '# Delivery log\n\n## Ship receipts\n\n| Slice | Eval |\n|---|---|\n| Gate list | evals.md 2026-12-10 NO-SHIP |\n',
+    '# Delivery log\n\n## Eval receipt\n\nEval receipt: NO-SHIP - golden 14/20\n',
+  ]) {
+    fs.writeFileSync(path.join(f.eng, 'delivery.md'), delivery)
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 1, delivery)
+    assert.match(out.stderr, /NO-SHIP/, delivery)
+  }
+  // An older NO-SHIP log entry does not block a later SHIP, and status prose does not count.
+  evalsWith(f, `## Run 2026-12-05\n${STD_SHIP}`)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), '# Delivery log\n\n- [2026-11-28] Eval receipt: NO-SHIP on the mould notes\n\n## Status - 2026-12-16\n\n**C:** one NO-SHIP eval on 2026-11-28 was fixed before release.\n')
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+})
+
+test('log delivery and accept refuse an unknown bucket; accept refuses a date before the measurement', t => {
+  const f = fixture(t)
+  const bad = f.run(['log', 'delivery', 'Driver app|happiness|drivers happier|pending|pending|[source: depot huddle 2026-12-13]|pending'])
+  assert.equal(bad.status, 1)
+  assert.match(bad.stderr, /unknown value bucket "happiness"[^\n]*cost-save, risk-mitigation, revenue-uplift/)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-10 | Driver app | happiness | drivers happier | 4.1 of 5 | pending | [source: survey] | pending |\n| 2026-12-10 | Work order sync | cost-save | 30 min saved | 28 min saved | pending | [source: timing sheet] | pending |\n`)
+  const acc = f.run(['log', 'accept', 'Driver app', 'Hana Ruiz, 2026-12-12', '[source: email 2026-12-12]'])
+  assert.equal(acc.status, 1)
+  assert.match(acc.stderr, /unknown value bucket "happiness"/)
+  const early = f.run(['log', 'accept', 'Work order sync', 'Hana Ruiz, 2025-01-01', '[source: email 2025-01-01]'])
+  assert.equal(early.status, 1)
+  assert.match(early.stderr, /acceptance date 2025-01-01 is before the measurement \(2026-12-10\)/)
+  assert.equal(f.run(['log', 'accept', 'Work order sync', 'Hana Ruiz, 2026-12-12', '[source: email 2026-12-12]']).status, 0)
+})
+
+test('debrief --smart finds a signer at the depot and a titled final say', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Hana Ruiz signs off on the pilot result at the depot.\n')
+  assert.match(f.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Hana Ruiz/)
+  const g = fixture(t)
+  fs.writeFileSync(notes, 'Joel Marsh (Fleet Director) has final say.\n')
+  assert.match(g.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Joel Marsh/)
 })
