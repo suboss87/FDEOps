@@ -1000,7 +1000,8 @@ test('close blocks a kill switch or rollback drill line unless it says tested wi
     '- Rollback drill: rehearsed by Mei Chen on 2026-12-10: PASS',
     '- Rollback: flip the feature flag off', '',
   ].join('\n'))
-  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 6 kill switch or rollback drill line\(s\)/)
+  // The latest kill switch status counts once; the three rollback claims count each.
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 4 kill switch or rollback drill line\(s\)/)
 })
 
 test('status marks an older ledger row superseded when a later row exists for the slice', t => {
@@ -1183,7 +1184,10 @@ test('close blocks a kill switch line with no status and a plain rollback line w
   const f = fixture(t)
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: set feature flag triage_ai off\n- Rollback: redeploy the previous image\n')
   assert.match(f.run(['log', 'phase', 'close']).stderr, /runbook\.md has 2 kill switch or rollback drill line\(s\)/)
+  // A kill switch rehearsal does not cover rollback: it covers only what it names.
   fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: set feature flag triage_ai off, rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /\("Rollback: redeploy the previous image"\)/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: set feature flag triage_ai off, rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n- Rollback: rehearsed by Mei Chen on 2026-12-10: PASS\n')
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
 })
 
@@ -1907,4 +1911,49 @@ test('a delivery.md eval receipt passes only with a SHIP verdict and the standar
   delivery('## Eval receipt\n- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP\n')
   const ok = f.run(['log', 'phase', 'ship'])
   assert.equal(ok.status, 0, ok.stderr)
+})
+
+test('a ledger row that returns to an earlier result on a new date is written', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'k10.md')
+  const debrief = (measured, date) => {
+    fs.writeFileSync(notes, `delivery: Triage bot | cost-save | 30% faster | ${measured} | pending | run log | revert flag [source: ci, ${date}]\n`)
+    assert.equal(f.run(['debrief', '--smart', notes, '--date', date, '--replace-proposal']).status, 0)
+    const out = f.run(['debrief', '--apply'])
+    assert.equal(out.status, 0, out.stderr)
+  }
+  debrief('35% faster', '2026-12-10')
+  debrief('20% faster', '2026-12-12')
+  debrief('35% faster', '2026-12-10')
+  assert.equal((f.read('delivery.md').match(/\| Triage bot \|/g) || []).length, 2)
+  fs.writeFileSync(notes, 'delivery: Triage bot | cost-save | 30% faster | 35% faster | pending | run log | revert flag [source: ci, 2026-12-10]\n')
+  assert.equal(f.run(['debrief', '--smart', notes, '--date', '2026-12-14', '--replace-proposal']).status, 0)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Triage bot \|/.test(l))
+  assert.equal(rows.length, 3)
+  assert.match(rows[rows.length - 1], /^\| 2026-12-14 \| Triage bot \|.*35% faster/)
+})
+
+test('a rehearsed line covers only the drill it names', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Incident playbook: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n')
+  const out = f.run(['log', 'phase', 'close']).stderr
+  assert.match(out, /runbook\.md has 1 kill switch or rollback drill line\(s\) without a passed drill on record \("Rollback: redeploy the previous image"\)/)
+  assert.match(out, /a rehearsed line that names no drill \("Incident playbook: rehearsed by Mei Chen on 2026-12-10: PASS"\) - it covers nothing; name the drill on it: "Rollback: rehearsed by \.\.\." or "Kill switch: rehearsed by \.\.\."/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n- Kill switch: set flag off\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch: set flag off"\)/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Revert drill: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback: redeploy the previous image\n- Flag off: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: set flag off\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+})
+
+test('a newer kill switch failure blocks close after an older pass', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: FAIL on 2026-12-12\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /1 kill switch or rollback drill line\(s\) without a passed drill on record \("Kill switch: FAIL on 2026-12-12"\)/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: FAIL\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /\("Kill switch: FAIL"\)/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: FAIL on 2026-12-08\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n- Kill switch: FAIL on 2026-12-08\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
 })

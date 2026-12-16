@@ -3221,14 +3221,15 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       if (type === 'delivery' && body.includes('|')) {
         const cells = deliveryCells(body)
-        // A ledger row already on record (same slice, bucket and text) is a
-        // replay, the same way a repeated decision is.
+        // A ledger row already on record (same date, slice, bucket and text) is
+        // a replay. A new date is a new measurement, even when it returns to an
+        // earlier result.
         if (!allowReplay) {
           const rowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim().toLowerCase()).join('|')
           if (!knownStatements.has('delivery.md#ledger')) {
-            knownStatements.set('delivery.md#ledger', new Set(parseValueLedger(eng).rows.map(r => rowKey([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback]))))
+            knownStatements.set('delivery.md#ledger', new Set(parseValueLedger(eng).rows.map(r => rowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback]))))
           }
-          if (knownStatements.get('delivery.md#ledger').has(rowKey(cells))) { repeatedCtx++; continue }
+          if (knownStatements.get('delivery.md#ledger').has(rowKey([date, ...cells]))) { repeatedCtx++; continue }
         }
         if (dry) console.log(`→ delivery.md ## Value ledger  ${previewLine(body)}`)
         else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
@@ -4203,61 +4204,104 @@ function closeRecordChecks(eng) {
       (/\b(?:drill(?:ed)?|test(?:ed)?|untested|rehears\w*|verif\w*|unverified|status|pending|tbd|unknown|not run)\b/i.test(l) || /:\s*\|?\s*$/.test(l.trim()))
     // A drill report in the rollback.md format (## Rollback drill - <date>,
     // then Result: PASS / FAIL / PARTIAL) is judged as one report: it passes
-    // with a date and Result: PASS, or the standard rehearsed line. A passed
-    // report covers rollback, not the kill switch: a report that says the kill
-    // switch was not tested leaves it to its own standard line.
+    // with a date and Result: PASS, or the standard rehearsed line, and covers
+    // only the drill its heading names.
+    // A passed rehearsal covers a drill only when it names it: rollback (roll
+    // back, revert) for rollback, kill switch (flag off) for the kill switch,
+    // on the line or in the heading of its section. A standard line with no
+    // subject covers nothing.
     // Only lines that claim a drill status count as drills. A how-to line
     // ("Kill switch: set flag off") or a plain rollback description is exempt
     // when a passed drill of its kind is on record, and blocks otherwise.
+    // The kill switch status that counts is the latest one, by date when every
+    // status has one, else by position: a newer FAIL undoes an older pass.
+    // "flag off" names the kill switch on a passed line only; how-to text such
+    // as "Rollback method: feature flag off" does not make a kill switch line.
     const killSwitch = l => /\bkill[- ]?switch\b/i.test(l)
+    const ksCovered = l => killSwitch(l) || /\bflag off\b/i.test(l)
+    const rollbackSubject = l => /\b(?:rollback|roll back|revert\w*)\b/i.test(l)
+    const FAILED_RE = /\b(?:fail|fails|failed|failure|broken|no-?go|unsuccessful|partial(?:ly)?)\b|did\s*(?:not|n't)\s+(?:pass|work|complete|stop|switch|roll)/i
     const plainRollback = []
     const ksNeeds = []
-    let passedDrill = false, ksPassed = false
+    const ksEvents = []
+    const subjectless = []
+    let passedDrill = false
     const untested = []
     let report = null
-    // A "## Kill switch" section with steps but no passed line needs a passed kill switch drill.
-    let ksSection = null
+    // A "## Kill switch" or "## Rollback" section gives its lines a subject.
+    let section = null
+    const dateOf = x => ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
+    let pos = 0
     const endReport = () => {
-      if (report && !(report.dated && report.pass)) untested.push(report.heading)
-      else if (report) passedDrill = true
+      if (report) {
+        if (!(report.dated && report.pass)) untested.push(report.heading)
+        else {
+          if (rollbackSubject(report.heading)) passedDrill = true
+          if (killSwitch(report.heading)) ksEvents.push({ pos: report.pos, date: dateOf(report.heading), pass: true, line: report.heading })
+        }
+      }
       report = null
-      if (ksSection && !ksSection.done) ksNeeds.push(ksSection.heading)
-      ksSection = null
+      if (section && section.ks && !section.done) ksNeeds.push(section.heading)
+      section = null
     }
     for (const l of stripTemplateNoise(runbook).split('\n')) {
       const t = l.trim()
+      pos++
       if (/^#{1,6}\s/.test(t)) {
         endReport()
-        if (/\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(t) && /\bdrill\b/i.test(t)) {
-          report = { heading: t, dated: pastDated(t), pass: false }
+        if ((killSwitch(t) || rollbackSubject(t)) && /\bdrill\b/i.test(t)) {
+          report = { heading: t, dated: pastDated(t), pass: false, pos }
           continue
         }
-        if (killSwitch(t)) { ksSection = { heading: t, done: drillClearlyDone(t) }; if (ksSection.done) ksPassed = true; continue }
+        if (killSwitch(t) || rollbackSubject(t)) {
+          section = { heading: t, ks: killSwitch(t), rb: rollbackSubject(t), done: false }
+          if (drillClearlyDone(t)) {
+            section.done = true
+            if (section.ks) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+            if (section.rb) passedDrill = true
+          }
+          continue
+        }
       }
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
         if (field && /^date$/i.test(field[1]) && pastDated(field[2])) report.dated = true
         else if (field) report.pass = /^pass\s*$/i.test(field[2].replace(/\*\*|__|`/g, '').trim())
-        else if (drillClearlyDone(t)) { report.pass = true; report.dated = true; if (killSwitch(t)) ksPassed = true }
-        else if (killSwitch(t)) ksNeeds.push(t)
+        else if (drillClearlyDone(t)) {
+          report.pass = true; report.dated = true
+          if (ksCovered(t)) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+        } else if (killSwitch(t)) ksNeeds.push(t)
         continue
       }
-      if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t)) continue
+      if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t) || !t) continue
+      const isKs = killSwitch(l) || Boolean(section && section.ks && !rollbackSubject(l))
+      const isRb = rollbackSubject(l) || Boolean(section && section.rb && !killSwitch(l))
       if (drillClearlyDone(l)) {
-        passedDrill = true
-        if (killSwitch(l) || ksSection) { ksPassed = true; if (ksSection) ksSection.done = true }
+        const coversKs = isKs || ksCovered(l)
+        if (!coversKs && !isRb) { subjectless.push(t); continue }
+        if (isRb) passedDrill = true
+        if (coversKs) { ksEvents.push({ pos, date: dateOf(t), pass: true, line: t }); if (section && section.ks) section.done = true }
         continue
       }
-      if (drill(l)) untested.push(t)
-      else if (killSwitch(l)) ksNeeds.push(t)
-      else if (/\b(?:rollback|roll back)\b/i.test(l)) plainRollback.push(t)
+      const claims = drill(l) || FAILED_RE.test(l)
+      if (isKs && claims) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
+      if (isRb && !isKs && claims) untested.push(t)
+      else if (isKs && !claims && killSwitch(l)) ksNeeds.push(t)
+      else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
     }
     endReport()
+    const ordered = ksEvents.every(e => e.date)
+      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pos - b.pos)
+      : [...ksEvents].sort((a, b) => a.pos - b.pos)
+    const latestKs = ordered.length ? ordered[ordered.length - 1] : null
+    const ksPassed = Boolean(latestKs && latestKs.pass)
+    if (latestKs && !latestKs.pass) untested.push(latestKs.line)
     if (!ksPassed) untested.push(...ksNeeds)
     if (!passedDrill) untested.push(...plainRollback)
     if (untested.length) {
       const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
       issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write \`${DRILL_STANDARD}\` on the line (or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line)`)
+      if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
     }
   }
   return { issues, hints }
