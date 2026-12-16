@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.9.8 - 2026-12-16
+
+- **Changed:** under a SHIP verdict, ship and close read only two standard receipt lines from the latest verdict block: `Critical fails: N` and `Golden: P/T (threshold: X)`. A missing or unreadable line refuses and shows the lines to add. `--force` overrides.
+- **Changed:** a kill switch or rollback drill passes only on `rehearsed by <name> on <YYYY-MM-DD>: PASS`, or on a dated rollback.md report with `Result: PASS`.
+- Replay compares unsourced lines without their source tag. A signal with a new date counts as a new observation.
+- `fde --version` prints the version. The signer preview matches apply, and retire tags always close.
+
 ## 5.9.7 - 2026-12-15
 
 - `fde log person` dates a signal from its evidence date, or from `--date`. An older signal goes to history, and a newer signal stays current. The row keeps the evidence for the current color. `log person` now takes `--date`.
