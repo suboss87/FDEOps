@@ -23,7 +23,9 @@ Use [task context](task-context.md). Supplied permitted context and an evaluatio
 
    X is a percent (90%), a fraction (18/20 or 0.9) or a count (18). `fde log phase ship` and `close` read only these two lines: they pass when critical fails is 0 and passed/total meets X. A missing or different line refuses the move; other text in the receipt can add a blocker but never passes one.
 
-   Give each run its own heading with the run date; the latest run by that date decides, and on a tie or a missing date the last one in the file. Only the lines in that run's block count. Any verdict word other than SHIP refuses (NO SHIP and DO NOT SHIP read as NO-SHIP), golden rows without a verdict line refuse, and when another bar is stated in the block (such as a threshold agreed with the sponsor), the highest bar applies. When AI is in scope, write 'AI in scope: yes' in success.md.
+   Prefer `fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]` to writing the receipt by hand: it appends a dated run block in this format, refuses SHIP when the numbers fail the bar or critical fails are above 0, and `fde log --undo` removes it.
+
+   Give each run its own heading with the run date (YYYY-MM-DD, 2026/12/12, Dec 12, 2026 or 12 Dec 2026); the latest run by that date decides, and on a tie or a missing date the last one in the file. Only the lines in that run's block count. The gates read every verdict line: bold or plain, in a list item, in a table cell or a Verdict column. When the record is unclear, the check refuses: a SHIP passes only when every other verdict is SHIP or provably older (both runs dated, the other one earlier), a run dated in the future refuses, and a verdict with extra words (SHIP with conditions, SHIP only after fixing G4, SHIP if) is conditional and refuses. Any verdict word other than SHIP refuses (NO SHIP and DO NOT SHIP read as NO-SHIP), golden rows without a verdict line refuse, and when another bar is stated in the block (such as a threshold agreed with the sponsor), the highest bar applies. When AI is in scope, write 'AI in scope: yes' in success.md.
 
 ## When improving behavior
 

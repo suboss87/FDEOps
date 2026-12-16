@@ -4,7 +4,7 @@
   "files": {
     "SKILL.md": "f8369359e55d0b60b5aa1c40ec0e392a6e5e2fb89feb8b51357bb4e41dfef4d7",
     "agents/openai.yaml": "d8fa5d46f05dd1501993f40b0c8e205f061c5b4de754046d9059cb0c3d8c88f9",
-    "references/rollback.md": "d569aacfa767747fde02c0923595265ab8310da5e19d773672ca83286b38a827",
+    "references/rollback.md": "d47cfeacd163b29b5e4c0cc79bdf84e1b01a1803b1a27ca675085318c715f835",
     "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd"
   }
 }
