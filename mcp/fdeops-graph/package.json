@@ -1,6 +1,6 @@
 {
   "name": "fdeops-graph-mcp",
-  "version": "5.10.2",
+  "version": "5.10.3",
   "private": true,
   "description": "Read-only stdio MCP over the FDEOps engagement graph (overview, lookup, why, gaps, export). Zero runtime dependencies.",
   "bin": {
