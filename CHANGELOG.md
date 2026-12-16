@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.10.1 - 2026-12-16
+
+- Every reader takes the latest value row for each slice and bucket by its row date. When an incoming row is older than the current row, debrief warns and keeps it as history.
+- Rollback drills use the latest-event rule. On a same-day tie, the FAIL wins.
+- One shared reader handles verdicts and critical-fail counts in every form, including table cells and log entries, in evals.md and delivery.md. A newer NO-SHIP, a "do not ship" note or critical fails above 0 blocks ship. An entry's own date comes before its heading date.
+- `fde log eval` refuses a bare whole-number threshold. Refusals quote the line that blocks and name `fde log eval`.
+
 ## 5.10.0 - 2026-12-16
 
 - **New:** `fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]` writes a standard eval receipt and refuses a SHIP that fails the numbers. `fde log drill rollback|kill-switch --by <name> --result PASS|FAIL [--date D]` writes a standard drill line. Both are undoable.
