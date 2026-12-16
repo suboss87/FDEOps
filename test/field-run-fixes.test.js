@@ -2740,3 +2740,65 @@ test('status --all lists the current value row first, not a superseded one', t =
   assert.match(value, /accepted by/)
   assert.doesNotMatch(value, /superseded/)
 })
+
+// PR #259 review
+test('a replay of the current next action keeps its saved date', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'n.md')
+  fs.writeFileSync(notes, 'date: 2026-12-02\n- next: Send the export spec by 2026-12-20\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  const mark = /Send the export spec by 2026-12-20 <!-- fde:next-date 2026-12-02 -->/
+  assert.match(f.read('context.md'), mark)
+  for (const body of ['- next: Send the export spec by 2026-12-20\n', 'date: 2026-11-17\n- next: Send the export spec by 2026-12-20\n']) {
+    fs.writeFileSync(notes, body)
+    const out = f.run(['debrief', notes])
+    assert.equal(out.status, 0, out.stderr)
+    assert.match(f.read('context.md'), mark, body)
+  }
+})
+
+test('a same-day replay of earlier notes does not restore a superseded next action', t => {
+  const f = fixture(t)
+  const first = path.join(f.cwd, 'a.md'), second = path.join(f.cwd, 'b.md')
+  fs.writeFileSync(first, 'date: 2026-12-02\n- next: Book the depot visit\n')
+  fs.writeFileSync(second, 'date: 2026-12-02\n- next: Send the export spec\n')
+  assert.equal(f.run(['debrief', first]).status, 0)
+  assert.equal(f.run(['debrief', second]).status, 0)
+  assert.equal(f.run(['debrief', first]).status, 0)
+  const next = (f.read('context.md').split(/^## Next action/m)[1] || '').split(/^## /m)[0]
+  assert.match(next, /Send the export spec/)
+  assert.doesNotMatch(next, /Book the depot visit/)
+})
+
+test('a dated rerun of a sourced signal kept as history becomes current', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'contact', 'Pia Rook worried about the rollout [source: call, 2026-12-14]', '--signal', 'red', '--date', '2026-12-14']).status, 0)
+  const notes = path.join(f.cwd, 'n.md')
+  fs.writeFileSync(notes, '- contact: Pia Rook liked the new plan [signal:green] [source: call, Nia Holt]\n')
+  const undated = f.run(['debrief', notes])
+  assert.equal(undated.status, 0, undated.stderr)
+  assert.match(undated.stdout, /undated signal kept as history/)
+  assert.match(f.run(['status']).stdout, /\[RED +\] acme/)
+  const dated = f.run(['debrief', notes, '--date', '2026-12-16'])
+  assert.equal(dated.status, 0, dated.stderr)
+  assert.match(f.run(['status']).stdout, /\[green +\] acme/i)
+})
+
+test('a meeting date from a private block never appears in debrief output', t => {
+  const canary = '2026-11-03'
+  const notes = '---\n<private>\ndate: 2026-11-03\n</private>\n---\n- next: Book the depot visit\n- decision: Keep the paper list [source: call, Nia Holt]\n- delivery: Gate list|cost-save|paper list gone|pending|pending|pending|pending\n'
+  for (const mode of ['smart', 'direct', 'dry']) {
+    const f = fixture(t)
+    const file = path.join(f.cwd, 'p.md')
+    fs.writeFileSync(file, notes)
+    const runs = mode === 'smart'
+      ? [f.run(['debrief', '--smart', file]), f.run(['debrief', '--review']), f.run(['debrief', '--apply'])]
+      : [f.run(mode === 'dry' ? ['debrief', '--dry-run', file] : ['debrief', file])]
+    for (const r of runs) {
+      assert.equal(r.status, 0, r.stderr)
+      assert.ok(!(r.stdout + r.stderr).includes(canary), `${mode}: ${r.stdout}${r.stderr}`)
+    }
+    const propose = path.join(f.eng, '.debrief-propose')
+    if (fs.existsSync(propose)) assert.ok(!fs.readFileSync(propose, 'utf8').includes(canary), mode)
+  }
+})

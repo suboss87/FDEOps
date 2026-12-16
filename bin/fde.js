@@ -936,6 +936,8 @@ const UNDATED_SIGNAL_NOTE = 'undated signal kept as history; pass --date to reco
 // stakeholders.md, so it gets the entry only before the current line there.
 function insertSignalHistory(eng, entry, date, currentText) {
   ensureMemoryGit(eng)
+  // Marked, as ledger rows are: a later dated copy is not a replay of it.
+  entry = `${entry} ${UNDATED_HISTORY_MARK}`
   const p = path.join(eng, 'stakeholders.md')
   const lp = path.join(eng, SIGNAL_LEDGER)
   const snaps = debriefTransactionActive ? null : snapshotFiles(eng, ['stakeholders.md', SIGNAL_LEDGER])
@@ -3102,8 +3104,17 @@ function recordStatementSet(eng, file) {
 }
 // "color|statement" for each record line; color is '' when the line has no
 // [signal:x] token. Used so only an exact repeat (same text, same color) skips.
-function recordSignalStatementSet(eng, file, { bare = false } = {}) {
-  return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
+// The redacted lines of a record file. With dated input, lines the undated
+// rule kept as history are left out: a dated copy of one is the update itself.
+// The mark is a comment, so only the raw file shows which lines carry it.
+function recordLinesFor(eng, file, { dated = false } = {}) {
+  const lines = String(readClean(eng, file) || '').split('\n')
+  if (!dated) return lines
+  const marked = new Set(String(readEng(eng, file) || '').split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => stripControlChars(l.replace(UNDATED_HISTORY_MARK, '')).trim()))
+  return marked.size ? lines.filter(l => !marked.has(l.trim())) : lines
+}
+function recordSignalStatementSet(eng, file, { bare = false, dated = false } = {}) {
+  return new Set(recordLinesFor(eng, file, { dated }).map(line => {
     const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
@@ -3112,9 +3123,9 @@ function recordSignalStatementSet(eng, file, { bare = false } = {}) {
 // A signal line is a replay only when the record holds the same words, color
 // and date, and no other color for that person came in after it. A new date
 // is a new observation.
-function signalReplayed(eng, file, date, sig, plain) {
+function signalReplayed(eng, file, date, sig, plain, { dated = false } = {}) {
   const want = bareStatement(plain)
-  const lines = String(readClean(eng, file) || '').split('\n')
+  const lines = recordLinesFor(eng, file, { dated })
   const parsed = lines.map(line => {
     const sm = line.match(/\[signal:(red|amber|green)\]/i)
     if (!sm) return null
@@ -3193,9 +3204,11 @@ function earlierNextActions(eng) {
       cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
     })
     let inHunk = false, before = [], after = [], subject = ''
+    // The saved date comment is not part of the action: strip it on both sides.
+    const plain = lines => lines.join('\n').replace(/\s*<!-- fde:next-date \d{4}-\d{2}-\d{2} -->/g, '')
     const flush = () => {
-      const was = nextActionBodies(before.join('\n')).map(normalizeStatement)
-      const now = new Set(nextActionBodies(after.join('\n')).map(normalizeStatement))
+      const was = nextActionBodies(plain(before)).map(normalizeStatement)
+      const now = new Set(nextActionBodies(plain(after)).map(normalizeStatement))
       if (/^undo\b/i.test(subject)) { for (const b of was) if (!now.has(b)) out.delete(b) }
       else for (const b of [...was, ...now]) add(b)
       before = []; after = []
@@ -3243,7 +3256,7 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
     // a new color on the same words is news.
     const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
     if (sig) {
-      if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file))
+      if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file, { dated }))
       if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
     }
     // A retired risk is recorded too: the replay must not reopen it.
@@ -3353,6 +3366,21 @@ function isIsoDate(text) {
 // Dates inside routed lines or [source: ...] tags are never used. A future
 // date is not a meeting that happened, so it is ignored. `strip` is the text
 // to drop before routing (front matter or the date: line - metadata, not notes).
+// A meeting date read from a <private> block may decide how entries are
+// dated, but it never reaches the terminal: from the moment it is read, every
+// write to stdout and stderr shows it as "(date from private notes)".
+const redactedDates = new Set()
+function redactPrivateDate(date) {
+  if (redactedDates.has(date)) return
+  redactedDates.add(date)
+  if (redactedDates.size > 1) return
+  const label = '(date from private notes)'
+  const scrub = text => { let t = text; for (const d of redactedDates) t = t.split(d).join(label); return t }
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream)
+    stream.write = (chunk, ...rest) => write(typeof chunk === 'string' ? scrub(chunk) : Buffer.isBuffer(chunk) ? Buffer.from(scrub(chunk.toString('utf8'))) : chunk, ...rest)
+  }
+}
 function meetingDateFromNotes(text) {
   const s = String(text || '').replace(/\r\n/g, '\n')
   const today = new Date().toISOString().slice(0, 10)
@@ -3366,7 +3394,10 @@ function meetingDateFromNotes(text) {
     PRIVATE_TAG.lastIndex = 0
     const crossing = PRIVATE_TAG.test(front[0]) || /<!--|-->/.test(front[0]) || front[0].includes(PRIVATE_MARKER)
     PRIVATE_TAG.lastIndex = 0
-    return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
+    // A date inside a <private> block is used, never shown: callers redact it.
+    const shown = ok(d) && new RegExp(`^date:\\s*${d}\\s*$`, 'mi').test(splitPrivate(front[1], { sealDangling: true }).clean)
+    if (ok(d) && !shown) redactPrivateDate(d)
+    return ok(d) ? { date: d, strip: crossing ? '' : front[0], private: !shown } : { date: '', strip: '' }
   }
   const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
   // A `date:` line anywhere before the first routed line, such as under a
@@ -3492,6 +3523,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         continue
       }
       if (type === 'next') {
+        // The current next action again changes nothing: no rewrite, so its
+        // saved date stays.
+        if (normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
         // An earlier next action from the record history is a replay: setting it
         // would move the current next action back.
         if (!allowReplay && normalizeStatement(body) !== currentNext) {
@@ -3600,7 +3634,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true }))
-        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
+        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(meetingDate || stated.date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
       // reopen it. --allow-replay reopens it, and the preview says so.
@@ -3768,7 +3802,9 @@ function runDebrief(args, eng) {
     // Read the notes' own date before classification: a dated heading can be
     // rewritten into a routed line ("risk: # ... review 2026-12-10") and lose it.
     const stated = meetingDateFromNotes(input)
-    const proposeDate = meetingDate || stated.date
+    // A date from private notes stays out of the proposal file: apply with --date.
+    const proposeDate = meetingDate || (stated.private ? '' : stated.date)
+    if (stated.private && !meetingDate) console.log('note: the meeting date is in private notes, so the proposal does not carry it; apply with --date <the meeting date> to date the entries')
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
     const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText, { dated: Boolean(proposeDate) })
