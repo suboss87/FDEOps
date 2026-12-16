@@ -1006,7 +1006,10 @@ function valueLedgerRowCount(body) {
 // byHeader: [[header, value], ...] writes each value under the column of that
 // name in the ledger the row lands in, so a ledger with its own column order or
 // an extra column (Acceptance status) keeps its shape.
-function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null } = {}) {
+// insertAfter: the replay key of a ledger row; the new row goes right after
+// that row, not at the end, so a row kept as history never sorts last on a
+// date tie and never becomes current.
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '' } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
@@ -1083,7 +1086,16 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
-      lines.splice(target.lastTable + 1, 0, row)
+      let at = target.lastTable + 1
+      if (insertAfter) {
+        for (let i = target.heading + 1; i <= target.lastTable; i++) {
+          const t = lines[i].trim()
+          if (!/^\|/.test(t) || isTableSep(t)) continue
+          const c = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/)
+          if (ledgerRowKey(c) === insertAfter) at = i + 1
+        }
+      }
+      lines.splice(at, 0, row)
       md = lines.join('\n')
     } else {
       // No table under the chosen heading: a lone row would be read as the header
@@ -1973,9 +1985,10 @@ function cmdLog(args) {
     const blocking = gated ? openCriticalAssumptions(eng) : []
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
-    const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
+    // A repeat close reruns the close checks: the record may have changed.
+    const closing = phase === 'close' ? phaseGateIssues(eng, 'close')
       : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format|no eval verdict|, not SHIP|not provably older|eval run dated in the future/.test(i)) : []
-    if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
+    if (phase === 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
       if (blocking.length) {
@@ -2070,6 +2083,8 @@ function logEval(eng, { verdict, golden, threshold, critical, date, rest }) {
   // A bare whole number (1, 18) is unclear next to P/T: a count or a rate?
   if (/^\d+$/.test(th)) fail(`--threshold ${th} is unclear - write it as a percent (90%) or a fraction of the golden set (18/20)`)
   if (!/^\d+(?:\.\d+)?(?:%|\/\d+)?$/.test(th)) fail('--threshold must be a percent (90%) or a fraction (18/20 or 0.9)')
+  // A bar of zero passes every run: it is not a bar.
+  if (Number(th.replace(/[%].*$|\/.*$/, '')) <= 0) fail(`--threshold ${th} is not a bar - write the agreed pass rate, such as 90% or 18/20`)
   const day = date || new Date().toISOString().slice(0, 10)
   const lines = [`- Critical fails: ${Number(critical)}`, `- Golden: ${g[1]}/${g[2]} (threshold: ${th})`]
   // The same reader the gate uses decides whether the numbers pass.
@@ -3362,11 +3377,32 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // An incoming row dated before the current row for its slice and
         // bucket does not change the current state: say so, keep it as history.
         const key = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
-        const current = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
-        const currentDate = current ? (String(current.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] : ''
-        if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
+        const ledgerRows = parseValueLedger(eng).rows
+        const same = ledgerRows.filter(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
+        const current = same[same.length - 1]
+        const isoOf = r => (String((r && r.date) || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+        const currentDate = isoOf(current)
+        // Notes that repeat an earlier row of this slice, while a different and
+        // newer row is current, are a replay: the row has no date of its own
+        // (only the meeting date, or today), so it must not become current.
+        const text = r => ledgerRowKey([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
+        const incoming = ledgerRowKey(cells)
+        const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming) : null
+        const ownDate = Boolean(meetingDate || stated.date)
+        let rowDate = date
+        if (repeated && (!ownDate || !currentDate || date <= currentDate)) {
+          const was = isoOf(repeated) || 'undated'
+          if (!allowReplay) {
+            repeatedCtx++
+            console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}) while a newer row (${currentDate || 'later in the ledger'}) is current - skipped; --allow-replay keeps it as history, dated ${was}`)
+            continue
+          }
+          // Kept as history, on the date of the row it repeats, never today.
+          rowDate = isoOf(repeated) || date
+          console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}); kept as history, dated ${rowDate} (--allow-replay)`)
+        } else if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
         if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}`)
-        else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
+        else appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
         counts.delivery++
         continue
       }
@@ -4266,7 +4302,7 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     )
   } else if (verdict && verdict.value === 'OTHER') {
     // Fail closed: any verdict word other than SHIP is not a pass.
-    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP${verdict.conditional ? ' - a conditional verdict is not a pass' : ''} - write exactly **Verdict:** SHIP or **Verdict:** NO-SHIP (fde log eval writes it), or pass --force`)
+    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.line}", not SHIP${verdict.conditional ? ' - a conditional verdict is not a pass' : ''} - write exactly **Verdict:** SHIP or **Verdict:** NO-SHIP (fde log eval writes it), or pass --force`)
   } else if ((phase === 'close' || phase === 'ship') && !verdict && engagementTouchesAI(eng) && fs.existsSync(path.join(eng, 'evals.md'))) {
     // Golden rows or a run date alone are not a receipt: only a verdict line is.
     issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - record the run with fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N, or pass --force.${aiScopeHint(eng)}`)
@@ -4282,7 +4318,7 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     issues.push(
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
       // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
-      (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope') +
+      (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; run the eval, then create evals.md with fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N') +
       `.${aiScopeHint(eng)}`
     )
   }
@@ -4340,9 +4376,16 @@ function closeRecordChecks(eng) {
   }
   // The runbook skill proposes its guide into handoff.md, so the runbook, kill
   // switch, rollback and drill sections there count with runbook.md.
-  const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)]].filter(([, t]) => t.trim())
+  // A rollback.md drill report in .fde/ counts as well.
+  // rollback.md (the method) records the drill report in delivery.md too:
+  // its drill, rollback and kill switch sections, and log entries that state
+  // a drill result, count with the same rules.
+  const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)], ['rollback.md', readClean(eng, 'rollback.md')], ['delivery.md', deliveryDrillRecords(readClean(eng, 'delivery.md'))]].filter(([, t]) => t.trim())
   const runbook = runbookFiles.map(([, t]) => t).join('\n\n')
-  const runbookWhere = runbookFiles.length === 2 ? 'runbook.md and handoff.md have' : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
+  const runbookWhere = runbookFiles.length > 1 ? `${runbookFiles.map(([f]) => f).join(' and ')} have` : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
+  // close.md needs a passed, dated rollback drill whenever the record names a
+  // rollback (a section or a procedure) or the engagement reached ship.
+  let rollbackPassed = false, rollbackNamed = false
   if (!runbook.trim()) hints.push('no runbook.md or runbook section in handoff.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
     // A drill line claims a status (drill, tested, rehearsed, pending, an empty
@@ -4379,11 +4422,14 @@ function closeRecordChecks(eng) {
     let report = null
     // A "## Kill switch" or "## Rollback" section gives its lines a subject.
     let section = null
-    const dateOf = x => ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
+    // The drill date: the date in "rehearsed by <name> on <date>" first (a log
+    // entry also carries the day it was logged), else the first date.
+    const dateOf = x => ((String(x).match(/\brehearsed by\b.*?\bon\s+(\d{4}-\d{2}-\d{2})\b/i) || [])[1]) || ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
     let pos = 0
     const endReport = () => {
       if (report) {
-        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.heading }
+        // Quote the Result line of a failed report, not its heading.
+        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.resultLine || report.heading }
         if (rollbackSubject(report.heading)) rbEvents.push(ev)
         if (killSwitch(report.heading)) ksEvents.push(ev)
       }
@@ -4413,10 +4459,16 @@ function closeRecordChecks(eng) {
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
         if (field && /^date$/i.test(field[1]) && pastDated(field[2])) report.dated = true
-        else if (field) report.pass = /^pass\s*$/i.test(field[2].replace(/\*\*|__|`/g, '').trim())
+        else if (field) { report.pass = /^pass\s*$/i.test(field[2].replace(/\*\*|__|`/g, '').trim()); report.resultLine = t }
         else if (drillClearlyDone(t)) {
           report.pass = true; report.dated = true
           if (ksCovered(t)) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+          if (rollbackSubject(t)) rbEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+        } else if ((killSwitch(t) || rollbackSubject(t)) && (drill(t) || FAILED_RE.test(t))) {
+          // A drill status line of its own inside the report (a log entry
+          // appended below it) is its own event, judged by its own date.
+          if (killSwitch(t)) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
+          else rbEvents.push({ pos, date: dateOf(t), pass: false, line: t })
         } else if (killSwitch(t)) ksNeeds.push(t)
         continue
       }
@@ -4434,7 +4486,9 @@ function closeRecordChecks(eng) {
       if (isKs && claims) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
       if (isRb && !isKs && claims) rbEvents.push({ pos, date: dateOf(t), pass: false, line: t })
       else if (isKs && !claims && killSwitch(l)) ksNeeds.push(t)
-      else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
+      // A procedure line under a Rollback heading ("Redeploy the previous
+      // image") is a rollback procedure too.
+      else if (!isKs && !claims && (rollbackSubject(l) || (section && section.rb))) plainRollback.push(t)
     }
     endReport()
     // A pass and a fail on the same day, in any file, is unclear: the fail wins.
@@ -4452,24 +4506,50 @@ function closeRecordChecks(eng) {
     if (latestKs && !latestKs.pass && latestKs !== latestRb) untested.push(latestKs.line)
     if (!ksPassed) untested.push(...ksNeeds)
     if (!passedDrill) untested.push(...plainRollback)
+    rollbackPassed = passedDrill
+    rollbackNamed = Boolean(plainRollback.length || rbEvents.length || /^#{1,6}\s.*\b(?:rollback|roll back|revert\w*)\b/im.test(runbook))
     if (untested.length) {
       const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
       issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line`)
       if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
     }
   }
+  // Fail closed: a rollback section with no line to quote, or a ship phase
+  // with no rollback record at all, still needs the drill.
+  if (!rollbackPassed && !issues.some(i => /kill switch or rollback drill line/.test(i)) && (rollbackNamed || shipPhaseLogged(eng))) {
+    issues.push(`${rollbackNamed ? `${runbookWhere} a rollback section` : 'a ship phase was logged'} but no passed, dated rollback drill is on record - rehearse the rollback with the receiving team, then run fde log drill rollback --by "<name>" --result PASS (or write \`Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS\`, or a rollback.md drill report with a date and Result: PASS)`)
+  }
   return { issues, hints }
+}
+
+// The drill records in delivery.md: sections headed drill, rollback, roll
+// back, revert or kill switch (a drill report), and dated log entries anywhere
+// that state a drill result. The value ledger's Rollback column is a plan,
+// not a drill, and is not read.
+function deliveryDrillRecords(delivery) {
+  const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i)
+  const entries = []
+  let inSection = false, level = 0
+  for (const l of stripTemplateNoise(delivery || '').split('\n')) {
+    const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
+    if (h && (!inSection || h[1].length <= level)) { inSection = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i.test(h[2]); level = h[1].length; continue }
+    if (inSection || !/^\s*[-*+]\s+\[\d{4}-\d{2}-\d{2}\]/.test(l)) continue
+    // A log entry: drop the trailing source or claim tags, keep the line.
+    const t = l.replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
+    if (/\b(?:kill[- ]?switch|rollback|roll back|revert\w*)\b/i.test(t) && (/\brehears|\bdrill/i.test(t))) entries.push(t)
+  }
+  return [sections, entries.length ? `## Delivery log drill entries\n${entries.join('\n')}` : ''].filter(Boolean).join('\n\n')
 }
 
 // Sections of handoff.md headed runbook, kill switch, rollback or drill, each
 // with its heading so a drill report keeps its date.
-function handoffRunbookSections(handoff) {
+function handoffRunbookSections(handoff, headingRe = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i) {
   const out = []
   let cur = null, level = 0
   for (const l of stripTemplateNoise(handoff || '').split('\n')) {
     const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
     if (h && (!cur || h[1].length <= level)) {
-      cur = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i.test(h[2]) ? [l] : null
+      cur = headingRe.test(h[2]) ? [l] : null
       level = h[1].length
       if (cur) out.push(cur)
       continue
@@ -4508,9 +4588,10 @@ function accessClearlyRevoked(text) {
 // an optional label: "Kill switch: rehearsed by Mei Chen on 2026-12-14: PASS".
 // The date must not be in the future. Any other wording is untested.
 const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
-const DRILL_FORMS = '`Kill switch: rehearsed by <name> on <YYYY-MM-DD>: PASS` or `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (fde log drill kill-switch|rollback --by "<name>" --result PASS writes it)'
+const DRILL_FORMS = '`Kill switch: rehearsed by <name> on <YYYY-MM-DD>: PASS` or `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (fde log drill rollback --by "<name>" --result PASS writes the rollback line; fde log drill kill-switch the kill switch line)'
 function drillClearlyDone(line) {
-  const t = String(line || '').replace(/\*\*|__|`/g, '').trim()
+  // A trailing [source: ...] tag (a delivery log entry) is evidence, not text.
+  const t = String(line || '').replace(/\*\*|__|`/g, '').trim().replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
   // Anchored: an optional list marker, then an optional label that ends in a
   // colon, dash or comma, or a bare subject ("Kill switch rehearsed by ..."),
   // then the standard line to the end.
@@ -5162,7 +5243,8 @@ function evalVerdictsIn(e, where, prose = () => false) {
       const c = parseCriticalCount(s)
       if (c && !c.empty && (c.n === null || c.n > 0)) {
         any = true
-        criticals.push({ at: pos, n: c.n, line: shown, date: entryOwnDate(c.prefix, c.value.replace(/^\w+/, ''), seg.rowDate) || headDate, where })
+        const own = entryOwnDate(c.prefix, c.value.replace(/^\w+/, ''), seg.rowDate)
+        criticals.push({ at: pos, n: c.n, line: shown, own: Boolean(own), date: own || headDate, where })
       }
       const plain = plainEvalText(s)
       const m = plain.match(VERDICT_LABEL_RE)
@@ -5226,8 +5308,10 @@ function evalVerdictState(eng) {
     }
     // "Critical fails: N" above 0 blocks in any eval block not provably older,
     // whatever its verdict says. The SHIP's own receipt is checked below.
+    // An undated line inside the SHIP's own block is that receipt's count; a
+    // line with its own date is a separate entry and is judged by that date.
     for (const c of all.criticals || []) {
-      if (c.where === latest.where && c.at >= latest.start && c.at < latest.end) continue
+      if (!c.own && c.where === latest.where && c.at >= latest.start && c.at < latest.end) continue
       if (!(c.date && latest.date && (c.date < latest.date || (c.date === latest.date && latest.writerRun && c.where === latest.where && c.at < latest.start)))) problems.push({ kind: 'critical', v: c })
     }
   }
@@ -5588,9 +5672,13 @@ function cmdGraph(args = []) {
 function cmdDoctor(args = []) {
   const eng = resolveEngagement()
   if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
-  const issues = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
+  const all = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
+  // --ready: an overdue next action is a warning, not a structural issue.
+  const overdue = i => /^next action is overdue|"Also raised as next" line\(s\) in context\.md overdue/.test(i)
+  const issues = args.includes('--ready') ? all.filter(i => !overdue(i)) : all
   console.log(`FDE DOCTOR - ${engagementSlugFromPath(eng)}`)
   printTriageBlock(eng)
+  if (args.includes('--ready')) for (const w of all.filter(overdue)) console.log(`\nwarning: ${w}`)
   for (const c of findAmbiguousStakeholders(eng).filter(x => x.prefixOnly && !x.hyphenOnly)) {
     console.log(`\nhint: "${c.forms.slice(0, 3).join(' / ')}" - one name extends the other; if this is one person, consolidate in stakeholders.md`)
   }

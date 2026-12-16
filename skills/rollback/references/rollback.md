@@ -85,7 +85,7 @@ Actions before production deploy:
 
 ## Artifact
 
-**`delivery.md`** - the drill report, attached to the deployment record for this change. The evidence that the rollback works.
+**`delivery.md`** - the drill report, attached to the deployment record for this change. The evidence that the rollback works. `fde log phase close` reads it here too: a `## Rollback drill - <date>` section, or a delivery log entry in the standard line form, with the same rules as the runbook (the latest drill by date decides; a same-day FAIL wins).
 
 **`risks.md`** - any irreversible components identified, with the compensating action.
 
