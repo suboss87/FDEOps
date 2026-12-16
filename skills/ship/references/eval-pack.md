@@ -23,6 +23,8 @@ Use [task context](task-context.md). Supplied permitted context and an evaluatio
 
    X is a percent (90%), a fraction (18/20 or 0.9) or a count (18). `fde log phase ship` and `close` read only these two lines: they pass when critical fails is 0 and passed/total meets X. A missing or different line refuses the move; other text in the receipt can add a blocker but never passes one.
 
+   Give each run its own heading with the run date; the latest run by that date decides, and on a tie or a missing date the last one in the file. Only the lines in that run's block count. Any verdict word other than SHIP refuses (NO SHIP and DO NOT SHIP read as NO-SHIP), golden rows without a verdict line refuse, and when another bar is stated in the block (such as a threshold agreed with the sponsor), the highest bar applies. When AI is in scope, write 'AI in scope: yes' in success.md.
+
 ## When improving behavior
 
 Change one thing at a time: instructions, a tool, retrieved content or a skill. Read the failing traces, group them by cause and fix the largest group first. Then rerun the full golden and regression sets, because a fix for one group can break another. Leave the held-out set out of this loop; a suite you tuned against overstates quality.

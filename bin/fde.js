@@ -1947,7 +1947,7 @@ function cmdLog(args) {
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format|no eval verdict|, not SHIP/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -2598,7 +2598,8 @@ function printDebriefReview(text, eng) {
   for (const raw of String(text || '').split('\n')) {
     const line = raw.trim().replace(/^[-*+]\s+/, '')
     if (!line) continue
-    const m = line.match(/^(decision|risk|delivery|contact|next|signer|ask|scope):\s*(.+)$/i)
+    // "Asked:" and "Asks:" are stated asks too, as the notes write them.
+    const m = line.replace(/^(?:\*\*|__)?(asked|asks)(?:\*\*|__)?:(?:\*\*|__)?/i, 'ask:').match(/^(decision|risk|delivery|contact|next|signer|ask|scope):\s*(.+)$/i)
     if (!m) continue
     const type = m[1].toLowerCase()
     const body = m[2]
@@ -3220,6 +3221,16 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       if (type === 'delivery' && body.includes('|')) {
         const cells = deliveryCells(body)
+        // A ledger row already on record (same date, slice, bucket and text) is
+        // a replay. A new date is a new measurement, even when it returns to an
+        // earlier result.
+        if (!allowReplay) {
+          const rowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim().toLowerCase()).join('|')
+          if (!knownStatements.has('delivery.md#ledger')) {
+            knownStatements.set('delivery.md#ledger', new Set(parseValueLedger(eng).rows.map(r => rowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback]))))
+          }
+          if (knownStatements.get('delivery.md#ledger').has(rowKey([date, ...cells]))) { repeatedCtx++; continue }
+        }
         if (dry) console.log(`→ delivery.md ## Value ledger  ${previewLine(body)}`)
         else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
         counts.delivery++
@@ -4102,10 +4113,17 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   }
   // A NO-SHIP verdict blocks by itself: an eval was run, so AI is in scope,
   // whatever words the rest of the record uses.
+  const verdict = (phase === 'close' || phase === 'ship') ? latestEvalVerdictEntry(eng) : null
   if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
     issues.push(
-      `phase is ${phase} but the latest eval verdict in evals.md is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
+      `phase is ${phase} but the latest eval verdict in ${verdict.where} is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
+  } else if (verdict && verdict.value === 'OTHER') {
+    // Fail closed: any verdict word other than SHIP is not a pass.
+    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP - write **Verdict:** SHIP or **Verdict:** NO-SHIP, or pass --force`)
+  } else if ((phase === 'close' || phase === 'ship') && !verdict && engagementTouchesAI(eng) && fs.existsSync(path.join(eng, 'evals.md'))) {
+    // Golden rows or a run date alone are not a receipt: only a verdict line is.
+    issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - add **Verdict:** SHIP or **Verdict:** NO-SHIP with the 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines, or pass --force. ${AI_SCOPE_HINT}`)
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
     for (const b of evalReceiptBlockers(eng)) {
       issues.push(b === 'nonstandard'
@@ -4118,7 +4136,8 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     issues.push(
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
       // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
-      (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope')
+      (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope') +
+      `. ${AI_SCOPE_HINT}`
     )
   }
   // close.md: every value bucket in the ledger needs an accepted row, an
@@ -4179,57 +4198,111 @@ function closeRecordChecks(eng) {
   const runbookWhere = runbookFiles.length === 2 ? 'runbook.md and handoff.md have' : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
   if (!runbook.trim()) hints.push('no runbook.md or runbook section in handoff.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
-    // A kill switch or rollback drill line passes only when it says tested,
-    // verified or drilled with a date; any other status blocks, an empty one too.
+    // A drill line claims a status (drill, tested, rehearsed, pending, an empty
+    // status...). It passes only as the standard rehearsed line.
     const drill = l => /\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(l) &&
       (/\b(?:drill(?:ed)?|test(?:ed)?|untested|rehears\w*|verif\w*|unverified|status|pending|tbd|unknown|not run)\b/i.test(l) || /:\s*\|?\s*$/.test(l.trim()))
     // A drill report in the rollback.md format (## Rollback drill - <date>,
     // then Result: PASS / FAIL / PARTIAL) is judged as one report: it passes
-    // with a date and a Result or Outcome of PASS, or a dated "rehearsed by" line.
-    // A kill switch line is always a drill line: with no dated tested status it is
-    // untested. A plain rollback description (no kill switch, no drill words) is
-    // exempt only when a dated, passed drill is on record elsewhere in the runbook.
+    // with a date and Result: PASS, or the standard rehearsed line, and covers
+    // only the drill its heading names.
+    // A passed rehearsal covers a drill only when it names it: rollback (roll
+    // back, revert) for rollback, kill switch (flag off) for the kill switch,
+    // on the line or in the heading of its section. A standard line with no
+    // subject covers nothing.
+    // Only lines that claim a drill status count as drills. A how-to line
+    // ("Kill switch: set flag off") or a plain rollback description is exempt
+    // when a passed drill of its kind is on record, and blocks otherwise.
+    // The kill switch status that counts is the latest one, by date when every
+    // status has one, else by position: a newer FAIL undoes an older pass.
+    // "flag off" names the kill switch on a passed line only; how-to text such
+    // as "Rollback method: feature flag off" does not make a kill switch line.
     const killSwitch = l => /\bkill[- ]?switch\b/i.test(l)
+    const ksCovered = l => killSwitch(l) || /\bflag off\b/i.test(l)
+    const rollbackSubject = l => /\b(?:rollback|roll back|revert\w*)\b/i.test(l)
+    const FAILED_RE = /\b(?:fail|fails|failed|failure|broken|no-?go|unsuccessful|partial(?:ly)?)\b|did\s*(?:not|n't)\s+(?:pass|work|complete|stop|switch|roll)/i
     const plainRollback = []
+    const ksNeeds = []
+    const ksEvents = []
+    const subjectless = []
     let passedDrill = false
     const untested = []
     let report = null
-    // A "## Kill switch" section with steps but no dated tested line is untested too.
-    let ksSection = null
+    // A "## Kill switch" or "## Rollback" section gives its lines a subject.
+    let section = null
+    const dateOf = x => ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
+    let pos = 0
     const endReport = () => {
-      if (report && !(report.dated && report.pass)) untested.push(report.heading)
-      else if (report) passedDrill = true
+      if (report) {
+        if (!(report.dated && report.pass)) untested.push(report.heading)
+        else {
+          if (rollbackSubject(report.heading)) passedDrill = true
+          if (killSwitch(report.heading)) ksEvents.push({ pos: report.pos, date: dateOf(report.heading), pass: true, line: report.heading })
+        }
+      }
       report = null
-      if (ksSection && !ksSection.done) untested.push(ksSection.heading)
-      ksSection = null
+      if (section && section.ks && !section.done) ksNeeds.push(section.heading)
+      section = null
     }
     for (const l of stripTemplateNoise(runbook).split('\n')) {
       const t = l.trim()
+      pos++
       if (/^#{1,6}\s/.test(t)) {
         endReport()
-        if (/\b(?:kill[- ]?switch|rollback|roll back)\b/i.test(t) && /\bdrill\b/i.test(t)) {
-          report = { heading: t, dated: pastDated(t), pass: false }
+        if ((killSwitch(t) || rollbackSubject(t)) && /\bdrill\b/i.test(t)) {
+          report = { heading: t, dated: pastDated(t), pass: false, pos }
           continue
         }
-        if (killSwitch(t)) { ksSection = { heading: t, done: drillClearlyDone(t) }; continue }
+        if (killSwitch(t) || rollbackSubject(t)) {
+          section = { heading: t, ks: killSwitch(t), rb: rollbackSubject(t), done: false }
+          if (drillClearlyDone(t)) {
+            section.done = true
+            if (section.ks) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+            if (section.rb) passedDrill = true
+          }
+          continue
+        }
       }
       if (report) {
         const field = t.match(/^(?:[-*+]\s+)?(?:\*\*)?(result|outcome|date)(?:\*\*)?:(?:\*\*)?\s*(.*)$/i)
         if (field && /^date$/i.test(field[1]) && pastDated(field[2])) report.dated = true
         else if (field) report.pass = /^pass\s*$/i.test(field[2].replace(/\*\*|__|`/g, '').trim())
-        else if (drillClearlyDone(t)) { report.pass = true; report.dated = true }
+        else if (drillClearlyDone(t)) {
+          report.pass = true; report.dated = true
+          if (ksCovered(t)) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+        } else if (killSwitch(t)) ksNeeds.push(t)
         continue
       }
-      if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t)) continue
-      if (ksSection && drillClearlyDone(l)) ksSection.done = true
-      if (drill(l) || killSwitch(l)) {
-        if (drillClearlyDone(l)) passedDrill = true
-        else untested.push(l)
-      } else if (/\b(?:rollback|roll back)\b/i.test(l)) plainRollback.push(l)
+      if (/^#{1,6}\s/.test(t) || /^\|?[\s:|-]+\|?$/.test(t) || !t) continue
+      const isKs = killSwitch(l) || Boolean(section && section.ks && !rollbackSubject(l))
+      const isRb = rollbackSubject(l) || Boolean(section && section.rb && !killSwitch(l))
+      if (drillClearlyDone(l)) {
+        const coversKs = isKs || ksCovered(l)
+        if (!coversKs && !isRb) { subjectless.push(t); continue }
+        if (isRb) passedDrill = true
+        if (coversKs) { ksEvents.push({ pos, date: dateOf(t), pass: true, line: t }); if (section && section.ks) section.done = true }
+        continue
+      }
+      const claims = drill(l) || FAILED_RE.test(l)
+      if (isKs && claims) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
+      if (isRb && !isKs && claims) untested.push(t)
+      else if (isKs && !claims && killSwitch(l)) ksNeeds.push(t)
+      else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
     }
     endReport()
+    const ordered = ksEvents.every(e => e.date)
+      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pos - b.pos)
+      : [...ksEvents].sort((a, b) => a.pos - b.pos)
+    const latestKs = ordered.length ? ordered[ordered.length - 1] : null
+    const ksPassed = Boolean(latestKs && latestKs.pass)
+    if (latestKs && !latestKs.pass) untested.push(latestKs.line)
+    if (!ksPassed) untested.push(...ksNeeds)
     if (!passedDrill) untested.push(...plainRollback)
-    if (untested.length) issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record - rehearse it with the receiving team, then write \`${DRILL_STANDARD}\` on the line (or a rollback.md drill report with a date and Result: PASS)`)
+    if (untested.length) {
+      const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
+      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write \`${DRILL_STANDARD}\` on the line (or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line)`)
+      if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
+    }
   }
   return { issues, hints }
 }
@@ -4709,8 +4782,11 @@ function withoutExcludedScope(md) {
   return lines.filter((_, i) => !excludedScopeLine(lines, i)).join('\n')
 }
 
+const AI_SCOPE_HINT = "When AI is in scope, write 'AI in scope: yes' in success.md."
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
+  // An explicit declaration always counts.
+  if (/^\s*(?:[-*+]\s+)?(?:\*\*|__)?AI in scope\s*:?(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?yes\b/im.test(stripTemplateNoise(readClean(eng, 'success.md')))) return true
   const trust = readClean(eng, 'trust-profile.md')
   // The ## AI policy section that earn-trust writes is the FDE's own permission to use
   // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
@@ -4760,10 +4836,68 @@ function workspaceAIHit(eng) {
 }
 
 // The latest **Verdict:** in evals.md (SHIP | NO-SHIP, per the template), or ''.
+// Every verdict line in evals.md with its value, run date and receipt block.
+// value: SHIP, NO-SHIP ("NO SHIP", "NOSHIP", "DO NOT SHIP" too) or OTHER for
+// any other word. The run date is the date in the nearest heading above.
+function evalVerdicts(eng) {
+  const own = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md')
+  if (own.length) return own
+  // No verdict in evals.md: the Eval and Ship receipts sections of delivery.md
+  // are read the same way, and pass only on the same standard lines.
+  return evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')
+}
+function deliveryEvalSections(eng) {
+  const out = []
+  let keep = false
+  for (const line of stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md'))).split('\n')) {
+    const h = line.trim().match(/^#{1,6}\s+(.*)$/)
+    if (h) keep = /\beval\b|\bship receipts?\b/i.test(h[1])
+    if (keep) out.push(line)
+  }
+  return out.join('\n')
+}
+function evalVerdictsIn(e, where) {
+  const lines = e.split('\n')
+  const out = []
+  let pos = 0, heading = null
+  const found = []
+  for (const line of lines) {
+    const t = line.trim()
+    if (/^#{1,6}\s/.test(t)) heading = { at: pos, date: ((t.match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || '' }
+    const m = t.match(/^(?:[-*+]\s+)?(?:\*\*|__)?verdict(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*)$/i)
+    if (m) {
+      const raw = m[1].replace(/\*\*|__|`/g, '').trim()
+      if (raw) {
+        const value = /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP' : /^ship(?=$|\s|[.;,:(])/i.test(raw) ? 'SHIP' : 'OTHER'
+        found.push({ at: pos, lineEnd: pos + line.length, value, word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 4).join(' ')), 30), heading })
+      }
+    }
+    pos += line.length + 1
+  }
+  const headAt = [...e.matchAll(/^#{1,6}\s.*$/gm)].map(h => h.index)
+  for (let i = 0; i < found.length; i++) {
+    const v = found[i], prev = found[i - 1], next = found[i + 1]
+    // The block runs from the heading above (or the verdict line when an
+    // earlier verdict shares the section) to the next heading or verdict.
+    const sectionStart = v.heading ? v.heading.at : 0
+    const start = prev && prev.at >= sectionStart ? v.at : sectionStart
+    const nextHead = headAt.find(h => h > v.at)
+    const end = Math.min(nextHead === undefined ? e.length : nextHead, next ? next.at : e.length)
+    out.push({ value: v.value, word: v.word, date: v.heading ? v.heading.date : '', order: i, block: e.slice(start, end), where })
+  }
+  return out
+}
+// The latest verdict: by the date of its run heading when every verdict has
+// one, the last in the file on a tie or when a date is missing.
+function latestEvalVerdictEntry(eng) {
+  const all = evalVerdicts(eng)
+  if (!all.length) return null
+  if (all.every(v => v.date)) return all.reduce((best, v) => (v.date >= best.date ? v : best))
+  return all[all.length - 1]
+}
 function latestEvalVerdict(eng) {
-  const e = stripTemplateNoise(readClean(eng, 'evals.md'))
-  const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(NO-SHIP|SHIP)\b/gi)]
-  return verdicts.length ? verdicts[verdicts.length - 1][1].toUpperCase() : ''
+  const v = latestEvalVerdictEntry(eng)
+  return v ? v.value : ''
 }
 
 // The receipt fields of the latest verdict in evals.md (eval-pack.md, step 6):
@@ -4771,26 +4905,12 @@ function latestEvalVerdict(eng) {
 // A SHIP verdict with critical fails above 0, or a score under the stated
 // threshold, is not a pass.
 function evalReceiptBlockers(eng) {
-  const e = stripTemplateNoise(readClean(eng, 'evals.md'))
-  const verdicts = [...e.matchAll(/\*\*Verdict:\*\*\s*(?:NO-SHIP|SHIP)\b/gi)]
-  if (!verdicts.length) return []
-  const last = verdicts[verdicts.length - 1]
-  const prev = verdicts.length > 1 ? verdicts[verdicts.length - 2] : null
-  // The receipt is the block of the latest verdict: its section, from the
-  // heading above it to the next heading or verdict. When an earlier verdict
-  // sits in the same section, the lines above belong to that one, and the
-  // block starts at the latest verdict line. Earlier runs never count.
-  const lineStart = e.lastIndexOf('\n', last.index) + 1
-  const heads = [...e.slice(0, lineStart).matchAll(/^#{1,6}\s.*$/gm)]
-  const sectionStart = heads.length ? heads[heads.length - 1].index : 0
-  const start = prev && prev.index >= sectionStart ? lineStart : sectionStart
-  const after = e.slice(last.index + last[0].length)
-  const nextHead = after.search(/\n#{1,6}\s|\*\*Verdict:\*\*/i)
-  const receipt = e.slice(start, last.index) + after.slice(0, nextHead < 0 ? after.length : nextHead)
-  // Under SHIP, only the two standard lines can pass; free-text detection adds
-  // blockers and never passes a receipt by itself.
-  const strict = /\bNO-SHIP\b/i.test(last[0]) ? [] : standardReceiptBlockers(receipt)
-  return [...new Set([...strict, ...receiptFieldBlockers(receipt)])]
+  const v = latestEvalVerdictEntry(eng)
+  if (!v || v.value !== 'SHIP') return []
+  // Under SHIP, only the two standard lines in the latest verdict block can
+  // pass; free-text detection adds blockers and never passes a receipt.
+  const receipt = v.block
+  return [...new Set([...standardReceiptBlockers(receipt), ...receiptFieldBlockers(receipt)])]
 }
 
 // eval-pack.md receipt lines, bold allowed:
@@ -4800,12 +4920,13 @@ function evalReceiptBlockers(eng) {
 // A missing or unparsable line is 'nonstandard'.
 function standardReceiptBlockers(receipt) {
   const out = []
-  const crit = [], golden = []
+  const crit = [], golden = [], extra = []
   let bad = false
   for (const raw of String(receipt || '').split('\n')) {
     const t = raw.replace(/\*\*|__|`/g, '').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '')
     if (/^critical fails\s*:/i.test(t)) {
-      const m = t.match(/^critical fails\s*:\s*(\d+)\s*$/i)
+      // A trailing note is allowed: "Critical fails: 0 (must be 0)".
+      const m = t.match(/^critical fails\s*:\s*(\d+)\s*(?:\([^)]*\))?\s*$/i)
       if (m) crit.push(Number(m[1])); else bad = true
       continue
     }
@@ -4819,9 +4940,19 @@ function standardReceiptBlockers(receipt) {
       else if (v <= 1 && /\./.test(m[3])) need = v
       else if (Number.isInteger(v) && v <= total) need = v / total
       if (!total || passed > total || need === null || need > 1) { bad = true; continue }
-      golden.push({ ratio: passed / total, need, shown: `${passed}/${total}`, bar: `${m[3]}${unit}` })
+      golden.push({ ratio: passed / total, need, total, shown: `${passed}/${total}`, bar: `${m[3]}${unit}` })
+      continue
+    }
+    // Any other stated bar in the block: "threshold agreed with sponsor: 90%",
+    // "target (sponsor): 18/20". Only a rate bar counts; the highest one wins.
+    for (const b of t.matchAll(/\b(?:threshold|target|bar|minimum|min|required|requirement|pass mark)\b[^:=\n]{0,40}[:=]\s*(\d+(?:\.\d+)?)\s*(%|\/\s*\d+)?/gi)) {
+      const v = Number(b[1]), unit = (b[2] || '').replace(/\s/g, '')
+      if (unit === '%') extra.push({ need: () => v / 100, bar: `${b[1]}%` })
+      else if (unit.startsWith('/') && Number(unit.slice(1)) > 0) extra.push({ need: () => v / Number(unit.slice(1)), bar: `${b[1]}${unit}` })
+      else if (!unit && v <= 1 && /\./.test(b[1])) extra.push({ need: () => v, bar: b[1] })
     }
   }
+  for (const g of golden) for (const x of extra) if (x.need(g.total) > g.need) { g.need = x.need(g.total); g.bar = x.bar }
   if (bad || !crit.length || !golden.length) out.push('nonstandard')
   const worst = crit.length ? Math.max(...crit) : 0
   if (worst > 0) out.push(`${worst} critical fail(s)`)
@@ -4931,27 +5062,11 @@ function receiptFieldBlockers(receipt) {
   return out
 }
 
+// Fail closed: only a SHIP verdict counts, in evals.md or else in the Eval or
+// Ship receipts sections of delivery.md; its standard lines are checked by
+// evalReceiptBlockers. Golden rows, run dates or a "pass" word alone are not a receipt.
 function hasEvalReceipt(eng) {
-  const evalsPath = path.join(eng, 'evals.md')
-  if (fs.existsSync(evalsPath)) {
-    const e = stripTemplateNoise(readClean(eng, 'evals.md'))
-    // The latest verdict decides: a run date or passing rows under a NO-SHIP
-    // verdict are not a receipt.
-    if (latestEvalVerdict(eng) === 'NO-SHIP') return false
-    // Empty G1 stub + "Pass / fail" heading is not a receipt - need a real verdict/run/result.
-    if (/\*\*Verdict:\*\*\s*SHIP\b/i.test(e) || /(?:^|\n)\s*-\s*\*\*Verdict:\*\*\s*SHIP\b/i.test(e)) return true
-    if (/\bLast run:\s*\d{4}-\d{2}-\d{2}/i.test(e)) return true
-    if (/\|\s*G\d+\s*\|[^|\n]+\|[^|\n]+\|[^|\n]+\|[^|\n]+\|\s*pass\s*\|/i.test(e)) return true
-  }
-  const del = stripLegendLines(stripTemplateNoise(readClean(eng, 'delivery.md')))
-  // "NO-SHIP" contains SHIP after a word boundary; it is never a pass.
-  if (/#{1,6}\s+Eval\b/i.test(del) && /\b(pass|(?<!NO-)SHIP|\d+\/\d+)\b/i.test(sectionBody(del, 'Eval', { lastNonEmpty: true }) || del)) return true
-  if (/\beval (pack|receipt)[:\s].*\b(pass|(?<!NO-)SHIP)\b/i.test(del)) return true
-  const receipts = sectionBody(del, 'Ship receipts', { lastNonEmpty: true }) || ''
-  if (/\bevals\.md\b/i.test(receipts) && /\b(pass|(?<!NO-)SHIP)\b/i.test(receipts) &&!/\*\([^)]*evals\.md[^)]*\)\*/i.test(receipts)) {
-    return true
-  }
-  return false
+  return latestEvalVerdict(eng) === 'SHIP'
 }
 
 // Lean line for session-start TRIAGE - count + top issue + NL cue. Omitted when clean.
