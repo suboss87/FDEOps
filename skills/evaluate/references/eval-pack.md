@@ -14,6 +14,15 @@ Use [task context](task-context.md). Supplied permitted context and an evaluatio
 5. **Verify action authority and controls.** Human approval is required where the user's policy or task requires it. Already agreed bounded automation may run within its documented actions, identities, environments, and limits; do not require fresh approval for every authorized action. Check enforcement outside the model, least privilege, input/output validation, cost/rate limits, stop conditions, observability, and recovery as applicable. Unknown or exceeded authority blocks those actions. Evaluation success never grants new authority.
 6. **Make a scoped verdict.** Report **SHIP** only when agreed criteria pass, critical failures are zero, applicable authority/control checks pass, and material coverage gaps are resolved or the release is explicitly narrowed by the responsible decision-maker. Otherwise report **NO-SHIP** with the smallest corrective step: fix, gather evidence, descope, or reconsider the judgment surface. A SHIP verdict is technical evidence for the stated scope, not permission to deploy. In a coordinated record, write it in `evals.md` as `**Verdict:** SHIP` or `**Verdict:** NO-SHIP`; the latest one counts, and a NO-SHIP blocks close with no other AI wording needed.
 
+   The receipt under a SHIP verdict holds these two lines, word for word (bold allowed):
+
+   ```
+   Critical fails: <integer>
+   Golden: <passed>/<total> (threshold: <X>)
+   ```
+
+   X is a percent (90%), a fraction (18/20 or 0.9) or a count (18). `fde log phase ship` and `close` read only these two lines: they pass when critical fails is 0 and passed/total meets X. A missing or different line refuses the move; other text in the receipt can add a blocker but never passes one.
+
 ## When improving behavior
 
 Change one thing at a time: instructions, a tool, retrieved content or a skill. Read the failing traces, group them by cause and fix the largest group first. Then rerun the full golden and regression sets, because a fix for one group can break another. Leave the held-out set out of this loop; a suite you tuned against overstates quality.

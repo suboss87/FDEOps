@@ -20,8 +20,9 @@
 |------|-----------------|-----------|------------|
 
 ## Pass / fail (this ship)
-- **Golden:** _/_ pass (threshold: _)
-- **Critical fails (must be 0):**
+<!-- ship and close read only these two lines: Golden: <passed>/<total> (threshold: <X>) and Critical fails: <integer> (must be 0) -->
+- **Golden:** _/_ (threshold: _)
+- **Critical fails:**
 - **Verdict:** <!-- SHIP | NO-SHIP -->
 - **Evidence:** <!-- who/when -->
 
