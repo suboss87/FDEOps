@@ -64,7 +64,7 @@ Actions before production deploy:
 - [ ] Verify cache invalidation time is acceptable
 ```
 
-`fde log phase close` counts the report as a passed drill only with a date that is not in the future and `Result: PASS` exactly. A one-line record passes only in the form `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (or `Kill switch: ...` for the kill switch). Any other wording counts as untested. Prefer `fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]`: it writes that line to the runbook, and `fde log --undo` removes it.
+`fde log phase close` counts the report as a passed drill only with a date that is not in the future and `Result: PASS` exactly. A one-line record passes only in the form `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (or `Kill switch: ...` for the kill switch). The date may also read 15 Dec 2026 or Dec 15, 2026, and a note in parentheses may follow PASS (`PASS (with a manual cache clear)`) unless it reports a failure. Any other wording counts as untested. A line that only points to the drill log, such as "Roll back: redeploy the previous tag (drill below)" or "(see drill log)", is a procedure line, not a drill event: only a line that states a rehearsal or a result is one. The latest dated drill event decides, wherever it sits in the file. Prefer `fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]`: it writes that line to the runbook, and `fde log --undo` removes it.
 
 **5. The "acceptable rollback time" conversation.** With the FDE and the team:
 
