@@ -929,6 +929,41 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   }
 }
 
+const UNDATED_SIGNAL_NOTE = 'undated signal kept as history; pass --date to record it as current'
+// A signal entry kept as history on the current signal's date: written before
+// the first signal line of that date, so the readers (latest date, then the
+// later line) keep the current signal. The CLI ledger is read after
+// stakeholders.md, so it gets the entry only before the current line there.
+function insertSignalHistory(eng, entry, date, currentText) {
+  ensureMemoryGit(eng)
+  // Marked, as ledger rows are: a later dated copy is not a replay of it.
+  entry = `${entry} ${UNDATED_HISTORY_MARK}`
+  const p = path.join(eng, 'stakeholders.md')
+  const lp = path.join(eng, SIGNAL_LEDGER)
+  const snaps = debriefTransactionActive ? null : snapshotFiles(eng, ['stakeholders.md', SIGNAL_LEDGER])
+  const dated = l => /\[signal:(red|amber|green)\]/i.test(l) && l.includes(`[${date}]`)
+  withFileLock(p, () => {
+    const md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
+    const lines = md.split('\n')
+    const head = lines.findIndex(l => /^#{1,6}\s+Signal history\b/i.test(l.trim()))
+    let at = -1
+    if (head !== -1) {
+      for (let i = head + 1; i < lines.length && !/^#{1,6}\s/.test(lines[i].trim()); i++) if (dated(lines[i])) { at = i; break }
+    }
+    if (at === -1) atomicWriteFile(p, appendUnderSection(md, 'Signal history', entry))
+    else { lines.splice(at, 0, entry); atomicWriteFile(p, lines.join('\n')) }
+  })
+  withFileLock(lp, () => {
+    const raw = fs.existsSync(lp) ? fs.readFileSync(lp, 'utf8') : ''
+    const lines = raw.split('\n')
+    const strip = l => l.replace(/^\s*-\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[@[^\]]+\]/g, '').trim()
+    if (!lines.some(l => dated(l) && strip(l) === String(currentText || '').trim())) return
+    lines.splice(lines.findIndex(dated), 0, entry)
+    atomicWriteFile(lp, lines.join('\n'))
+  })
+  if (snaps) recordLastWrite(eng, 'stakeholders.md', snaps, entry)
+}
+
 // ---------- dashboard content extractors (best-effort, read-only) ----------
 // The fieldbook's structured widgets (stakeholders, risks, log, stats) want
 // data shapes that .fde/ markdown does not literally carry - it is written by
@@ -2086,12 +2121,15 @@ function cmdLog(args) {
   if (type === 'delivery' && text.includes('|')) {
     let cells
     try { cells = deliveryCells(text) } catch (error) { console.error(error.message); process.exitCode = 1; return }
+    // The same note debrief prints: a pending row over an accepted one.
+    const plan = deliveryRowPlan(eng, cells, { ownDate: true, date: new Date().toISOString().slice(0, 10) })
     if (appendValueLedgerRow(eng, cells).duplicate) {
       console.log('already logged: the value ledger in delivery.md has this exact row - nothing written')
       return
     }
     const hash = memoryHead(eng)
-    console.log(`logged → delivery.md (value ledger)${hash ? ` @${hash}` : ''}`)
+    console.log(`logged \u2192 delivery.md (value ledger)${hash ? ` @${hash}` : ''}`)
+    if (plan.replacesAccepted) console.log(`  note: replaces accepted row (${plan.replacesAccepted}) - this row is now current; fde log --undo takes it back`)
     return
   }
   const date = onDate || new Date().toISOString().slice(0, 10)
@@ -2269,14 +2307,18 @@ function logPerson(eng, text, onDate = null) {
   // else --date, else today. A kickoff green must not outrank a later red.
   const today = new Date().toISOString().slice(0, 10)
   const evidenceDate = (String(evidence).match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).filter(d => isIsoDate(d) && d <= today).pop()
-  const signalDate = evidenceDate || onDate || today
+  let signalDate = evidenceDate || onDate || today
   // The latest signal on record for this person, by date. A newer one stays current.
   const personKey = signalFullKey(who)
   const firstKey = signalSubjectKey(who)
   const onRecord = /^(green|amber|red)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
     .filter(h => signalFullKey(h.text) === personKey || (personKey === firstKey && signalSubjectKey(h.text) === firstKey))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
-  const newerOnRecord = onRecord && onRecord.date > signalDate && onRecord.signal !== want.signal ? onRecord : null
+  // No date of its own (no --date, no date in Last evidence) over a dated
+  // current signal: history, on the current signal's date, written before it.
+  const undatedOverDated = !evidenceDate && !onDate && onRecord && onRecord.signal !== want.signal ? onRecord : null
+  if (undatedOverDated) signalDate = onRecord.date
+  const newerOnRecord = undatedOverDated || (onRecord && onRecord.date > signalDate && onRecord.signal !== want.signal ? onRecord : null)
   if (newerOnRecord) want.signal = newerOnRecord.signal
   const incoming = signal.toLowerCase()
   const cols = { who: /name|who/i, role: /^role$/i, signal: /stance|signal/i, evidence: /evidence/i, notes: /notes?/i }
@@ -2363,9 +2405,12 @@ function logPerson(eng, text, onDate = null) {
   if (newerOnRecord) {
     // The older evidence is history: logged on its own date, so the newer
     // signal stays current, and the table keeps the newer color.
-    const entry = datedEntry(eng, signalDate, `${stored}: signal ${incoming} (fde log person; older evidence${evidence ? `: ${evidence}` : ''})`, incoming)
-    withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
-    lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
+    const entry = datedEntry(eng, signalDate, `${stored}: signal ${incoming} (fde log person; ${undatedOverDated ? 'undated' : 'older'} evidence${evidence ? `: ${evidence}` : ''})`, incoming)
+    if (undatedOverDated) insertSignalHistory(eng, entry, signalDate, onRecord.text)
+    else {
+      withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
+      lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
+    }
     files.push(SIGNAL_LEDGER)
   } else if (/^(green|amber|red)$/.test(want.signal) && want.signal !== before) {
     const entry = datedEntry(eng, signalDate, `${stored}: signal ${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`, want.signal)
@@ -2376,7 +2421,8 @@ function logPerson(eng, text, onDate = null) {
   recordLastWrite(eng, 'stakeholders.md', snaps)
   const hash = commitMemory(eng, 'log person', { files })
   console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
-  if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current`)
+  if (undatedOverDated) console.log(`  ${UNDATED_SIGNAL_NOTE} (${newerOnRecord.signal} from ${newerOnRecord.date} stays current)`)
+  else if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current`)
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -2628,9 +2674,17 @@ function setSigner(eng, who) {
   })
 }
 
-function setNextAction(eng, text) {
+const RECORD_FILE_RE = /^(?:evals|decisions|delivery|success|risks|context|runbook|handoff|stakeholders|terrain|assumptions|reality|brief|rollback|patterns|trust-profile)\.md$/i
+// The date of the notes that set the next action, kept as a comment the
+// readers drop: a later debrief of older notes must not move it back.
+const NEXT_DATE_RE = /<!-- fde:next-date (\d{4}-\d{2}-\d{2}) -->/
+function currentNextDate(eng) {
+  const body = sectionBody(readEng(eng, 'context.md'), 'Next action', { lastNonEmpty: true }) || ''
+  return (body.match(NEXT_DATE_RE) || [])[1] || ''
+}
+function setNextAction(eng, text, date = '') {
   ensureMemoryGit(eng)
-  const bullet = `- ${stripControlChars(String(text).replace(/^[-*]\s+/, '').trim())}`
+  const bullet = `- ${stripControlChars(String(text).replace(/^[-*]\s+/, '').trim())}${date ? ` <!-- fde:next-date ${date} -->` : ''}`
   const p = path.join(eng, 'context.md')
   withFileLock(p, () => {
     let md = readEng(eng, 'context.md')
@@ -3050,8 +3104,17 @@ function recordStatementSet(eng, file) {
 }
 // "color|statement" for each record line; color is '' when the line has no
 // [signal:x] token. Used so only an exact repeat (same text, same color) skips.
-function recordSignalStatementSet(eng, file, { bare = false } = {}) {
-  return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
+// The redacted lines of a record file. With dated input, lines the undated
+// rule kept as history are left out: a dated copy of one is the update itself.
+// The mark is a comment, so only the raw file shows which lines carry it.
+function recordLinesFor(eng, file, { dated = false } = {}) {
+  const lines = String(readClean(eng, file) || '').split('\n')
+  if (!dated) return lines
+  const marked = new Set(String(readEng(eng, file) || '').split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => stripControlChars(l.replace(UNDATED_HISTORY_MARK, '')).trim()))
+  return marked.size ? lines.filter(l => !marked.has(l.trim())) : lines
+}
+function recordSignalStatementSet(eng, file, { bare = false, dated = false } = {}) {
+  return new Set(recordLinesFor(eng, file, { dated }).map(line => {
     const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
@@ -3060,9 +3123,9 @@ function recordSignalStatementSet(eng, file, { bare = false } = {}) {
 // A signal line is a replay only when the record holds the same words, color
 // and date, and no other color for that person came in after it. A new date
 // is a new observation.
-function signalReplayed(eng, file, date, sig, plain) {
+function signalReplayed(eng, file, date, sig, plain, { dated = false } = {}) {
   const want = bareStatement(plain)
-  const lines = String(readClean(eng, file) || '').split('\n')
+  const lines = recordLinesFor(eng, file, { dated })
   const parsed = lines.map(line => {
     const sm = line.match(/\[signal:(red|amber|green)\]/i)
     if (!sm) return null
@@ -3141,9 +3204,11 @@ function earlierNextActions(eng) {
       cwd: eng, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
     })
     let inHunk = false, before = [], after = [], subject = ''
+    // The saved date comment is not part of the action: strip it on both sides.
+    const plain = lines => lines.join('\n').replace(/\s*<!-- fde:next-date \d{4}-\d{2}-\d{2} -->/g, '')
     const flush = () => {
-      const was = nextActionBodies(before.join('\n')).map(normalizeStatement)
-      const now = new Set(nextActionBodies(after.join('\n')).map(normalizeStatement))
+      const was = nextActionBodies(plain(before)).map(normalizeStatement)
+      const now = new Set(nextActionBodies(plain(after)).map(normalizeStatement))
       if (/^undo\b/i.test(subject)) { for (const b of was) if (!now.has(b)) out.delete(b) }
       else for (const b of [...was, ...now]) add(b)
       before = []; after = []
@@ -3191,7 +3256,7 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
     // a new color on the same words is news.
     const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
     if (sig) {
-      if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file))
+      if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file, { dated }))
       if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
     }
     // A retired risk is recorded too: the replay must not reopen it.
@@ -3301,6 +3366,21 @@ function isIsoDate(text) {
 // Dates inside routed lines or [source: ...] tags are never used. A future
 // date is not a meeting that happened, so it is ignored. `strip` is the text
 // to drop before routing (front matter or the date: line - metadata, not notes).
+// A meeting date read from a <private> block may decide how entries are
+// dated, but it never reaches the terminal: from the moment it is read, every
+// write to stdout and stderr shows it as "(date from private notes)".
+const redactedDates = new Set()
+function redactPrivateDate(date) {
+  if (redactedDates.has(date)) return
+  redactedDates.add(date)
+  if (redactedDates.size > 1) return
+  const label = '(date from private notes)'
+  const scrub = text => { let t = text; for (const d of redactedDates) t = t.split(d).join(label); return t }
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream)
+    stream.write = (chunk, ...rest) => write(typeof chunk === 'string' ? scrub(chunk) : Buffer.isBuffer(chunk) ? Buffer.from(scrub(chunk.toString('utf8'))) : chunk, ...rest)
+  }
+}
 function meetingDateFromNotes(text) {
   const s = String(text || '').replace(/\r\n/g, '\n')
   const today = new Date().toISOString().slice(0, 10)
@@ -3314,7 +3394,10 @@ function meetingDateFromNotes(text) {
     PRIVATE_TAG.lastIndex = 0
     const crossing = PRIVATE_TAG.test(front[0]) || /<!--|-->/.test(front[0]) || front[0].includes(PRIVATE_MARKER)
     PRIVATE_TAG.lastIndex = 0
-    return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
+    // A date inside a <private> block is used, never shown: callers redact it.
+    const shown = ok(d) && new RegExp(`^date:\\s*${d}\\s*$`, 'mi').test(splitPrivate(front[1], { sealDangling: true }).clean)
+    if (ok(d) && !shown) redactPrivateDate(d)
+    return ok(d) ? { date: d, strip: crossing ? '' : front[0], private: !shown } : { date: '', strip: '' }
   }
   const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
   // A `date:` line anywhere before the first routed line, such as under a
@@ -3440,6 +3523,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         continue
       }
       if (type === 'next') {
+        // The current next action again changes nothing: no rewrite, so its
+        // saved date stays.
+        if (normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
         // An earlier next action from the record history is a replay: setting it
         // would move the current next action back.
         if (!allowReplay && normalizeStatement(body) !== currentNext) {
@@ -3449,6 +3535,21 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
             if (dry) console.log(`→ context.md ## Next action  skip: ${previewLine(body)} is an earlier next action; the current one stays`)
             continue
           }
+        }
+        // Same date rule as the ledger: notes dated before the notes that set
+        // the current next action, or with no date of their own, keep theirs
+        // as history in context.md.
+        const nextDate = currentNextDate(eng)
+        const notesDate = meetingDate || stated.date || ''
+        if (nextDate && normalizeStatement(body) !== currentNext && (!notesDate || notesDate < nextDate)) {
+          console.log(notesDate
+            ? `next action dated ${notesDate} is older than the current next action (${nextDate}); kept as history`
+            : `undated next action kept as history; pass --date to record it as current (current next action ${nextDate})`)
+          const hist = `Earlier next action (${notesDate || 'undated'}): ${body}`
+          if (!allowReplay && knownContext.has(hist.replace(/\s+/g, ' ').trim())) { repeatedCtx++; continue }
+          if (dry) console.log(`\u2192 context.md  - ${previewLine(hist)}`)
+          else ctxLines.push(hist)
+          continue
         }
         if (dry) console.log(`→ context.md ## Next action  - ${previewLine(body)}`)
         else {
@@ -3533,7 +3634,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true }))
-        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
+        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(meetingDate || stated.date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
       // reopen it. --allow-replay reopens it, and the preview says so.
@@ -3558,6 +3659,19 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
         const newer = who ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).map(h => h.date).sort().pop() : ''
         if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer})`)
+        // Undated notes cannot say they are newer: over a dated current signal
+        // the entry is history, dated as the current signal and written before it.
+        const current = !(meetingDate || stated.date) && who ? history.filter(h => sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
+        if (current) {
+          const sig = body.match(/\[signal:(red|amber|green)\]/i)[1].toLowerCase()
+          const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+          if (!allowReplay && signalReplayed(eng, LOG_FILES[type], current.date, sig, plain)) { repeatedCtx++; continue }
+          console.log(`${UNDATED_SIGNAL_NOTE} (current signal ${current.date})`)
+          if (dry) console.log(`\u2192 stakeholders.md  ${previewLine(`- [${current.date}] [signal:${sig}] ${plain}`)}`)
+          else insertSignalHistory(eng, datedEntry(eng, current.date, plain, sig), current.date, current.text)
+          counts[type]++
+          continue
+        }
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -3581,7 +3695,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
     }
   }
   if (repeatedCtx) console.log(`skipped ${repeatedCtx} line${repeatedCtx === 1 ? '' : 's'} already in the record (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
-  if (nextAction && !dry) setNextAction(eng, nextAction)
+  if (nextAction && !dry) setNextAction(eng, nextAction, meetingDate || stated.date || '')
   if (ctxLines.length || privateBlocks.length) {
     const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
     const stamp = date === today ? `${date} ${clock}` : `${date} (applied ${today} ${clock})`
@@ -3688,7 +3802,9 @@ function runDebrief(args, eng) {
     // Read the notes' own date before classification: a dated heading can be
     // rewritten into a routed line ("risk: # ... review 2026-12-10") and lose it.
     const stated = meetingDateFromNotes(input)
-    const proposeDate = meetingDate || stated.date
+    // A date from private notes stays out of the proposal file: apply with --date.
+    const proposeDate = meetingDate || (stated.private ? '' : stated.date)
+    if (stated.private && !meetingDate) console.log('note: the meeting date is in private notes, so the proposal does not carry it; apply with --date <the meeting date> to date the entries')
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
     const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText, { dated: Boolean(proposeDate) })
@@ -3995,7 +4111,10 @@ function cmdReceipts(args) {
       if (entry && seenEntries.has(entry.line)) return
       if (entry) seenEntries.add(entry.line)
       const sourceText = entry ? entry.text : line
-      const inline = sourceReference(sourceText)
+      // A record file name alone ("evals.md" in a plan row) points at the
+      // record, it does not cite where a fact came from.
+      const ref = sourceReference(sourceText)
+      const inline = RECORD_FILE_RE.test(ref) ? '' : ref
       const source = inline || (entry ? '' : rowSources.get(i) || '')
       if (!source && scaffold.has(line.trim())) return
       const sources = inline ? sourceReferences(sourceText) : source ? [source] : []
@@ -4348,7 +4467,7 @@ function successContractIssues(success) {
   const observable = checks.some(check => {
     // This is a lint check, not a semantic proof. Explicit fields let any
     // domain describe its test without depending on a vocabulary of verbs.
-    const target = /(?:\b(?:within|under|at most|at least|exactly|zero|no missing|no duplicate|all|every|none|true|false|pass|fail|http)\b|[<>=])/i
+    const target = /(?:\b(?:within|under|at most|at least|exactly|zero|no missing|no duplicate|all|every|none|true|false|pass|fail|http)\b|[<>=]|\b\d+\s*(?:of|out of|\/)\s*\d+\b|\d\s*%)/i
     const vague = /\b(?:tbd|unknown|to be defined|improve|better|satisfactory|as expected|works well)\b/i
     if (vague.test(check)) return false
     const explicit = check.match(/(?:^|\s)(?:-\s*)?Input:\s*(.+?)\s+(?:-\s*)?Pass when:\s*(.+)$/i)
@@ -4652,7 +4771,7 @@ function closeRecordChecks(eng) {
 // that state a drill result. The value ledger's Rollback column is a plan,
 // not a drill, and is not read.
 function deliveryDrillRecords(delivery) {
-  const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i)
+  const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill\w*|recover\w*)\b/i)
   const entries = []
   let inSection = false, level = 0
   for (const l of stripTemplateNoise(delivery || '').split('\n')) {
@@ -4668,7 +4787,11 @@ function deliveryDrillRecords(delivery) {
 
 // Sections of handoff.md headed runbook, kill switch, rollback or drill, each
 // with its heading so a drill report keeps its date.
-function handoffRunbookSections(handoff, headingRe = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i) {
+// The headings the handoff, runbook and rollback methods name for drills and
+// recovery: Runbook, Operating guide, Kill switch, Rollback, Drill (log),
+// Recovery, Deploy and recover, Known failure modes.
+const DRILL_HEADING_RE = /\b(?:runbook|operating guide|kill[- ]?switch|rollback|roll back|revert\w*|drill\w*|recover\w*|failure modes?)\b/i
+function handoffRunbookSections(handoff, headingRe = DRILL_HEADING_RE) {
   const out = []
   let cur = null, level = 0
   for (const l of stripTemplateNoise(handoff || '').split('\n')) {
@@ -5133,7 +5256,10 @@ function markSupersededRows(rows) {
 }
 
 function valueLedgerStatusLines(eng, opts = {}) {
-  const rows = markSupersededRows(parseValueLedger(eng).rows)
+  const marked = markSupersededRows(parseValueLedger(eng).rows)
+  // The current row for each slice first; superseded history after it, so a
+  // short list never shows history in place of the current value.
+  const rows = [...marked.filter(r => !r.superseded), ...marked.filter(r => r.superseded)]
   if (!rows.length) return ['    value: none yet']
   const cap = opts.compact ? 1 : 8
   const lines = rows.slice(0, cap).map(r => `    ${formatValueLedgerLine(r)}`)
@@ -5479,7 +5605,7 @@ function standardReceiptBlockers(receipt) {
     // the number: "Critical fails (must be 0): 0", "Critical fails: 0 (must be 0)".
     const c = parseCriticalCount(t)
     if (c && !c.prefix.trim()) {
-      if (c.strict) crit.push(c.n); else bad = true
+      if (c.strict) crit.push({ n: c.n, line: t }); else bad = true
       continue
     }
     if (/^golden\s*:/i.test(t)) {
@@ -5506,8 +5632,8 @@ function standardReceiptBlockers(receipt) {
   }
   for (const g of golden) for (const x of extra) if (x.need(g.total) > g.need) { g.need = x.need(g.total); g.bar = x.bar }
   if (bad || !crit.length || !golden.length) out.push('nonstandard')
-  const worst = crit.length ? Math.max(...crit) : 0
-  if (worst > 0) out.push(`${worst} critical fail(s)`)
+  const top = crit.reduce((a, c) => (!a || c.n > a.n ? c : a), null)
+  if (top && top.n > 0) out.push(`${top.n} critical fail(s) ("${clipLine(masking.mask(top.line), 80)}")`)
   // Quote the receipt line, so the refusal names the line to fix.
   for (const g of golden) if (g.ratio < g.need) out.push(`a score of ${g.shown} below the stated threshold (${g.bar}) ("${clipLine(masking.mask(g.line), 80)}")`)
   return out
@@ -5533,6 +5659,9 @@ function receiptFieldBlockers(receipt) {
   // Every count read in the receipt is kept: any count above 0 blocks, so a
   // later "No critical fails in the held-out set" cannot hide an earlier 2.
   const counts = []
+  // The line each count came from, so the refusal can quote it.
+  const countLines = []
+  const quoteOf = i => lines[i].replace(/\*\*|__|`/g, '').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '')
   let unreadable = false
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].replace(/\*\*|__/g, '').trim()
@@ -5543,13 +5672,13 @@ function receiptFieldBlockers(receipt) {
       const cells = t.replace(/^\||\|$/g, '').split('|').map(c => c.trim())
       const at = cells.findIndex(c => LABEL.test(c))
       const n = readCount((cells.slice(at + 1).find(Boolean) || '').split(/\s+/)[0])
-      if (n === null) unreadable = true; else counts.push(n)
+      if (n === null) unreadable = true; else { counts.push(n); countLines.push(quoteOf(i)) }
       continue
     }
     const body = t.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
     // A number right before the label, anywhere in the line: "Run 3 had 2 critical failures".
     const before = [...body.matchAll(/\b(\w+)\s+critical[- ]?fail/gi)].map(m => readCount(m[1])).filter(n => n !== null)
-    if (before.length) { counts.push(...before); continue }
+    if (before.length) { counts.push(...before); before.forEach(() => countLines.push(quoteOf(i))); continue }
     const label = body.match(/^critical[- ]?fail(?:s|ures?)?\b/i)
     if (!label) continue
     // Parentheticals and up to four qualifier words may sit between the label
@@ -5558,16 +5687,16 @@ function receiptFieldBlockers(receipt) {
     const sep = rest.match(/^\s*((?:[A-Za-z'][A-Za-z'-]*\s*){0,4}?)([:=\-\u2013\u2014]+)\s*(\S*)/)
     if (sep) {
       const n = readCount(sep[3])
-      if (n !== null) counts.push(n); else unreadable = true
+      if (n !== null) { counts.push(n); countLines.push(quoteOf(i)) } else unreadable = true
       continue
     }
     const direct = readCount((rest.match(/^\s*(\S+)/) || [])[1])
-    if (direct !== null) counts.push(direct)
+    if (direct !== null) { counts.push(direct); countLines.push(quoteOf(i)) }
   }
   // Any count above 0 blocks; any label without a readable count blocks too,
   // even when another label reads 0 (a held-out zero says nothing about the rest).
   const worst = counts.length ? Math.max(...counts) : null
-  if (worst !== null && worst > 0) out.push(`${worst} critical fail(s)`)
+  if (worst !== null && worst > 0) out.push(`${worst} critical fail(s) ("${clipLine(masking.mask(countLines[counts.indexOf(worst)]), 80)}")`)
   if (unreadable) out.push('unreadable')
   // Every stated bar counts: "(target: 85%, threshold: 90%)" needs 90%. A bar
   // on its own line ("Threshold: 90%") applies to each score line.
