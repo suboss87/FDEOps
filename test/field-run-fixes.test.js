@@ -2360,3 +2360,37 @@ test('doctor --ready treats an overdue next action as a warning; fde log eval re
     assert.match(out.stderr, /is not a bar/, th)
   }
 })
+
+test('a replay kept as history never becomes current, even on the acceptance date', t => {
+  const f = fixture(t)
+  const pending = '| Supervisor guide | risk-mitigation | zero self-approved drafts | pending | pending | pending | withdraw guide |'
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-15 ${pending}\n| 2026-12-15 | Supervisor guide | risk-mitigation | zero self-approved drafts | 0 self-approved in 20 replays | Odalys Fenwright 2026-12-15 | [source: readout call, 2026-12-15] | withdraw guide |\n`)
+  const notes = path.join(f.cwd, 'tie.md')
+  fs.writeFileSync(notes, 'delivery: Supervisor guide | risk-mitigation | zero self-approved drafts | pending | pending | pending | withdraw guide\n')
+  assert.equal(f.run(['debrief', '--smart', notes, '--allow-replay']).status, 0)
+  const kept = f.run(['debrief', '--apply', '--allow-replay'])
+  assert.equal(kept.status, 0, kept.stderr)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide \|/.test(l))
+  assert.equal(rows.length, 3)
+  assert.match(rows[2], /Odalys Fenwright/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*not yet measured/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /no accepted row/)
+})
+
+test('close reads a rollback drill recorded in delivery.md', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Rollback\n\nRedeploy the previous image.\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  // A drill report section in delivery.md, as rollback.md says.
+  fs.appendFileSync(path.join(f.eng, 'delivery.md'), '\n## Rollback drill - 2026-12-10\n\nResult: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  // A later FAIL logged as a delivery entry: the latest event decides.
+  assert.equal(f.run(['log', 'delivery', 'Rollback: rehearsed by Mei Chen on 2026-12-12: FAIL']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  assert.equal(f.run(['log', 'delivery', 'Rollback: rehearsed by Mei Chen on 2026-12-14: PASS [source: staging drill, 2026-12-14]']).status, 0)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  // The value ledger's Rollback column is a plan, not a drill.
+  const g = fixture(t)
+  assert.equal(g.run(['log', 'delivery', 'Alert | risk-mitigation | alert in 15m | alert in 8m | pending | PR#42 | revert rule']).status, 0)
+  assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+})

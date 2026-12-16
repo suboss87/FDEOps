@@ -1006,7 +1006,10 @@ function valueLedgerRowCount(body) {
 // byHeader: [[header, value], ...] writes each value under the column of that
 // name in the ledger the row lands in, so a ledger with its own column order or
 // an extra column (Acceptance status) keeps its shape.
-function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null } = {}) {
+// insertAfter: the replay key of a ledger row; the new row goes right after
+// that row, not at the end, so a row kept as history never sorts last on a
+// date tie and never becomes current.
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '' } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
@@ -1083,7 +1086,16 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
-      lines.splice(target.lastTable + 1, 0, row)
+      let at = target.lastTable + 1
+      if (insertAfter) {
+        for (let i = target.heading + 1; i <= target.lastTable; i++) {
+          const t = lines[i].trim()
+          if (!/^\|/.test(t) || isTableSep(t)) continue
+          const c = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/)
+          if (ledgerRowKey(c) === insertAfter) at = i + 1
+        }
+      }
+      lines.splice(at, 0, row)
       md = lines.join('\n')
     } else {
       // No table under the chosen heading: a lone row would be read as the header
@@ -3390,7 +3402,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}); kept as history, dated ${rowDate} (--allow-replay)`)
         } else if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
         if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}`)
-        else appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate })
+        else appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
         counts.delivery++
         continue
       }
@@ -4365,7 +4377,10 @@ function closeRecordChecks(eng) {
   // The runbook skill proposes its guide into handoff.md, so the runbook, kill
   // switch, rollback and drill sections there count with runbook.md.
   // A rollback.md drill report in .fde/ counts as well.
-  const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)], ['rollback.md', readClean(eng, 'rollback.md')]].filter(([, t]) => t.trim())
+  // rollback.md (the method) records the drill report in delivery.md too:
+  // its drill, rollback and kill switch sections, and log entries that state
+  // a drill result, count with the same rules.
+  const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)], ['rollback.md', readClean(eng, 'rollback.md')], ['delivery.md', deliveryDrillRecords(readClean(eng, 'delivery.md'))]].filter(([, t]) => t.trim())
   const runbook = runbookFiles.map(([, t]) => t).join('\n\n')
   const runbookWhere = runbookFiles.length > 1 ? `${runbookFiles.map(([f]) => f).join(' and ')} have` : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
   // close.md needs a passed, dated rollback drill whenever the record names a
@@ -4407,7 +4422,9 @@ function closeRecordChecks(eng) {
     let report = null
     // A "## Kill switch" or "## Rollback" section gives its lines a subject.
     let section = null
-    const dateOf = x => ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
+    // The drill date: the date in "rehearsed by <name> on <date>" first (a log
+    // entry also carries the day it was logged), else the first date.
+    const dateOf = x => ((String(x).match(/\brehearsed by\b.*?\bon\s+(\d{4}-\d{2}-\d{2})\b/i) || [])[1]) || ((String(x).match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || ''
     let pos = 0
     const endReport = () => {
       if (report) {
@@ -4446,6 +4463,12 @@ function closeRecordChecks(eng) {
         else if (drillClearlyDone(t)) {
           report.pass = true; report.dated = true
           if (ksCovered(t)) ksEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+          if (rollbackSubject(t)) rbEvents.push({ pos, date: dateOf(t), pass: true, line: t })
+        } else if ((killSwitch(t) || rollbackSubject(t)) && (drill(t) || FAILED_RE.test(t))) {
+          // A drill status line of its own inside the report (a log entry
+          // appended below it) is its own event, judged by its own date.
+          if (killSwitch(t)) ksEvents.push({ pos, date: dateOf(t), pass: false, line: t })
+          else rbEvents.push({ pos, date: dateOf(t), pass: false, line: t })
         } else if (killSwitch(t)) ksNeeds.push(t)
         continue
       }
@@ -4499,15 +4522,34 @@ function closeRecordChecks(eng) {
   return { issues, hints }
 }
 
+// The drill records in delivery.md: sections headed drill, rollback, roll
+// back, revert or kill switch (a drill report), and dated log entries anywhere
+// that state a drill result. The value ledger's Rollback column is a plan,
+// not a drill, and is not read.
+function deliveryDrillRecords(delivery) {
+  const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i)
+  const entries = []
+  let inSection = false, level = 0
+  for (const l of stripTemplateNoise(delivery || '').split('\n')) {
+    const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
+    if (h && (!inSection || h[1].length <= level)) { inSection = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i.test(h[2]); level = h[1].length; continue }
+    if (inSection || !/^\s*[-*+]\s+\[\d{4}-\d{2}-\d{2}\]/.test(l)) continue
+    // A log entry: drop the trailing source or claim tags, keep the line.
+    const t = l.replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
+    if (/\b(?:kill[- ]?switch|rollback|roll back|revert\w*)\b/i.test(t) && (/\brehears|\bdrill/i.test(t))) entries.push(t)
+  }
+  return [sections, entries.length ? `## Delivery log drill entries\n${entries.join('\n')}` : ''].filter(Boolean).join('\n\n')
+}
+
 // Sections of handoff.md headed runbook, kill switch, rollback or drill, each
 // with its heading so a drill report keeps its date.
-function handoffRunbookSections(handoff) {
+function handoffRunbookSections(handoff, headingRe = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i) {
   const out = []
   let cur = null, level = 0
   for (const l of stripTemplateNoise(handoff || '').split('\n')) {
     const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
     if (h && (!cur || h[1].length <= level)) {
-      cur = /\b(?:runbook|kill[- ]?switch|rollback|roll back|drill)\b/i.test(h[2]) ? [l] : null
+      cur = headingRe.test(h[2]) ? [l] : null
       level = h[1].length
       if (cur) out.push(cur)
       continue
@@ -4548,7 +4590,8 @@ function accessClearlyRevoked(text) {
 const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
 const DRILL_FORMS = '`Kill switch: rehearsed by <name> on <YYYY-MM-DD>: PASS` or `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (fde log drill rollback --by "<name>" --result PASS writes the rollback line; fde log drill kill-switch the kill switch line)'
 function drillClearlyDone(line) {
-  const t = String(line || '').replace(/\*\*|__|`/g, '').trim()
+  // A trailing [source: ...] tag (a delivery log entry) is evidence, not text.
+  const t = String(line || '').replace(/\*\*|__|`/g, '').trim().replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
   // Anchored: an optional list marker, then an optional label that ends in a
   // colon, dash or comma, or a bare subject ("Kill switch rehearsed by ..."),
   // then the standard line to the end.
