@@ -2093,3 +2093,42 @@ test('doctor gives a hint, not an error, when one name extends another', t => {
   assert.doesNotMatch(out.stdout, /\d+\. .*identity cluster/)
   assert.match(out.stdout, /hint: "ysolde marchetti \/ ysolde marchetti-rao"/)
 })
+
+test('a verdict takes its date from the run heading, not from dates in its text', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-01\n${STD_SHIP}\n## Run 2026-12-05\n- **Verdict:** NO-SHIP (same failure as the 2025-03-01 incident)\n`)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /latest eval verdict in evals\.md is NO-SHIP/)
+})
+
+test('ship reads verdicts from evals.md and delivery.md together', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-01\n${STD_SHIP}`)
+  fs.appendFileSync(path.join(f.eng, 'delivery.md'), '\n## Eval receipt 2026-12-05\n\n- **Verdict:** NO-SHIP\n')
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /latest eval verdict in delivery\.md is NO-SHIP/)
+})
+
+test('a same-day kill switch or rollback pass and fail blocks close', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: FAIL on 2026-12-10\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Kill switch: rehearsed by Mei Chen on 2026-12-10: PASS\n')
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Kill switch\n\n- Kill switch drill FAILED on 2026-12-10\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n')
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Mei Chen on 2026-12-10: PASS\n- Rollback drill FAILED on 2026-12-10\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /kill switch or rollback drill line/)
+})
+
+test('fde log delivery writes a return to an earlier result for the same slice', t => {
+  const f = fixture(t)
+  const a = 'Alert | risk-mitigation | alert in 15m | alert in 8m | pending | PR#42 | revert rule'
+  const b = 'Alert | risk-mitigation | alert in 15m | alert in 12m | pending | PR#43 | revert rule'
+  for (const row of [a, b, a]) assert.equal(f.run(['log', 'delivery', row]).status, 0)
+  assert.equal((f.read('delivery.md').match(/\| Alert \| risk-mitigation/g) || []).length, 3)
+  assert.match(f.run(['log', 'delivery', a]).stdout, /already logged/)
+  assert.equal((f.read('delivery.md').match(/\| Alert \| risk-mitigation/g) || []).length, 3)
+})

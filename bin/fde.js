@@ -1065,9 +1065,21 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
         row = render(out)
       }
     }
-    // The same row twice is one fact logged twice: keep the first, write nothing.
-    const cellsOf = r => String(r).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase()).join('|')
-    if (target && target.body.some(l => /^\|/.test(l.trim()) && cellsOf(l) === cellsOf(row))) { duplicate = true; return }
+    // A row equal to the current latest row for its slice and bucket is one
+    // fact logged twice: write nothing. A return to an earlier result, after a
+    // different row for that slice, is a new measurement and is written.
+    const cellList = r => String(r).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
+    if (target) {
+      const body = target.body.map(l => l.trim())
+      const dataRows = body.filter((l, i) => /^\|/.test(l) && !isTableSep(l) && !isTableSep(body[i + 1] || '')).map(cellList)
+      const at = rx => (headers ? colIndex(headers, rx) : -1)
+      const si = headers ? at(/slice/i) : 1, bi = headers ? at(/bucket/i) : 2, di = headers ? at(/^date$/i) : 0
+      const mine = cellList(row)
+      const same = dataRows.filter(c => (si === -1 || c[si] === mine[si]) && (bi === -1 || c[bi] === mine[bi]))
+      const dated = di !== -1 && same.every(c => isIsoDate(c[di] || ''))
+      const latest = same.length ? (dated ? same.reduce((best, c) => (c[di] >= best[di] ? c : best)) : same[same.length - 1]) : null
+      if (latest && latest.join('|') === mine.join('|')) { duplicate = true; return }
+    }
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
@@ -4402,8 +4414,9 @@ function closeRecordChecks(eng) {
       else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
     }
     endReport()
+    // A pass and a fail on the same day, in any file, is unclear: the fail wins.
     const ordered = ksEvents.every(e => e.date)
-      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pos - b.pos)
+      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
       : [...ksEvents].sort((a, b) => a.pos - b.pos)
     const latestKs = ordered.length ? ordered[ordered.length - 1] : null
     const ksPassed = Boolean(latestKs && latestKs.pass)
@@ -4967,11 +4980,11 @@ function workspaceAIHit(eng) {
 // value: SHIP, NO-SHIP ("NO SHIP", "NOSHIP", "DO NOT SHIP" too) or OTHER for
 // any other word. The run date is the date in the nearest heading above.
 function evalVerdicts(eng) {
-  const own = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md')
-  if (own.length) return own
-  // No verdict in evals.md: the Eval and Ship receipts sections of delivery.md
-  // are read the same way, and pass only on the same standard lines.
-  return evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')
+  // Both sources are read together: a newer NO-SHIP in the Eval or Ship
+  // receipts sections of delivery.md blocks a SHIP in evals.md, and the other
+  // way round. delivery.md verdicts pass only on the same standard lines.
+  return [...evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md'), ...evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')]
+    .map((v, i) => ({ ...v, order: i }))
 }
 function deliveryEvalSections(eng) {
   const out = []
@@ -5050,7 +5063,9 @@ function evalVerdictsIn(e, where) {
         word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 5).join(' ')), 40),
         line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70),
         conditional: value === 'OTHER' && /^ship\b/i.test(raw),
-        date: parseAnyDate(line) || (heading ? heading.date : ''),
+        // The run heading dates the verdict; a date on the verdict line counts
+        // only when the heading has none. Dates in other prose never count.
+        date: (heading && heading.date) || parseAnyDate(line),
         heading,
       })
     }
