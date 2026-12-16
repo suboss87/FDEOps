@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.10.2 - 2026-12-16
+
+- debrief skips a value row that repeats an earlier row while a newer row is current, and prints a REPLAY WARNING. `--allow-replay` keeps it as history next to the row it repeats, so it never becomes current.
+- A dated critical-count entry uses its own date. It blocks ship when it is not provably older than the latest SHIP.
+- Close needs a passed, dated rollback drill when a rollback procedure is on record or ship was logged. The refusal quotes the line and names `fde log drill rollback`. Close also reads drills that are recorded in delivery.md.
+- Refusals quote the line that blocks. A repeat `log phase close` runs the checks again. `doctor --ready` warns about an overdue next action, and `fde log eval` refuses a zero threshold.
+
 ## 5.10.1 - 2026-12-16
 
 - Every reader takes the latest value row for each slice and bucket by its row date. When an incoming row is older than the current row, debrief warns and keeps it as history.
