@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.10.4 - 2026-12-16
+
+- Undated input never moves the current trust signal. An undated debrief or `log person` signal is kept as history when a dated current signal exists, and the CLI asks you to pass `--date`.
+- Close reads drill lines under every handoff heading that the skills name: Recovery, Deploy and recover, Drill log, Operating guide and Known failure modes.
+- A replay or a late `next:` never moves or restores the current next action.
+- A meeting date from a `<private>` block never appears in any output or proposal file.
+- doctor accepts "N of M" and percent pass rules. Critical-fail refusals quote the line. `log delivery` names a replaced accepted row. A bare file name is not a source, and `status --all` lists the current rows first.
+
 ## 5.10.3 - 2026-12-16
 
 - Undated debrief or ingest input never moves the current value row. An incoming row is kept as history before a dated current row, and the CLI asks you to pass `--date`. A same-day rerun with `--date` then becomes current. When the row cannot be placed, it is skipped.
