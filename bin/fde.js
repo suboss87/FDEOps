@@ -4255,7 +4255,7 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
     issues.push(p.kind === 'future'
       ? `phase is ${phase} but an eval run in ${p.v.where} is dated ${p.v.date} ("${p.v.line}") - eval run dated in the future; record the run on the day it ran, or pass --force`
       : p.kind === 'critical'
-      ? `phase is ${phase} but "${p.v.line}" in ${p.v.where} shows ${p.v.n} critical fail(s) in an eval run that is not provably older than the SHIP verdict - fix and re-run the eval (fde log eval records it), or pass --force`
+      ? `phase is ${phase} but "${p.v.line}" in ${p.v.where} shows ${p.v.n === null ? 'an unreadable count of' : p.v.n} critical fail(s) in an eval run that is not provably older than the SHIP verdict - fix and re-run the eval (fde log eval records it), or pass --force`
       : `phase is ${phase} but the eval verdict "${p.v.line}" in ${p.v.where} is not provably older than the SHIP verdict - give both runs a dated heading (YYYY-MM-DD) so the order is clear, or remove the stale verdict, or pass --force`)
   }
   if (evalState && evalState.problems.length) {
@@ -5060,15 +5060,86 @@ function parseAnyDate(text) {
 }
 const ANY_DATE_RE = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b/gi
 
-// Every verdict line, in any format: "**Verdict:** SHIP", "Verdict: SHIP",
-// "| Verdict | SHIP |", a Verdict column in a table, a list item. The value is
-// SHIP only when it is exactly SHIP (a date may follow); NO SHIP, NOSHIP and
-// DO NOT SHIP are NO-SHIP; anything else, such as "SHIP with conditions", is
-// OTHER. The run date is a date on the line, else the date in the heading above.
-// prose(heading) says whether "do not ship" prose counts under that heading.
-// "Critical fails: N" lines are returned too, as out.criticals.
+// One tokenizer for every eval record. A line, or each cell of a table row,
+// goes through the same two matchers: a verdict label and a critical-fail
+// label, each followed by a colon, an equals sign or a dash. A label may carry
+// a note: "Critical fails (must be 0): 2". "| Verdict | NO-SHIP |", a Verdict
+// or Critical fails column, and "| Verdict - NO-SHIP |" all read the same.
+//
+// The date of an entry is its own date first: a date that opens the line or
+// its log-entry prefix ("- [2026-12-15] ..."), a run date in the prefix ("Run
+// 2026-12-15: Verdict ..."), a date right after the value ("NO-SHIP on
+// 2026-12-15"), or a date cell in a table row. Only then the nearest heading
+// date. A date inside explanatory text never counts.
 const DO_NOT_SHIP_RE = /\b(?:do\s+not|don'?t|must\s+not|should\s+not|cannot|can'?t)\s+ship\b/i
 const EVAL_WRITER_RE = /\(fde log eval, run (\d+)\)/i
+const EVAL_LABEL_SEP = '\\s*(?:\\([^)]*\\)\\s*)?(?:[:=]|[-\\u2013\\u2014](?=\\s))\\s*'
+const VERDICT_LABEL_RE = new RegExp(`(?:^|[\\s(|])verdict${EVAL_LABEL_SEP}(.*)$`, 'i')
+const CRITICAL_LABEL_RE = new RegExp(`(?:^|[\\s(|])critical fails?${EVAL_LABEL_SEP}(.*)$`, 'i')
+const DATE_SRC = ANY_DATE_RE.source
+const LEADING_DATE_RE = new RegExp(`^(?:(?:[-*+]|\\d+[.)])\\s+)?[\\s[(*_]*(${DATE_SRC})`, 'i')
+const PREFIX_RUN_DATE_RE = new RegExp(`\\b(?:run|rerun|re-run|eval|evaluated|dated|on)\\s*:?\\s*(${DATE_SRC})\\s*[\\])]?[\\s,;:.\\-\\u2013\\u2014]*$`, 'i')
+const VALUE_DATE_RE = new RegExp(`^\\s*[,;(\\-\\u2013\\u2014]?\\s*(?:on\\s+|dated\\s+|run\\s+)?(${DATE_SRC})\\s*\\)?\\s*\\.?\\s*$`, 'i')
+const plainEvalText = s => String(s || '').replace(/\*\*|__|`/g, '').trim()
+
+// The critical-fail count, for the gate and the receipt reader alike.
+// Returns null when the text has no label; else { n, strict, empty, prefix }.
+// strict: the value is a whole number alone (a trailing note is allowed).
+function parseCriticalCount(text) {
+  const t = plainEvalText(text)
+  const m = t.match(CRITICAL_LABEL_RE)
+  if (!m) return null
+  const value = m[1].trim()
+  const strict = value.match(/^(\d+)\s*(?:\([^)]*\))?\s*\.?$/)
+  const first = (value.match(/^[\w]+/) || [''])[0]
+  return { n: strict ? Number(strict[1]) : (first ? readCount(first) : null), strict: Boolean(strict), empty: !value, prefix: t.slice(0, m.index), value }
+}
+
+// The segments of one line: the line itself, or one per table cell.
+function evalSegments(line, nextLine, table) {
+  const t = line.trim()
+  if (!/^\|/.test(t)) return { segments: [t], rowDate: '', table: null }
+  if (isTableSep(t)) return { segments: [], rowDate: '', table, skip: true }
+  const cells = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => plainEvalText(c))
+  if (/^\|/.test((nextLine || '').trim()) && isTableSep((nextLine || '').trim())) {
+    const col = rx => cells.findIndex(c => rx.test(c))
+    return { segments: [], rowDate: '', table: { verdict: col(/^verdict$/i), critical: col(/^critical fails?(?:\s*\([^)]*\))?$/i), date: col(/^date$/i) }, skip: true }
+  }
+  const segments = []
+  let rowDate = ''
+  cells.forEach((c, j) => {
+    if (table && j === table.verdict) { if (c) segments.push(`Verdict: ${c}`); return }
+    if (table && j === table.critical) { if (c) segments.push(`Critical fails: ${c}`); return }
+    if (!rowDate && c && parseAnyDate(c) && !c.replace(ANY_DATE_RE, '').replace(/[\s[\]()]/g, '')) rowDate = parseAnyDate(c)
+    const label = c.match(/^(verdict|critical fails?)(?:\s*\([^)]*\))?\s*:?$/i)
+    if (label) {
+      const value = cells.slice(j + 1).find(Boolean) || ''
+      segments.push(`${label[1]}: ${value}`)
+      return
+    }
+    if (!(cells[j - 1] || '').match(/^(verdict|critical fails?)(?:\s*\([^)]*\))?\s*:?$/i)) segments.push(c)
+  })
+  return { segments, rowDate, table }
+}
+
+// The entry's own date: see the comment at the top.
+function entryOwnDate(prefix, after, rowDate) {
+  if (rowDate) return rowDate
+  const lead = prefix.match(LEADING_DATE_RE)
+  if (lead) return parseAnyDate(lead[1])
+  const run = prefix.match(PREFIX_RUN_DATE_RE)
+  if (run) return parseAnyDate(run[1])
+  const tail = String(after || '').match(VALUE_DATE_RE)
+  return tail ? parseAnyDate(tail[1]) : ''
+}
+
+function classifyVerdict(raw) {
+  const bare = raw.replace(ANY_DATE_RE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+[-\u2013\u2014,;:]+\s*$|^\s*[-\u2013\u2014,;:]+\s+/g, ' ').replace(/[\s.!,;:\-\u2013\u2014]+$/g, '').replace(/^on\s*$|\s+on$/i, '').trim()
+  return /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP' : /^ship$/i.test(bare) ? 'SHIP' : 'OTHER'
+}
+
+// prose(heading) says whether "do not ship" prose counts under that heading.
+// "Critical fails: N" entries are returned too, as out.criticals.
 function evalVerdictsIn(e, where, prose = () => false) {
   const lines = e.split('\n')
   const out = []
@@ -5082,52 +5153,37 @@ function evalVerdictsIn(e, where, prose = () => false) {
       const w = t.match(EVAL_WRITER_RE)
       heading = { at: pos, date: parseAnyDate(t), text: t, writerRun: w ? Number(w[1]) : 0 }
     }
-    const crit = t.replace(/\*\*|__|`/g, '').match(/(?:^|[\s|(])critical fails?\s*(?:[:=]|[-\u2013\u2014](?=\s))\s*(\w+)/i)
-    if (crit) {
-      const n = readCount(crit[1])
-      if (n !== null && n > 0) criticals.push({ at: pos, n, line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70), date: (heading && heading.date) || parseAnyDate(line), where })
-    }
-    const values = []
-    if (/^\|/.test(t)) {
-      const cells = t.replace(/^\||\|$/g, '').split('|').map(c => c.replace(/\*\*|__|`/g, '').trim())
-      if (isTableSep(t)) { pos += line.length + 1; continue }
-      if (/^\|/.test((lines[i + 1] || '').trim()) && isTableSep((lines[i + 1] || '').trim())) {
-        // A header row: remember the Verdict column for the rows below.
-        table = { col: cells.findIndex(c => /^verdict$/i.test(c)) }
-        pos += line.length + 1
-        continue
+    const seg = evalSegments(line, lines[i + 1], /^\|/.test(t) ? table : null)
+    table = seg.table
+    const shown = clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70)
+    const headDate = heading ? heading.date : ''
+    let any = false
+    for (const s of seg.segments) {
+      const c = parseCriticalCount(s)
+      if (c && !c.empty && (c.n === null || c.n > 0)) {
+        any = true
+        criticals.push({ at: pos, n: c.n, line: shown, date: entryOwnDate(c.prefix, c.value.replace(/^\w+/, ''), seg.rowDate) || headDate, where })
       }
-      if (table && table.col !== -1 && cells[table.col] !== undefined) values.push(cells[table.col])
-      const k = cells.findIndex((c, j) => /^verdict:?$/i.test(c) && (!table || j !== table.col))
-      if (k !== -1) values.push(cells.slice(k + 1).find(Boolean) || '')
-      for (const c of cells) {
-        const m = c.match(/^verdict\s*[:=]\s*(.+)$/i)
-        if (m) values.push(m[1])
-      }
-    } else {
-      table = null
-      // A colon, an equals sign or a dash after the label: "**Verdict** - NO-SHIP".
-      const m = t.match(/(?:^|[\s(*_])(?:\*\*|__)?verdict(?:\*\*|__)?\s*(?:\*\*|__)?\s*(?:[:=]|[-\u2013\u2014](?=\s))\s*(?:\*\*|__)?\s*(.*)$/i)
-      if (m) values.push(m[1])
-      else if (DO_NOT_SHIP_RE.test(t) && prose(heading ? heading.text : '')) values.push({ prose: (t.match(DO_NOT_SHIP_RE) || [''])[0] })
-    }
-    for (const v of values) {
-      const isProse = typeof v === 'object'
-      const raw = String(isProse ? v.prose : v).replace(/\*\*|__|`/g, '').trim()
+      const plain = plainEvalText(s)
+      const m = plain.match(VERDICT_LABEL_RE)
+      if (!m) continue
+      const raw = m[1].trim()
       if (!raw) continue
-      const bare = raw.replace(ANY_DATE_RE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+[-\u2013\u2014,;:]+\s*$|^\s*[-\u2013\u2014,;:]+\s+/g, ' ').replace(/[\s.!,;:\-\u2013\u2014]+$/g, '').trim()
-      const value = /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP'
-        : /^ship$/i.test(bare) ? 'SHIP' : 'OTHER'
+      any = true
+      const value = classifyVerdict(raw)
+      const head = raw.match(/^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship|ship)\b/i)
       found.push({
-        at: pos, value: isProse ? 'NO-SHIP' : value, prose: isProse,
+        at: pos, value, prose: false,
         word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 5).join(' ')), 40),
-        line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70),
+        line: shown,
         conditional: value === 'OTHER' && /^ship\b/i.test(raw),
-        // The run heading dates the verdict; a date on the verdict line counts
-        // only when the heading has none. Dates in other prose never count.
-        date: (heading && heading.date) || parseAnyDate(line),
+        date: entryOwnDate(plain.slice(0, m.index), head ? raw.slice(head[0].length) : '', seg.rowDate) || headDate,
         heading,
       })
+    }
+    if (!any && !/^\|/.test(t) && DO_NOT_SHIP_RE.test(t) && prose(heading ? heading.text : '')) {
+      const said = (t.match(DO_NOT_SHIP_RE) || [''])[0]
+      found.push({ at: pos, value: 'NO-SHIP', prose: true, word: said, line: shown, conditional: false, date: entryOwnDate(t, '', '') || headDate, heading })
     }
     pos += line.length + 1
   }
@@ -5210,10 +5266,11 @@ function standardReceiptBlockers(receipt) {
   let bad = false
   for (const raw of String(receipt || '').split('\n')) {
     const t = raw.replace(/\*\*|__|`/g, '').trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-    if (/^critical fails\s*:/i.test(t)) {
-      // A trailing note is allowed: "Critical fails: 0 (must be 0)".
-      const m = t.match(/^critical fails\s*:\s*(\d+)\s*(?:\([^)]*\))?\s*$/i)
-      if (m) crit.push(Number(m[1])); else bad = true
+    // The same parser the gate uses. A note is allowed on the label or after
+    // the number: "Critical fails (must be 0): 0", "Critical fails: 0 (must be 0)".
+    const c = parseCriticalCount(t)
+    if (c && !c.prefix.trim()) {
+      if (c.strict) crit.push(c.n); else bad = true
       continue
     }
     if (/^golden\s*:/i.test(t)) {

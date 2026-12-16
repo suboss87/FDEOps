@@ -2232,3 +2232,61 @@ test('a same-day rerun from fde log eval wins over the run above it', t => {
   fs.appendFileSync(path.join(f.eng, 'evals.md'), '\n## Eval run 2026-12-10\n- **Verdict:** NO-SHIP\n')
   assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
 })
+
+// One tokenizer: every verdict form, in every container, reads the same.
+test('a newer NO-SHIP after an older SHIP refuses in every form and every container', t => {
+  const f = fixture(t)
+  const deliveryTemplate = f.read('delivery.md')
+  const lineForms = ['Verdict: NO-SHIP', 'Verdict - NO-SHIP', '**Verdict:** NO-SHIP', '**Verdict** - NO-SHIP', '- Verdict: NO-SHIP', '- **Verdict:** NO-SHIP']
+  const tableForms = [
+    ['| Verdict | NO-SHIP |', '| 2026-12-15 | Verdict | NO-SHIP |'],
+    ['| Verdict - NO-SHIP |', '| 2026-12-15 | Verdict - NO-SHIP |'],
+    ['| Run | Verdict |\n|---|---|\n| rerun | NO-SHIP |', '| Date | Verdict |\n|---|---|\n| 2026-12-15 | NO-SHIP |'],
+  ]
+  const older = `## Run 2026-12-10\n${STD_SHIP}`
+  const check = (label, prepare) => {
+    fs.writeFileSync(path.join(f.eng, 'delivery.md'), deliveryTemplate)
+    evalsWith(f, older)
+    prepare()
+    const out = f.run(['log', 'phase', 'ship'])
+    assert.equal(out.status, 1, `${label}: ${out.stdout}${out.stderr}`)
+    assert.match(out.stderr, /NO-SHIP/, label)
+  }
+  const forms = [...lineForms, ...tableForms.map(([plain]) => plain), '- [2026-12-15] [@fde] Eval rerun Verdict: NO-SHIP']
+  for (const form of forms) {
+    check(`evals.md: ${form}`, () => evalsWith(f, `${older}\n## Run 2026-12-15\n\n${form}\n`))
+    check(`delivery.md section: ${form}`, () => fs.appendFileSync(path.join(f.eng, 'delivery.md'), `\n## Eval receipt 2026-12-15\n\n${form}\n`))
+  }
+  for (const form of lineForms) {
+    check(`delivery log: ${form}`, () => assert.equal(f.run(['log', 'delivery', `Eval rerun ${form.replace(/^- /, '')} [source: eval log, 2026-12-15]`]).status, 0))
+  }
+  for (const [, dated] of tableForms) {
+    check(`delivery log table: ${dated}`, () => fs.appendFileSync(path.join(f.eng, 'delivery.md'), `\n## Shipped\n\n${dated}\n`))
+  }
+})
+
+test('an entry date wins over the heading date; prose dates never count', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Log 2026-12-15\n- 2026-12-01: Verdict: NO-SHIP\n`)
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.equal(f.run(['log', 'phase', 'discover']).status, 0)
+  evalsWith(f, `## Log 2026-12-01\n- [2026-12-15] Verdict: NO-SHIP\n\n## Run 2026-12-10\n${STD_SHIP}`)
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Run 2026-12-15\n- Verdict: NO-SHIP (as in the 2025-03-01 incident)\n`)
+  assert.equal(f.run(['log', 'phase', 'ship']).status, 1)
+})
+
+test('one critical-count parser: a noted label reads in the receipt and blocks in a newer run', t => {
+  const f = fixture(t)
+  evalsWith(f, '## Run 2026-12-10\n- Critical fails (must be 0): 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP\n')
+  const ok = f.run(['log', 'phase', 'ship'])
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.equal(f.run(['log', 'phase', 'discover']).status, 0)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Run 2026-12-15\n- Critical fails (must be 0): 2\n`)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /shows 2 critical fail\(s\)/)
+  evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Run 2026-12-15\n\n| Case set | Critical fails |\n|---|---|\n| golden | 3 |\n`)
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /shows 3 critical fail\(s\)/)
+})
