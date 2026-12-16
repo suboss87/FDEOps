@@ -1010,7 +1010,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
-  let row
+  let row, duplicate = false
   withFileLock(p, () => {
     let md = readEng(eng, 'delivery.md')
     if (!md) md = '# Delivery log\n\n## Value ledger\n\n'
@@ -1065,6 +1065,21 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
         row = render(out)
       }
     }
+    // A row equal to the current latest row for its slice and bucket is one
+    // fact logged twice: write nothing. A return to an earlier result, after a
+    // different row for that slice, is a new measurement and is written.
+    const cellList = r => String(r).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
+    if (target) {
+      const body = target.body.map(l => l.trim())
+      const dataRows = body.filter((l, i) => /^\|/.test(l) && !isTableSep(l) && !isTableSep(body[i + 1] || '')).map(cellList)
+      const at = rx => (headers ? colIndex(headers, rx) : -1)
+      const si = headers ? at(/slice/i) : 1, bi = headers ? at(/bucket/i) : 2, di = headers ? at(/^date$/i) : 0
+      const mine = cellList(row)
+      const same = dataRows.filter(c => (si === -1 || c[si] === mine[si]) && (bi === -1 || c[bi] === mine[bi]))
+      const dated = di !== -1 && same.every(c => isIsoDate(c[di] || ''))
+      const latest = same.length ? (dated ? same.reduce((best, c) => (c[di] >= best[di] ? c : best)) : same[same.length - 1]) : null
+      if (latest && latest.join('|') === mine.join('|')) { duplicate = true; return }
+    }
     if (!target) {
       md = appendUnderSection(md, 'Value ledger', `${VALUE_LEDGER_HEADER}\n${VALUE_LEDGER_RULE}\n${row}`)
     } else if (target.lastTable !== -1) {
@@ -1078,8 +1093,10 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     }
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
+  if (duplicate) return { duplicate: true, row }
   if (deliverySnaps) recordLastWrite(eng, 'delivery.md', deliverySnaps, row)
   if (!skipCommit) commitMemory(eng, 'log delivery', { files: ['delivery.md'] })
+  return { duplicate: false, row }
 }
 
 function retireOpenRisks(eng, needle, { reason = '', owner = '' } = {}) {
@@ -1800,7 +1817,7 @@ function cmdLogUndo({ skip = false } = {}) {
       }
       if (meta.files && typeof meta.files === 'object') {
         const entries = Object.entries(meta.files)
-        if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
+        if (!entries.length || entries.some(([file]) => !DEBRIEF_UNDO_FILES.includes(file) && !RECEIPT_UNDO_FILES.includes(file))) throw new Error('corrupt .last-write - cannot undo')
         // Check and restore under every file's lock, so no write lands between them.
         const lockAll = (i, fn) => i >= entries.length ? fn()
           : withFileLock(path.join(eng, entries[i][0]), () => lockAll(i + 1, fn), { soft: true })
@@ -1908,7 +1925,7 @@ function cmdLog(args) {
   const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
   if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
-  if (onDate !== null && !['accept', 'decision', 'contact', 'person'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|person'); process.exit(1) }
+  if (onDate !== null && !['accept', 'decision', 'contact', 'person', 'eval', 'drill'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|person|eval|drill'); process.exit(1) }
   // Same rule as debrief --date: a real date, not in the future.
   if (onDate !== null && (!isIsoDate(onDate) || onDate > new Date().toISOString().slice(0, 10))) {
     console.error(`usage: fde log ${type} ... --date YYYY-MM-DD (the date it happened: a real date, not in the future)`)
@@ -1929,6 +1946,16 @@ function cmdLog(args) {
     else logPerson(eng, text, onDate)
     return
   }
+  // Writers for the receipts the gates read, so no agent hand-writes them.
+  if (type === 'eval') {
+    logEval(eng, { verdict: takeOpt('--verdict'), golden: takeOpt('--golden'), threshold: takeOpt('--threshold'), critical: takeOpt('--critical'), date: onDate, rest: args.slice(1) })
+    return
+  }
+  if (type === 'drill') {
+    const by = takeOpt('--by'), result = takeOpt('--result')
+    logDrill(eng, { kind: args[1], by, result, date: onDate, rest: args.slice(2) })
+    return
+  }
 
   // fde log phase <land|discover|plan|ship|outcome|close> - advances portfolio phase (prove → outcome)
   if (type === 'phase') {
@@ -1947,7 +1974,7 @@ function cmdLog(args) {
     // Entering close: the close checks doctor runs for phase close must pass.
     // Entering ship: a NO-SHIP verdict, or AI in scope with no eval receipt, blocks (the close checks).
     const closing = phase === 'close' && current !== 'close' ? phaseGateIssues(eng, 'close')
-      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format|no eval verdict|, not SHIP/.test(i)) : []
+      : phase === 'ship' && current !== 'ship' ? phaseGateIssues(eng, 'ship').filter(i => /NO-SHIP|no eval receipt|the eval receipt shows|cannot read the critical-fail count|not in the standard format|no eval verdict|, not SHIP|not provably older|eval run dated in the future/.test(i)) : []
     if (phase === 'close' && current !== 'close') for (const h of closeRecordChecks(eng).hints) console.log(`  note: ${h}`)
     if ((blocking.length || closing.length) && !force) {
       const parts = []
@@ -1970,7 +1997,7 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact|person)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes" [--date YYYY-MM-DD]\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact|person)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes" [--date YYYY-MM-DD]\n       fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]\n       fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date YYYY-MM-DD]\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -1998,7 +2025,10 @@ function cmdLog(args) {
   if (type === 'delivery' && text.includes('|')) {
     let cells
     try { cells = deliveryCells(text) } catch (error) { console.error(error.message); process.exitCode = 1; return }
-    appendValueLedgerRow(eng, cells)
+    if (appendValueLedgerRow(eng, cells).duplicate) {
+      console.log('already logged: the value ledger in delivery.md has this exact row - nothing written')
+      return
+    }
     const hash = memoryHead(eng)
     console.log(`logged → delivery.md (value ledger)${hash ? ` @${hash}` : ''}`)
     return
@@ -2021,6 +2051,69 @@ function cmdLog(args) {
   if (type === 'contact' && !signal) {
     console.log('  note: no --signal, so trust is unchanged - prep and status show people who carry a signal.')
   }
+}
+
+// fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]
+// Appends a dated run block to evals.md in the standard receipt format. The
+// verdict is checked against the numbers: SHIP is refused when critical fails
+// are above 0 or the golden score misses the bar.
+const EVAL_USAGE = 'usage: fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]   (X: 90% | 18/20 | 0.9 | 18)'
+function logEval(eng, { verdict, golden, threshold, critical, date, rest }) {
+  const fail = why => { console.error(`${EVAL_USAGE}\n${why}`); process.exit(1) }
+  if (rest.length) fail(`unexpected argument: ${rest[0]}`)
+  const v = String(verdict || '').toUpperCase().replace(/\s+/g, '-')
+  if (!['SHIP', 'NO-SHIP'].includes(v)) fail('--verdict must be SHIP or NO-SHIP')
+  const g = String(golden || '').match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/)
+  if (!g || Number(g[2]) === 0 || Number(g[1]) > Number(g[2])) fail('--golden must be P/T with P <= T, such as 19/20')
+  if (!/^\d+$/.test(String(critical || ''))) fail('--critical must be a whole number, such as 0')
+  const th = String(threshold || '').replace(/\s+/g, '')
+  if (!/^\d+(?:\.\d+)?(?:%|\/\d+)?$/.test(th)) fail('--threshold must be a percent (90%), a fraction (18/20 or 0.9) or a count (18)')
+  const day = date || new Date().toISOString().slice(0, 10)
+  const lines = [`- Critical fails: ${Number(critical)}`, `- Golden: ${g[1]}/${g[2]} (threshold: ${th})`]
+  // The same reader the gate uses decides whether the numbers pass.
+  const blockers = standardReceiptBlockers(lines.join('\n'))
+  if (blockers.includes('nonstandard')) fail(`the threshold ${th} does not fit ${g[1]}/${g[2]}`)
+  if (v === 'SHIP' && blockers.length) {
+    console.error(`refused: --verdict SHIP but the numbers say NO-SHIP (${blockers.join('; ')}). Fix and re-run the eval, or log --verdict NO-SHIP.`)
+    process.exit(1)
+  }
+  ensureMemoryGit(eng)
+  const p = path.join(eng, 'evals.md')
+  const snaps = snapshotFiles(eng, ['evals.md'])
+  const block = `## Eval run ${day}\n\n${lines.join('\n')}\n- **Verdict:** ${v}\n`
+  withFileLock(p, () => {
+    const md = readEng(eng, 'evals.md') || '# Evals\n'
+    atomicWriteFile(p, `${md.replace(/\n*$/, '\n')}\n${block}`)
+  })
+  recordLastWrite(eng, 'evals.md', snaps)
+  const hash = commitMemory(eng, 'log eval', { files: ['evals.md'] })
+  console.log(`logged \u2192 evals.md: eval run ${day}, ${v} (golden ${g[1]}/${g[2]}, threshold ${th}, critical fails ${Number(critical)})${hash ? ` @${hash}` : ''}`)
+}
+
+// fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]
+// Writes the standard drill line under ## Drill log in runbook.md.
+const DRILL_USAGE = 'usage: fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date YYYY-MM-DD]'
+function logDrill(eng, { kind, by, result, date, rest }) {
+  const fail = why => { console.error(`${DRILL_USAGE}\n${why}`); process.exit(1) }
+  if (rest.length) fail(`unexpected argument: ${rest[0]}`)
+  const subject = { rollback: 'Rollback', 'roll-back': 'Rollback', 'kill-switch': 'Kill switch', killswitch: 'Kill switch' }[String(kind || '').toLowerCase()]
+  if (!subject) fail('name the drill: rollback or kill-switch')
+  const name = stripControlChars(String(by || '')).replace(/\s+/g, ' ').trim()
+  if (!name || /[[\]|<>]/.test(name) || hasPrivateTag(name)) fail('--by needs the name of who rehearsed it (no brackets, pipes or tags)')
+  const res = String(result || '').toUpperCase()
+  if (!['PASS', 'FAIL'].includes(res)) fail('--result must be PASS or FAIL')
+  const day = date || new Date().toISOString().slice(0, 10)
+  ensureMemoryGit(eng)
+  const p = path.join(eng, 'runbook.md')
+  const snaps = snapshotFiles(eng, ['runbook.md'])
+  const entry = `- ${subject}: rehearsed by ${name} on ${day}: ${res}`
+  withFileLock(p, () => {
+    const md = readEng(eng, 'runbook.md') || '# Runbook\n'
+    atomicWriteFile(p, appendUnderSection(md, 'Drill log', entry).replace(/\n*$/, '\n'))
+  })
+  recordLastWrite(eng, 'runbook.md', snaps)
+  const hash = commitMemory(eng, 'log drill', { files: ['runbook.md'] })
+  console.log(`logged \u2192 runbook.md ## Drill log: ${masking.mask(entry.slice(2))}${hash ? ` @${hash}` : ''}`)
 }
 
 // fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...] [--date YYYY-MM-DD]
@@ -2585,8 +2678,18 @@ function proposedSigner(body) {
 
 // One screen a human can confirm in two minutes. The file-by-file routing
 // still prints after this - agents edit prefixes; people read this.
-function printDebriefReview(text, eng) {
+// The ledger rows on record, keyed the way a replay compares them: same date,
+// slice, bucket and text.
+const ledgerRowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim().toLowerCase()).join('|')
+function recordedLedgerKeys(eng) {
+  return new Set(parseValueLedger(eng).rows.map(r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])))
+}
+function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false } = {}) {
   text = masking.restore(text)
+  // A ledger row already on record is skipped on apply, so the review says so.
+  const rowDate = meetingDate || meetingDateFromNotes(text).date || new Date().toISOString().slice(0, 10)
+  const ledgerKeys = eng && !allowReplay ? recordedLedgerKeys(eng) : new Set()
+  const skipped = []
   const repeats = repeatedDebriefStatements(eng, text)
   if (repeats.length) {
     const live = repeats.length - repeats.retired.length
@@ -2612,7 +2715,10 @@ function printDebriefReview(text, eng) {
     } else if (type === 'scope') {
       buckets.scope.push(previewLine(body, 100))
     } else if (type === 'delivery') {
-      buckets.delivery.push(previewLine(body, 100))
+      let replay = false
+      if (body.includes('|')) { try { replay = ledgerKeys.has(ledgerRowKey([rowDate, ...deliveryCells(body)])) } catch (_) {} }
+      if (replay) skipped.push(`${previewLine(body, 100)}  (already in the value ledger)`)
+      else buckets.delivery.push(previewLine(body, 100))
     } else if (type === 'risk') {
       buckets.open.push(previewLine(body, 100))
     } else if (type === 'next') {
@@ -2645,6 +2751,11 @@ function printDebriefReview(text, eng) {
     if (items.length > 5) console.log(`    - ${items.length - 5} more omitted here; review the full proposal before applying.`)
   }
   if (!any) console.log('  (nothing prefixed yet - edit .debrief-propose, then apply)')
+  if (skipped.length) {
+    console.log(`  skipped on apply (already in the record; --allow-replay adds ${skipped.length === 1 ? 'it' : 'them'} again):`)
+    for (const item of skipped.slice(0, 5)) console.log(`    - ${item}`)
+    if (skipped.length > 5) console.log(`    - ${skipped.length - 5} more`)
+  }
   const recorded = eng ? parseValueLedger(eng).rows : []
   const measured = recorded.some(row => row.state !== 'unmeasured')
   const evidenced = recorded.some(row => !row.evidenceMissing)
@@ -2721,6 +2832,8 @@ function readSealedProposal(eng) {
 // After a successful debrief, the undo record holds each changed record file as it was
 // before, plus a hash of what the debrief wrote. Undo restores a file only while it still
 // holds exactly what the debrief wrote, so a later edit is never overwritten.
+// fde log eval and fde log drill write these; undo restores the snapshot.
+const RECEIPT_UNDO_FILES = ['evals.md', 'runbook.md']
 const DEBRIEF_UNDO_FILES = ['decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'success.md', 'context.md', SIGNAL_LEDGER]
 function recordDebriefUndo(eng, snapshots) {
   const files = undoRecordFrom(eng, snapshots, DEBRIEF_UNDO_FILES)
@@ -3225,11 +3338,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // a replay. A new date is a new measurement, even when it returns to an
         // earlier result.
         if (!allowReplay) {
-          const rowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim().toLowerCase()).join('|')
-          if (!knownStatements.has('delivery.md#ledger')) {
-            knownStatements.set('delivery.md#ledger', new Set(parseValueLedger(eng).rows.map(r => rowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback]))))
+          if (!knownStatements.has('delivery.md#ledger')) knownStatements.set('delivery.md#ledger', recordedLedgerKeys(eng))
+          if (knownStatements.get('delivery.md#ledger').has(ledgerRowKey([date, ...cells]))) {
+            repeatedCtx++
+            if (dry) console.log(`\u2192 delivery.md ## Value ledger  skip: ${previewLine(body)} is already in the ledger`)
+            continue
           }
-          if (knownStatements.get('delivery.md#ledger').has(rowKey([date, ...cells]))) { repeatedCtx++; continue }
         }
         if (dry) console.log(`→ delivery.md ## Value ledger  ${previewLine(body)}`)
         else appendValueLedgerRow(eng, cells, { skipCommit: true, date })
@@ -3409,7 +3523,7 @@ function runDebrief(args, eng) {
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')
     printDroppedRetired(dropped, repeats)
-    printDebriefReview(clean, eng)
+    printDebriefReview(clean, eng, { meetingDate, allowReplay })
     console.log('Prefix vocabulary (lines that route): decision:  risk:  delivery:  contact:  next:  signer:')
     console.log('Optional on a decision: [approved: Name YYYY-MM-DD]. Missing means unconfirmed.')
     console.log('Everything else → context.md. Keep the prefixes; the preview gate stays.\n')
@@ -3592,7 +3706,7 @@ function cmdIngest(args) {
     boundedDebriefPreview(eng, () => {
     console.log(`INGEST PROPOSE from ${path.basename(item)} (via:${source})\n`)
     printDroppedRetired(dropped, repeats)
-    printDebriefReview(clean, eng)
+    printDebriefReview(clean, eng, { allowReplay })
     routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks, allowReplay })
     })
     console.log(`\nproposal saved → ${proposePath}`)
@@ -4113,17 +4227,27 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
   }
   // A NO-SHIP verdict blocks by itself: an eval was run, so AI is in scope,
   // whatever words the rest of the record uses.
-  const verdict = (phase === 'close' || phase === 'ship') ? latestEvalVerdictEntry(eng) : null
-  if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
+  const evalState = (phase === 'close' || phase === 'ship') ? evalVerdictState(eng) : null
+  const verdict = evalState ? evalState.latest : null
+  // When the record is unclear, the check refuses: a run dated in the future,
+  // or a verdict that is not SHIP and not provably older than the SHIP.
+  for (const p of evalState ? evalState.problems : []) {
+    issues.push(p.kind === 'future'
+      ? `phase is ${phase} but an eval run in ${p.v.where} is dated ${p.v.date} ("${p.v.line}") - eval run dated in the future; record the run on the day it ran, or pass --force`
+      : `phase is ${phase} but the eval verdict "${p.v.line}" in ${p.v.where} is not provably older than the SHIP verdict - give both runs a dated heading (YYYY-MM-DD) so the order is clear, or remove the stale verdict, or pass --force`)
+  }
+  if (evalState && evalState.problems.length) {
+    // Refused above; the receipt checks below assume a clear SHIP.
+  } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'NO-SHIP') {
     issues.push(
       `phase is ${phase} but the latest eval verdict in ${verdict.where} is NO-SHIP - fix the failing cases and re-run the eval to a SHIP verdict before green ship/close`
     )
   } else if (verdict && verdict.value === 'OTHER') {
     // Fail closed: any verdict word other than SHIP is not a pass.
-    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP - write **Verdict:** SHIP or **Verdict:** NO-SHIP, or pass --force`)
+    issues.push(`phase is ${phase} but the latest eval verdict in ${verdict.where} is "${verdict.word}", not SHIP${verdict.conditional ? ' - a conditional verdict is not a pass' : ''} - write exactly **Verdict:** SHIP or **Verdict:** NO-SHIP (fde log eval writes it), or pass --force`)
   } else if ((phase === 'close' || phase === 'ship') && !verdict && engagementTouchesAI(eng) && fs.existsSync(path.join(eng, 'evals.md'))) {
     // Golden rows or a run date alone are not a receipt: only a verdict line is.
-    issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - add **Verdict:** SHIP or **Verdict:** NO-SHIP with the 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines, or pass --force. ${AI_SCOPE_HINT}`)
+    issues.push(`phase is ${phase} with AI in scope but evals.md has no eval verdict - add **Verdict:** SHIP or **Verdict:** NO-SHIP with the 'Critical fails: N' and 'Golden: P/T (threshold: X)' lines, or pass --force.${aiScopeHint(eng)}`)
   } else if ((phase === 'close' || phase === 'ship') && latestEvalVerdict(eng) === 'SHIP' && evalReceiptBlockers(eng).length) {
     for (const b of evalReceiptBlockers(eng)) {
       issues.push(b === 'nonstandard'
@@ -4137,7 +4261,7 @@ function phaseGateIssues(eng, phase, openRisks = countOpenRisks(eng)) {
       `phase is ${phase} with AI in scope but no eval receipt (evals.md Verdict or delivery Eval / Ship receipts) - required before green ship/close` +
       // init leaves evals.md out on purpose (copy-on-use), so say how to start it.
       (fs.existsSync(path.join(eng, 'evals.md')) ? '' : '; create evals.md in this .fde/ folder from the fdeops templates/.fde/evals.md stub now that AI is in scope') +
-      `. ${AI_SCOPE_HINT}`
+      `.${aiScopeHint(eng)}`
     )
   }
   // close.md: every value bucket in the ledger needs an accepted row, an
@@ -4290,8 +4414,9 @@ function closeRecordChecks(eng) {
       else if (!isKs && !claims && rollbackSubject(l)) plainRollback.push(t)
     }
     endReport()
+    // A pass and a fail on the same day, in any file, is unclear: the fail wins.
     const ordered = ksEvents.every(e => e.date)
-      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pos - b.pos)
+      ? [...ksEvents].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
       : [...ksEvents].sort((a, b) => a.pos - b.pos)
     const latestKs = ordered.length ? ordered[ordered.length - 1] : null
     const ksPassed = Boolean(latestKs && latestKs.pass)
@@ -4300,7 +4425,7 @@ function closeRecordChecks(eng) {
     if (!passedDrill) untested.push(...plainRollback)
     if (untested.length) {
       const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
-      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write \`${DRILL_STANDARD}\` on the line (or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line)`)
+      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) without a passed drill on record (${named}${untested.length > 3 ? '; ...' : ''}) - rehearse it with the receiving team, then write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS; a kill switch needs its own line`)
       if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
     }
   }
@@ -4354,15 +4479,17 @@ function accessClearlyRevoked(text) {
 // an optional label: "Kill switch: rehearsed by Mei Chen on 2026-12-14: PASS".
 // The date must not be in the future. Any other wording is untested.
 const DRILL_STANDARD = 'rehearsed by <name> on <YYYY-MM-DD>: PASS'
+const DRILL_FORMS = '`Kill switch: rehearsed by <name> on <YYYY-MM-DD>: PASS` or `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (fde log drill kill-switch|rollback --by "<name>" --result PASS writes it)'
 function drillClearlyDone(line) {
   const t = String(line || '').replace(/\*\*|__|`/g, '').trim()
   // Anchored: an optional list marker, then an optional label that ends in a
-  // colon, dash or comma, then the standard line to the end.
-  const m = t.match(/^(?:(?:[-*+]|\d+[.)])\s+)?(?:(.*?)\s*[:,\-\u2013\u2014]\s*)?rehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
-  if (!m || !isIsoDate(m[3]) || m[3] > new Date().toISOString().slice(0, 10)) return false
+  // colon, dash or comma, or a bare subject ("Kill switch rehearsed by ..."),
+  // then the standard line to the end.
+  const m = t.match(/^(?:(?:[-*+]|\d+[.)])\s+)?(?:(.*?)\s*[:,\-\u2013\u2014]\s*|((?:kill[- ]?switch|rollback|roll[- ]back|revert)(?:\s+drill)?)\s+)?rehearsed by\s+(\S.*?)\s+on\s+(\d{4}-\d{2}-\d{2})\s*:\s*PASS\s*\|?\s*$/i)
+  if (!m || !isIsoDate(m[4]) || m[4] > new Date().toISOString().slice(0, 10)) return false
   // A negation in front of "rehearsed" is not a pass: "not rehearsed by",
   // "never", "no", "un-rehearsed", "yet to be rehearsed by".
-  const label = m[1] || ''
+  const label = m[1] || m[2] || ''
   if (/\b(?:not|never|no|yet to be|un)\b(?:\s+(?:yet|been|ever|be))*\s*$/i.test(label) || /\b(?:not|never|yet to be)\b/i.test(label)) return false
   return true
 }
@@ -4491,7 +4618,7 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
       issues.push(`duplicate ## ${heading} headings in ${file} - merge into one section; the gates read the last filled one`)
     }
   }
-  const aliases = findAmbiguousStakeholders(eng)
+  const aliases = findAmbiguousStakeholders(eng).filter(c => !c.prefixOnly)
   if (aliases.length) {
     const sample = aliases[0].forms.slice(0, 3).join(' / ')
     issues.push(
@@ -4576,6 +4703,14 @@ function findAmbiguousStakeholders(eng) {
       const fulls = list.map(f => fullOf.get(f) || key)
       if (fulls.some(k => k === key) || new Set(fulls).size < fulls.length) clusters.push({ key, forms: list })
     }
+  }
+  // "Ysolde Marchetti" and "Ysolde Marchetti-Rao": one full name extends the
+  // other. That can be two people (a relative, a married name) or one: a hint
+  // at most, never a doctor error.
+  for (const c of clusters) {
+    const multi = c.forms.every(f => f.split(/\s+/).length >= 2)
+    const sorted = [...c.forms].sort((a, b) => a.length - b.length)
+    c.prefixOnly = multi && sorted.slice(1).every(f => sorted.some(g => g !== f && f.startsWith(g) && /^[-\s]/.test(f.slice(g.length))))
   }
   return clusters
 }
@@ -4783,10 +4918,15 @@ function withoutExcludedScope(md) {
 }
 
 const AI_SCOPE_HINT = "When AI is in scope, write 'AI in scope: yes' in success.md."
+const AI_SCOPE_LINE_RE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?AI in scope\s*:?(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?yes\b/im
+// The hint, unless success.md already says so.
+function aiScopeHint(eng) {
+  return AI_SCOPE_LINE_RE.test(stripTemplateNoise(readClean(eng, 'success.md'))) ? '' : ` ${AI_SCOPE_HINT}`
+}
 // Do not scan terrain.md: its template headers mention LLM and would false-positive every ship.
 function engagementTouchesAI(eng) {
   // An explicit declaration always counts.
-  if (/^\s*(?:[-*+]\s+)?(?:\*\*|__)?AI in scope\s*:?(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?yes\b/im.test(stripTemplateNoise(readClean(eng, 'success.md')))) return true
+  if (AI_SCOPE_LINE_RE.test(stripTemplateNoise(readClean(eng, 'success.md')))) return true
   const trust = readClean(eng, 'trust-profile.md')
   // The ## AI policy section that earn-trust writes is the FDE's own permission to use
   // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
@@ -4840,11 +4980,11 @@ function workspaceAIHit(eng) {
 // value: SHIP, NO-SHIP ("NO SHIP", "NOSHIP", "DO NOT SHIP" too) or OTHER for
 // any other word. The run date is the date in the nearest heading above.
 function evalVerdicts(eng) {
-  const own = evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md')
-  if (own.length) return own
-  // No verdict in evals.md: the Eval and Ship receipts sections of delivery.md
-  // are read the same way, and pass only on the same standard lines.
-  return evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')
+  // Both sources are read together: a newer NO-SHIP in the Eval or Ship
+  // receipts sections of delivery.md blocks a SHIP in evals.md, and the other
+  // way round. delivery.md verdicts pass only on the same standard lines.
+  return [...evalVerdictsIn(stripTemplateNoise(readClean(eng, 'evals.md')), 'evals.md'), ...evalVerdictsIn(deliveryEvalSections(eng), 'delivery.md')]
+    .map((v, i) => ({ ...v, order: i }))
 }
 function deliveryEvalSections(eng) {
   const out = []
@@ -4856,21 +4996,78 @@ function deliveryEvalSections(eng) {
   }
   return out.join('\n')
 }
+// A date in the forms receipts use: 2026-12-12, 2026/12/12, Dec 12, 2026,
+// 12 Dec 2026. Returns YYYY-MM-DD, or '' when none parses.
+const MONTH_NUM = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
+function parseAnyDate(text) {
+  const t = String(text || '')
+  const iso = (y, m, d) => {
+    const out = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    return isIsoDate(out) ? out : ''
+  }
+  const MON = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?'
+  let m = t.match(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/)
+  if (m) return iso(m[1], m[2], m[3])
+  m = t.match(new RegExp(`\\b${MON}\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, 'i'))
+  if (m) return iso(m[3], MONTH_NUM[m[1].toLowerCase()], m[2])
+  m = t.match(new RegExp(`\\b(\\d{1,2})\\s+${MON},?\\s+(\\d{4})\\b`, 'i'))
+  if (m) return iso(m[3], MONTH_NUM[m[2].toLowerCase()], m[1])
+  return ''
+}
+const ANY_DATE_RE = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b/gi
+
+// Every verdict line, in any format: "**Verdict:** SHIP", "Verdict: SHIP",
+// "| Verdict | SHIP |", a Verdict column in a table, a list item. The value is
+// SHIP only when it is exactly SHIP (a date may follow); NO SHIP, NOSHIP and
+// DO NOT SHIP are NO-SHIP; anything else, such as "SHIP with conditions", is
+// OTHER. The run date is a date on the line, else the date in the heading above.
 function evalVerdictsIn(e, where) {
   const lines = e.split('\n')
   const out = []
-  let pos = 0, heading = null
+  let pos = 0, heading = null, table = null
   const found = []
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
     const t = line.trim()
-    if (/^#{1,6}\s/.test(t)) heading = { at: pos, date: ((t.match(/\b\d{4}-\d{2}-\d{2}\b/) || [])[0]) || '' }
-    const m = t.match(/^(?:[-*+]\s+)?(?:\*\*|__)?verdict(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*)$/i)
-    if (m) {
-      const raw = m[1].replace(/\*\*|__|`/g, '').trim()
-      if (raw) {
-        const value = /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP' : /^ship(?=$|\s|[.;,:(])/i.test(raw) ? 'SHIP' : 'OTHER'
-        found.push({ at: pos, lineEnd: pos + line.length, value, word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 4).join(' ')), 30), heading })
+    if (/^#{1,6}\s/.test(t)) heading = { at: pos, date: parseAnyDate(t) }
+    const values = []
+    if (/^\|/.test(t)) {
+      const cells = t.replace(/^\||\|$/g, '').split('|').map(c => c.replace(/\*\*|__|`/g, '').trim())
+      if (isTableSep(t)) { pos += line.length + 1; continue }
+      if (/^\|/.test((lines[i + 1] || '').trim()) && isTableSep((lines[i + 1] || '').trim())) {
+        // A header row: remember the Verdict column for the rows below.
+        table = { col: cells.findIndex(c => /^verdict$/i.test(c)) }
+        pos += line.length + 1
+        continue
       }
+      if (table && table.col !== -1 && cells[table.col] !== undefined) values.push(cells[table.col])
+      const k = cells.findIndex((c, j) => /^verdict:?$/i.test(c) && (!table || j !== table.col))
+      if (k !== -1) values.push(cells.slice(k + 1).find(Boolean) || '')
+      for (const c of cells) {
+        const m = c.match(/^verdict\s*[:=]\s*(.+)$/i)
+        if (m) values.push(m[1])
+      }
+    } else {
+      table = null
+      const m = t.match(/(?:^|[\s(*_])(?:\*\*|__)?verdict(?:\*\*|__)?\s*(?:\*\*|__)?\s*[:=]\s*(?:\*\*|__)?\s*(.*)$/i)
+      if (m) values.push(m[1])
+    }
+    for (const v of values) {
+      const raw = String(v).replace(/\*\*|__|`/g, '').trim()
+      if (!raw) continue
+      const bare = raw.replace(ANY_DATE_RE, ' ').replace(/[()[\]]/g, ' ').replace(/\s+[-\u2013\u2014,;:]+\s*$|^\s*[-\u2013\u2014,;:]+\s+/g, ' ').replace(/[\s.!,;:\-\u2013\u2014]+$/g, '').trim()
+      const value = /^(?:no[\s-]*ship|do\s+not\s+ship|don'?t\s+ship)\b/i.test(raw) ? 'NO-SHIP'
+        : /^ship$/i.test(bare) ? 'SHIP' : 'OTHER'
+      found.push({
+        at: pos, value,
+        word: clipLine(masking.mask(raw.split(/\s+/).slice(0, 5).join(' ')), 40),
+        line: clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70),
+        conditional: value === 'OTHER' && /^ship\b/i.test(raw),
+        // The run heading dates the verdict; a date on the verdict line counts
+        // only when the heading has none. Dates in other prose never count.
+        date: (heading && heading.date) || parseAnyDate(line),
+        heading,
+      })
     }
     pos += line.length + 1
   }
@@ -4882,18 +5079,33 @@ function evalVerdictsIn(e, where) {
     const sectionStart = v.heading ? v.heading.at : 0
     const start = prev && prev.at >= sectionStart ? v.at : sectionStart
     const nextHead = headAt.find(h => h > v.at)
-    const end = Math.min(nextHead === undefined ? e.length : nextHead, next ? next.at : e.length)
-    out.push({ value: v.value, word: v.word, date: v.heading ? v.heading.date : '', order: i, block: e.slice(start, end), where })
+    const end = Math.min(nextHead === undefined ? e.length : nextHead, next && next.at > v.at ? next.at : e.length)
+    out.push({ value: v.value, word: v.word, line: v.line, conditional: v.conditional, date: v.date, order: i, block: e.slice(start, end), where })
   }
   return out
 }
-// The latest verdict: by the date of its run heading when every verdict has
-// one, the last in the file on a tie or when a date is missing.
-function latestEvalVerdictEntry(eng) {
+// The verdict that decides, and every reason it cannot pass. The latest is by
+// run date when every verdict has one, else the last in the file. A SHIP
+// passes only when every other verdict that is not SHIP is provably older:
+// both dates parse and its date is earlier. A run dated in the future refuses.
+function evalVerdictState(eng) {
   const all = evalVerdicts(eng)
   if (!all.length) return null
-  if (all.every(v => v.date)) return all.reduce((best, v) => (v.date >= best.date ? v : best))
-  return all[all.length - 1]
+  const latest = all.every(v => v.date) ? all.reduce((best, v) => (v.date >= best.date ? v : best)) : all[all.length - 1]
+  const today = new Date().toISOString().slice(0, 10)
+  const problems = []
+  for (const v of all) if (v.date && v.date > today) problems.push({ kind: 'future', v })
+  if (latest.value === 'SHIP') {
+    for (const v of all) {
+      if (v === latest || v.value === 'SHIP') continue
+      if (!(v.date && latest.date && v.date < latest.date)) problems.push({ kind: 'newer', v })
+    }
+  }
+  return { latest, all, problems }
+}
+function latestEvalVerdictEntry(eng) {
+  const state = evalVerdictState(eng)
+  return state ? state.latest : null
 }
 function latestEvalVerdict(eng) {
   const v = latestEvalVerdictEntry(eng)
@@ -5066,7 +5278,8 @@ function receiptFieldBlockers(receipt) {
 // Ship receipts sections of delivery.md; its standard lines are checked by
 // evalReceiptBlockers. Golden rows, run dates or a "pass" word alone are not a receipt.
 function hasEvalReceipt(eng) {
-  return latestEvalVerdict(eng) === 'SHIP'
+  const state = evalVerdictState(eng)
+  return Boolean(state && state.latest.value === 'SHIP' && !state.problems.length)
 }
 
 // Lean line for session-start TRIAGE - count + top issue + NL cue. Omitted when clean.
@@ -5247,6 +5460,9 @@ function cmdDoctor(args = []) {
   const issues = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
   console.log(`FDE DOCTOR - ${engagementSlugFromPath(eng)}`)
   printTriageBlock(eng)
+  for (const c of findAmbiguousStakeholders(eng).filter(x => x.prefixOnly)) {
+    console.log(`\nhint: "${c.forms.slice(0, 3).join(' / ')}" - one name extends the other; if this is one person, consolidate in stakeholders.md`)
+  }
   if (!issues.length) {
     console.log('\nOK - no structural issues (judgment still yours)')
     process.exit(0)
@@ -6088,6 +6304,8 @@ function printUsage() {
   fde log <type> <text>    append decision|risk|delivery|contact (contact takes --signal red|amber|green; decision and contact take --date YYYY-MM-DD; delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback" writes the value ledger; --force to allow secret-like text; end the text with [source: who, date] or it is saved as a CLAIM)
   fde log risk --retire    move matching open-risk bullets to ## Retired (--reason "<why>" [--owner <who>] go on the retired line)
   fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
+  fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]  append a dated eval run to evals.md in the standard receipt format (refuses SHIP when the numbers fail)
+  fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]  write the standard drill line to runbook.md ## Drill log
   fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, phase change or whole debrief; refuses when a later change (owner set, tidy, redact, a hand commit) is on top; --skip drops that step and keeps its change
