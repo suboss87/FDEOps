@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.9.9 - 2026-12-16
+
+- **Changed:** with AI in scope, ship refuses when there is no eval verdict. Golden rows alone never pass. NO SHIP, NOSHIP and DO NOT SHIP read as NO-SHIP, and any word other than SHIP refuses.
+- **Changed:** the latest verdict is chosen by run date. The score is compared with the highest rate bar in the verdict block. Eval and Ship receipts sections in delivery.md go through the same check.
+- **Changed:** a passed rehearsal covers only the drill it names (rollback or kill switch). The latest kill-switch status wins, so a newer FAIL blocks close. Close names the lines that block it.
+- Replay skips a ledger row only when the same date, slice, bucket and text are already on record.
+- An explicit `AI in scope: yes` line in success.md always counts.
+
 ## 5.9.8 - 2026-12-16
 
 - **Changed:** under a SHIP verdict, ship and close read only two standard receipt lines from the latest verdict block: `Critical fails: N` and `Golden: P/T (threshold: X)`. A missing or unreadable line refuses and shows the lines to add. `--force` overrides.
