@@ -2250,14 +2250,16 @@ test('a newer NO-SHIP after an older SHIP refuses in every form and every contai
     prepare()
     const out = f.run(['log', 'phase', 'ship'])
     assert.equal(out.status, 1, `${label}: ${out.stdout}${out.stderr}`)
-    assert.match(out.stderr, /NO-SHIP/, label)
+    assert.match(out.stderr, /NO-SHIP|critical fail/, label)
   }
-  const forms = [...lineForms, ...tableForms.map(([plain]) => plain), '- [2026-12-15] [@fde] Eval rerun Verdict: NO-SHIP']
+  // A dated critical count blocks like a NO-SHIP, even inside the SHIP's own block.
+  const forms = [...lineForms, ...tableForms.map(([plain]) => plain), '- [2026-12-15] [@fde] Eval rerun Verdict: NO-SHIP', '- [2026-12-15] Critical fails: 2']
   for (const form of forms) {
     check(`evals.md: ${form}`, () => evalsWith(f, `${older}\n## Run 2026-12-15\n\n${form}\n`))
+    check(`evals.md, inside the SHIP block: ${form}`, () => evalsWith(f, `${older}${/^\|/.test(form) ? '\n' : ''}${form.replace(/^(?![-|[])/, '- [2026-12-15] ')}\n`))
     check(`delivery.md section: ${form}`, () => fs.appendFileSync(path.join(f.eng, 'delivery.md'), `\n## Eval receipt 2026-12-15\n\n${form}\n`))
   }
-  for (const form of lineForms) {
+  for (const form of [...lineForms, 'Critical fails: 2']) {
     check(`delivery log: ${form}`, () => assert.equal(f.run(['log', 'delivery', `Eval rerun ${form.replace(/^- /, '')} [source: eval log, 2026-12-15]`]).status, 0))
   }
   for (const [, dated] of tableForms) {
@@ -2289,4 +2291,72 @@ test('one critical-count parser: a noted label reads in the receipt and blocks i
   assert.match(out.stderr, /shows 2 critical fail\(s\)/)
   evalsWith(f, `## Run 2026-12-10\n${STD_SHIP}\n## Run 2026-12-15\n\n| Case set | Critical fails |\n|---|---|\n| golden | 3 |\n`)
   assert.match(f.run(['log', 'phase', 'ship']).stderr, /shows 3 critical fail\(s\)/)
+})
+
+// 5.10.1 e2e
+test('undated notes that repeat an earlier ledger row do not hide a newer acceptance', t => {
+  const f = fixture(t)
+  const pending = '| Supervisor guide | risk-mitigation | zero self-approved drafts | pending | pending | pending | withdraw guide |'
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-10 ${pending}\n| 2026-12-15 | Supervisor guide | risk-mitigation | zero self-approved drafts | 0 self-approved in 20 replays | Odalys Fenwright 2026-12-15 | [source: readout call, 2026-12-15] | withdraw guide |\n`)
+  const notes = path.join(f.cwd, 'undated.md')
+  fs.writeFileSync(notes, 'delivery: Supervisor guide | risk-mitigation | zero self-approved drafts | pending | pending | pending | withdraw guide\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /REPLAY WARNING: delivery row "Supervisor guide" repeats an earlier ledger row \(2026-12-10\)/)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  assert.equal((f.read('delivery.md').match(/\| Supervisor guide \|/g) || []).length, 2)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*not yet measured/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /have no accepted row|no accepted row/)
+  // --allow-replay keeps it as history, on the date of the row it repeats.
+  assert.equal(f.run(['debrief', '--smart', notes, '--allow-replay']).status, 0)
+  const kept = f.run(['debrief', '--apply', '--allow-replay'])
+  assert.equal(kept.status, 0, kept.stderr)
+  assert.equal((f.read('delivery.md').match(/\| 2026-12-10 \| Supervisor guide \|/g) || []).length, 2)
+  assert.doesNotMatch(f.read('delivery.md'), new RegExp(`\\| ${new Date().toISOString().slice(0, 10)} \\| Supervisor guide`))
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /have no accepted row|no accepted row/)
+})
+
+test('close needs a passed, dated rollback drill for a rollback section or after ship', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Rollback\n\nRedeploy the previous image.\n')
+  const out = f.run(['log', 'phase', 'close'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /"Redeploy the previous image\."/)
+  assert.match(out.stderr, /fde log drill rollback --by "<name>" --result PASS/)
+  assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Mei Chen', '--result', 'PASS', '--date', '2026-12-10']).status, 0)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  const g = fixture(t)
+  assert.equal(g.run(['log', 'phase', 'ship']).status, 0)
+  const shipped = g.run(['log', 'phase', 'close'])
+  assert.match(shipped.stderr, /a ship phase was logged but no passed, dated rollback drill is on record[^\n]*fde log drill rollback/)
+})
+
+test('refusals quote the line; no evals.md names fde log eval; a repeat close reruns the checks', t => {
+  const f = fixture(t)
+  evalsWith(f, '- Critical fails: 0\n- Golden: 19/20 (threshold: 90%)\n- **Verdict:** SHIP with conditions\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /is "\*\*Verdict:\*\* SHIP with conditions", not SHIP/)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Rollback drill - 2026-12-10\nResult: FAIL\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /"Result: FAIL"/)
+  fs.rmSync(path.join(f.eng, 'evals.md'))
+  fs.appendFileSync(path.join(f.eng, 'success.md'), '\nAI in scope: yes\n')
+  assert.match(f.run(['log', 'phase', 'ship']).stderr, /no eval receipt[^\n]*create evals\.md with fde log eval --verdict/)
+  assert.equal(f.run(['log', 'phase', 'close', '--force']).status, 0)
+  const again = f.run(['log', 'phase', 'close'])
+  assert.equal(again.status, 1)
+  assert.match(again.stderr, /close check\(s\) still fail/)
+})
+
+test('doctor --ready treats an overdue next action as a warning; fde log eval refuses a 0% threshold', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'context.md'), '\n## Next action\n\nSend the export spec to Mei by 2026-12-01\n')
+  const ready = f.run(['doctor', '--ready'])
+  assert.match(ready.stdout, /warning: next action is overdue/)
+  assert.doesNotMatch(ready.stdout, /\d+\. next action is overdue/)
+  assert.match(f.run(['doctor']).stdout, /\d+\. next action is overdue/)
+  for (const th of ['0%', '0/20', '0.0']) {
+    const out = f.run(['log', 'eval', '--verdict', 'SHIP', '--golden', '19/20', '--threshold', th, '--critical', '0'])
+    assert.equal(out.status, 1, th)
+    assert.match(out.stderr, /is not a bar/, th)
+  }
 })
