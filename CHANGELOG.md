@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.10.5 - 2026-12-16
+
+- One undated-input rule for every debrief and ingest route. Undated decisions, risks and contacts are written as `[undated]` and never get today's date. Ledger rows, signals and the next action stay as history. `receipts` and `prep` list undated entries after dated ones. Headings such as "17 Nov 2026" or "Nov 17, 2026" date the notes.
+- A line that only points to the drill log, such as "(drill below)", is not a drill event. The latest dated drill event decides.
+- "AI in scope: no" in success.md turns the AI heuristic off. A heuristic refusal names the line that triggered it.
+- A NO-SHIP token in an eval section, a receipts cell or a dated delivery log entry counts as a NO-SHIP verdict. Drill lines read dates such as "15 Dec 2026". "PASS (with ...)" passes.
+- A date inside a `<private>` block never dates entries.
+- `log delivery` and `accept` refuse an unknown bucket and list the known ones. `accept` refuses a date before the measurement.
+- More signer forms are found, such as "X signs off on ... at the depot" and "X (Role) has final say".
+
 ## 5.10.4 - 2026-12-16
 
 - Undated input never moves the current trust signal. An undated debrief or `log person` signal is kept as history when a dated current signal exists, and the CLI asks you to pass `--date`.
