@@ -2569,3 +2569,57 @@ test('a below-bar refusal quotes the receipt line; the drill refusal names the m
   assert.match(close.stderr, /fde log drill kill-switch --by "<name>" --result PASS/)
   assert.doesNotMatch(close.stderr, /without a passed drill on record/)
 })
+
+// PR #257 review
+test('an undated row is placed before a current row that carries an inline comment', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${ACCEPTED_GUIDE.replace('| Supervisor guide |', '| Supervisor guide <!-- renamed 2026-12-09 --> |')}`)
+  const notes = path.join(f.cwd, 'undated.md')
+  fs.writeFileSync(notes, '- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|pending|pending|pending|pending\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide/.test(l))
+  assert.equal(rows.length, 2)
+  assert.match(rows[1], /Tomas Reyes 2026-12-10/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*not yet measured/)
+})
+
+test('a dated rerun after an undated update kept as history becomes current', t => {
+  const f = fixture(t)
+  const today = new Date().toISOString().slice(0, 10)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| ${today} | Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 trained | Tomas Reyes ${today} | [source: attendance sheet, ${today}] | pending |\n`)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, '- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|11/12 trained|pending|[source: huddle notes, Nia Holt]|pending\n')
+  assert.match(f.run(['debrief', notes]).stdout, /undated notes: row kept as history/)
+  const preview = f.run(['debrief', '--smart', notes, '--date', today])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /replaces accepted row/)
+  assert.doesNotMatch(preview.stdout, /REPLAY WARNING|already in the/)
+  const apply = f.run(['debrief', '--apply'])
+  assert.equal(apply.status, 0, apply.stderr)
+  const rows = f.read('delivery.md').split('\n').filter(l => /\| Supervisor guide \|/.test(l))
+  assert.equal(rows.length, 3)
+  assert.match(rows[2], /11\/12 trained/)
+  assert.match(f.run(['status']).stdout, /Supervisor guide[^\n]*claimed, not yet accepted/)
+})
+
+test('a ledger with an Acceptance status column gets the status filled, or the preview warns', t => {
+  const head = '# Delivery log\n\n## Value ledger\n\n| Date | Slice | Bucket | Promised | Measured | Accepted by | Acceptance status | Evidence | Rollback |\n|---|---|---|---|---|---|---|---|---|\n'
+  const accepted = '| 2026-12-10 | Supervisor guide | risk-mitigation | every gate clerk trained | 12/12 trained | Tomas Reyes 2026-12-10 | accepted | [source: attendance sheet, 2026-12-10] | pending |\n'
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${head}${accepted}`)
+  const notes = path.join(f.cwd, 'n.md')
+  fs.writeFileSync(notes, 'date: 2026-12-14\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|12/12 trained, refresher done|Tomas Reyes 2026-12-14|[source: call, Tomas Reyes, 2026-12-14]|pending\n')
+  const preview = f.run(['debrief', '--smart', notes])
+  assert.doesNotMatch(preview.stdout, /replaces accepted row/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  assert.match(f.read('delivery.md'), /\| 2026-12-14 \| Supervisor guide \|[^\n]*\| Tomas Reyes 2026-12-14 \| accepted \|/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Supervisor guide[^\n]*(?:claimed|not yet measured)/)
+  // A signer with no source: the row is pending, and the preview names the change.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'delivery.md'), `${head}${accepted}`)
+  fs.writeFileSync(notes, 'date: 2026-12-14\n- delivery: Supervisor guide|risk-mitigation|every gate clerk trained|12/12 trained|Tomas Reyes 2026-12-14|pending|pending\n')
+  assert.match(g.run(['debrief', '--smart', notes]).stdout, /replaces accepted row \(2026-12-10\)/)
+  assert.equal(g.run(['debrief', '--apply']).status, 0)
+  assert.match(g.read('delivery.md'), /\| 2026-12-14 \| Supervisor guide \|[^\n]*\| Tomas Reyes 2026-12-14 \| pending \|/)
+})

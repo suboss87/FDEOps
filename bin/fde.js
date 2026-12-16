@@ -1009,11 +1009,43 @@ function valueLedgerRowCount(body) {
 // insertAfter: the replay key of a ledger row; the new row goes right after
 // that row, not at the end, so a row kept as history never sorts last on a
 // date tie and never becomes current.
-function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '', insertBefore = '' } = {}) {
+// The key of one ledger line, read the way parseValueLedger reads it:
+// comments and template notes removed, cells taken by column name.
+function ledgerLineKey(headers, line) {
+  const t = stripTemplateNoise(line).trim()
+  if (!/^\|/.test(t) || isTableSep(t)) return ''
+  const c = tableCells(t)
+  if (!headers) return ledgerRowKey(c)
+  const at = rx => { const i = colIndex(headers, rx); return i === -1 ? '' : (c[i] || '') }
+  return ledgerRowKey([at(/^date$/i), at(/slice/i), at(/bucket/i), at(/promised/i), at(/measured/i), at(/accepted by/i), at(/evidence/i), at(/rollback/i)])
+}
+// A row the undated-notes rule kept as history carries this mark, so a later
+// dated copy of the same row is not read as a replay of it.
+const UNDATED_HISTORY_MARK = '<!-- fde:undated-history -->'
+function undatedHistoryKeys(eng) {
+  // The mark is a comment: readClean drops it, so read the raw file.
+  const raw = String(readEng(eng, 'delivery.md') || '')
+  if (!raw.includes(UNDATED_HISTORY_MARK)) return new Set()
+  const first = parseValueLedger(eng).rows[0]
+  const headers = first ? first.cells.map(c => c[0]) : null
+  return new Set(raw.split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => ledgerLineKey(headers, l)).filter(Boolean))
+}
+// The Acceptance status a written row carries, for a ledger with that column:
+// accepted only when the row has a measurement, a named signer and a source;
+// pending when one is missing; blank (unclear) for a withdrawal.
+function ledgerStatusFor(cells) {
+  const row = { measured: String(cells[3] || ''), accepted: String(cells[4] || ''), evidence: String(cells[5] || '') }
+  const state = valueState(row)
+  if (state === 'accepted') return 'accepted'
+  if (state === 'unmeasured' || !require('./lib/value-ledger').acceptanceName(row.accepted) || !evidenceSource(row.evidence)) return 'pending'
+  return ''
+}
+
+function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = '', byHeader = null, insertAfter = '', insertBefore = '', historyMark = false } = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, 'delivery.md')
   const deliverySnaps = debriefTransactionActive ? null : snapshotFiles(eng, ['delivery.md'])
-  let row, duplicate = false
+  let row, duplicate = false, notPlaced = false
   withFileLock(p, () => {
     let md = readEng(eng, 'delivery.md')
     if (!md) md = '# Delivery log\n\n## Value ledger\n\n'
@@ -1065,13 +1097,18 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
         const out = headers.map(() => '')
         at.forEach((c, i) => { if (c !== -1) out[c] = vals[i] })
         unplaced.forEach((i, k) => { out[free[k]] = vals[i] })
+        // A ledger with an Acceptance status column: fill it, so an accepted
+        // row is not written as unaccepted by a blank status.
+        const statusAt = colIndex(headers, /^acceptance status$/i)
+        if (statusAt !== -1 && !out[statusAt]) out[statusAt] = ledgerStatusFor(cells)
         row = render(out)
       }
     }
+    if (historyMark) row = row.replace(/\s*\|\s*$/, ` ${UNDATED_HISTORY_MARK} |`)
     // A row equal to the current latest row for its slice and bucket is one
     // fact logged twice: write nothing. A return to an earlier result, after a
     // different row for that slice, is a new measurement and is written.
-    const cellList = r => String(r).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
+    const cellList = r => stripTemplateNoise(String(r)).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\s+/g, ' ').toLowerCase())
     if (target) {
       const body = target.body.map(l => l.trim())
       const dataRows = body.filter((l, i) => /^\|/.test(l) && !isTableSep(l) && !isTableSep(body[i + 1] || '')).map(cellList)
@@ -1090,12 +1127,14 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
       if (insertAfter || insertBefore) {
         let before = -1
         for (let i = target.heading + 1; i <= target.lastTable; i++) {
-          const t = lines[i].trim()
-          if (!/^\|/.test(t) || isTableSep(t)) continue
-          const c = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/)
-          if (insertAfter && ledgerRowKey(c) === insertAfter) at = i + 1
-          if (insertBefore && before === -1 && ledgerRowKey(c) === insertBefore) before = i
+          const k = ledgerLineKey(headers || null, lines[i])
+          if (!k) continue
+          if (insertAfter && k === insertAfter) at = i + 1
+          if (insertBefore && before === -1 && k === insertBefore) before = i
         }
+        // A row that must go before the current row and cannot find it is
+        // not written: appended last, it would become current.
+        if (insertBefore && before === -1) { notPlaced = true; return }
         if (before !== -1) at = before
       }
       lines.splice(at, 0, row)
@@ -1109,6 +1148,7 @@ function appendValueLedgerRow(eng, cells, { skipCommit = false, date: rowDate = 
     atomicWriteFile(p, md.endsWith('\n') ? md : md + '\n')
   })
   if (duplicate) return { duplicate: true, row }
+  if (notPlaced) return { duplicate: false, notPlaced: true, row }
   if (deliverySnaps) recordLastWrite(eng, 'delivery.md', deliverySnaps, row)
   if (!skipCommit) commitMemory(eng, 'log delivery', { files: ['delivery.md'] })
   return { duplicate: false, row }
@@ -2749,10 +2789,12 @@ function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
   if (!ownDate && currentDate) {
     plan.history = true
     plan.historyKey = ledgerRowKey([currentDate, ...cells])
-    plan.before = ledgerRowKey(current.cells.map(c => c[1]))
+    plan.before = ledgerRowKey([current.date, current.slice, current.bucket, current.promised, current.measured, current.accepted, current.evidence, current.rollback])
     return plan
   }
-  const incoming = valueState({ measured: cells[3] || '', accepted: cells[4] || '', evidence: cells[5] || '' })
+  // With an Acceptance status column, judge the row with the status the
+  // writer fills; a blank (unclear) status is not accepted.
+  const incoming = valueState({ measured: cells[3] || '', accepted: cells[4] || '', evidence: cells[5] || '', acceptanceStatus: current.acceptanceStatus === undefined ? undefined : ledgerStatusFor(cells) })
   if (current.state === 'accepted' && incoming !== 'accepted' && (!currentDate || date >= currentDate)) plan.replacesAccepted = currentDate || 'undated'
   return plan
 }
@@ -2764,9 +2806,10 @@ function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false }
   const ownDate = Boolean(meetingDate || meetingDateFromNotes(text).date)
   const rowDate = meetingDate || meetingDateFromNotes(text).date || new Date().toISOString().slice(0, 10)
   const ledgerNow = eng ? parseValueLedger(eng).rows : []
+  const undatedKeys = eng && ownDate ? undatedHistoryKeys(eng) : new Set()
   const ledgerKeys = eng && !allowReplay ? recordedLedgerKeys(eng) : new Set()
   const skipped = []
-  const repeats = repeatedDebriefStatements(eng, text)
+  const repeats = repeatedDebriefStatements(eng, text, { dated: ownDate })
   if (repeats.length) {
     const live = repeats.length - repeats.retired.length
     console.log(`REPLAY WARNING: ${repeats.length} source-backed statement(s) already recorded. Review newer facts and next action.${live ? ' Applying the repeats again requires --allow-replay, or remove them from the proposal.' : ''}${repeats.retired.length ? ' A retired risk is skipped on apply; --allow-replay reopens it.' : ''}`)
@@ -2796,7 +2839,8 @@ function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false }
         try {
           const cells = deliveryCells(body)
           const plan = deliveryRowPlan(eng, cells, { ownDate, date: rowDate, rows: ledgerNow })
-          replay = ledgerKeys.has(plan.history ? plan.historyKey : ledgerRowKey([rowDate, ...cells]))
+          const k = plan.history ? plan.historyKey : ledgerRowKey([rowDate, ...cells])
+          replay = ledgerKeys.has(k) && !(ownDate && undatedKeys.has(k))
           if (plan.history) note = `  (${UNDATED_HISTORY_NOTE})`
           else if (plan.replacesAccepted) note = `  (replaces accepted row (${plan.replacesAccepted}))`
         } catch (_) {}
@@ -3119,7 +3163,7 @@ function earlierNextActions(eng) {
   return out
 }
 
-function repeatedDebriefStatements(eng, input) {
+function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
   const repeats = [], retired = [], keys = []
   const records = new Map()
   const normalize = normalizeStatement
@@ -3129,11 +3173,16 @@ function repeatedDebriefStatements(eng, input) {
     const body = match[2].trim()
     const file = LOG_FILES[match[1].toLowerCase()]
     if (!records.has(file)) {
-      const statements = String(readClean(eng, file) || '').split('\n').map(line => {
+      // Dated notes may record, as current, a row that undated notes kept as
+      // history: that history row is not a replay source.
+      const statementOf = line => {
         if (/^\s*\|/.test(line)) return normalize(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
         return normalize(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
-      })
-      records.set(file, new Set(statements))
+      }
+      const set = new Set(String(readClean(eng, file) || '').split('\n').map(statementOf))
+      // The mark is a comment, so only the raw file shows it.
+      if (dated) for (const line of String(readEng(eng, file) || '').split('\n')) if (line.includes(UNDATED_HISTORY_MARK)) set.delete(statementOf(line.replace(UNDATED_HISTORY_MARK, '')))
+      records.set(file, set)
     }
     const key = `${match[1].toLowerCase()}|${normalize(body)}`
     if (records.get(file).has(normalize(body))) { repeats.push(body); keys.push(key); continue }
@@ -3161,14 +3210,14 @@ function repeatedDebriefStatements(eng, input) {
 // A smart proposal drops risk lines that match a retired risk: the apply skips
 // them anyway, and keeping them would only force --allow-replay. The dropped
 // lines are listed in the REPLAY WARNING.
-function dropRetiredRiskLines(eng, text) {
+function dropRetiredRiskLines(eng, text, { dated = false } = {}) {
   const set = retiredRiskSet(eng)
   const original = String(text || '').split('\n')
   const publicAt = publicLinePositions(text)
   const clean = splitPrivate(text, { sealDangling: true }).clean
   // Source-backed statements already in the record: an apply would refuse the
   // whole update over them, so they leave the proposal too.
-  const repeated = new Set(repeatedDebriefStatements(eng, clean).keys)
+  const repeated = new Set(repeatedDebriefStatements(eng, clean, { dated }).keys)
   const risky = new Map()
   original.forEach((l, i) => {
     if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
@@ -3299,7 +3348,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       return result
     }, undefined, { undoable: true })
   }
-  const repeats = repeatedDebriefStatements(eng, input)
+  const repeats = repeatedDebriefStatements(eng, input, { dated: Boolean(meetingDate || meetingDateFromNotes(input).date) })
   // A retired-risk match is skipped below, so it alone never forces --allow-replay.
   if (repeats.length > repeats.retired.length && !dry && !allowReplay) throw new Error('source-backed statement already recorded; review the existing record and newer next action. Explicitly confirm a repeat with --allow-replay, or remove the repeated statement from your input or pending proposal.')
   const d = new Date()
@@ -3423,7 +3472,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // earlier result.
         if (!allowReplay) {
           if (!knownStatements.has('delivery.md#ledger')) knownStatements.set('delivery.md#ledger', recordedLedgerKeys(eng))
-          if (knownStatements.get('delivery.md#ledger').has(ledgerRowKey([date, ...cells]))) {
+          if (!knownStatements.has('delivery.md#undated')) knownStatements.set('delivery.md#undated', undatedHistoryKeys(eng))
+          const exact = ledgerRowKey([date, ...cells])
+          // A dated copy of a row kept as history by the undated rule is the
+          // update itself, not a replay.
+          if (knownStatements.get('delivery.md#ledger').has(exact) && !((meetingDate || stated.date) && knownStatements.get('delivery.md#undated').has(exact))) {
             repeatedCtx++
             if (dry) console.log(`\u2192 delivery.md ## Value ledger  skip: ${previewLine(body)} is already in the ledger`)
             continue
@@ -3439,7 +3492,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // (only the meeting date, or today), so it must not become current.
         const text = r => ledgerRowKey([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
         const incoming = ledgerRowKey(cells)
-        const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming) : null
+        const undated = ownDate ? undatedHistoryKeys(eng) : new Set()
+        const fullKey = r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
+        const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming && !undated.has(fullKey(r))) : null
         let rowDate = date
         let insertBefore = ''
         if (plan.history && !repeated) {
@@ -3464,7 +3519,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}); kept as history, dated ${rowDate} (--allow-replay)`)
         } else if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
         if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}${plan.replacesAccepted ? `  (replaces accepted row (${plan.replacesAccepted}))` : ''}`)
-        else appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertBefore, insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
+        else {
+          const res = appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertBefore, historyMark: Boolean(insertBefore), insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
+          if (res.notPlaced) { console.log(`could not place undated row; pass --date (delivery row "${previewLine(cells[0], 40)}" skipped)`); continue }
+        }
         counts.delivery++
         continue
       }
@@ -3633,7 +3691,7 @@ function runDebrief(args, eng) {
     const proposeDate = meetingDate || stated.date
     const smartText = smartProposeText(stated.strip ? input.replace(/\r\n/g, '\n').replace(stated.strip, '') : input)
     // --allow-replay keeps a retired-risk line: the person chose to reopen it.
-    const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText)
+    const { text: proposed, dropped, repeats } = allowReplay ? { text: smartText, dropped: [], repeats: [] } : dropRetiredRiskLines(eng, smartText, { dated: Boolean(proposeDate) })
     const { proposePath, clean, blocks } = writeProposal(eng, proposeDate ? `date: ${proposeDate}\n${proposed}` : proposed, { replace })
     boundedDebriefPreview(eng, () => {
     console.log('SMART PROPOSE (heuristic - review before apply; no new facts invented beyond line rewrites)\n')

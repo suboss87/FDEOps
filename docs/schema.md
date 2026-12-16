@@ -50,7 +50,7 @@ For an explicit record, add an `Acceptance status` column to the value ledger:
 signer, a measurement, and nonempty `Evidence`, is displayed as accepted. Empty or
 unrecognized statuses stay claimed. Keep the source, date, and scope in `Evidence`;
 the CLI checks recorded fields, not the authenticity of the customer's consent.
-A later rejection or revocation must update the row's status.
+A later rejection or revocation must update the row's status. When `fde debrief` or `fde log delivery` writes a row to a ledger with this column, it fills `accepted` only for a row with a measurement, a named signer and a source, and `pending` otherwise; it leaves the cell blank when the row is unclear (a withdrawal), and the preview then names a row that replaces an accepted one.
 
 ### Decision entries
 
