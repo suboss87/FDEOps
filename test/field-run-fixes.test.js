@@ -112,7 +112,7 @@ test('a plain note applied again is not added to context twice', t => {
 test('undoing a delivery row after a debrief leaves the debrief undoable', t => {
   const f = fixture(t)
   const notes = path.join(f.cwd, 'notes.md')
-  fs.writeFileSync(notes, 'delivery: S1|Time|2h|1h|pending|demo|revert [source: m 2026-12-15]\n')
+  fs.writeFileSync(notes, 'delivery: S1|cost-save|2h|1h|pending|demo|revert [source: m 2026-12-15]\n')
   assert.equal(f.run(['debrief', '--smart', notes]).status, 0); assert.equal(f.run(['debrief', '--apply']).status, 0)
   const afterDebrief = f.read('delivery.md')
   assert.equal(f.run(['log', 'delivery', 'S2|cost-save|3h|-|pending|-|revert']).status, 0)
@@ -2992,4 +2992,207 @@ test('debrief --smart finds a signer at the depot and a titled final say', t => 
   const g = fixture(t)
   fs.writeFileSync(notes, 'Joel Marsh (Fleet Director) has final say.\n')
   assert.match(g.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Joel Marsh/)
+})
+
+// ---------- 5.10.5 field run ----------
+
+const TODAY5105 = () => new Date().toISOString().slice(0, 10)
+// The record lines a route added: every line of the record files that was not
+// there before. The "(applied <time>)" stamp of a context.md debrief heading
+// is when the notes were applied, not an entry date.
+const RECORD_FILES_5105 = ['decisions.md', 'risks.md', 'stakeholders.md', '.signal-ledger', 'delivery.md', 'context.md', 'success.md']
+const recordSnapshot = f => Object.fromEntries(RECORD_FILES_5105.map(file => {
+  const p = path.join(f.eng, file)
+  return [file, fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '']
+}))
+const addedLines = (before, after) => RECORD_FILES_5105.flatMap(file => {
+  const old = new Set(before[file].split('\n'))
+  // The ingest provenance line records when the notes were staged; it is not an entry.
+  return after[file].split('\n').filter(l => !old.has(l) && !/^- via:\S+ .*\(staged /.test(l)).map(l => `${file}: ${l.replace(/\(applied \d{4}-\d{2}-\d{2} \d{2}:\d{2}\)/, '')}`)
+})
+
+const UNDATED_NOTES_5105 = [
+  'hallway scribbles, no date',
+  'decision: kiln alarm at 8C',
+  'risk: recipe curves live in a binder',
+  'contact: Sefa Okafor wants the night shift view',
+  'contact: Bram Holt worried about alert noise [signal:amber]',
+  'next: digitise the cobalt recipe curves',
+  'delivery: Batch reconciliation|risk-mitigation|95% auto-reconciled|97% live|pending|[source: report]|stop the service',
+  'signer: Sefa Okafor',
+].join('\n') + '\n'
+
+test('debrief and ingest never write today on any entry from undated notes', t => {
+  for (const seeded of [false, true]) {
+    for (const route of ['direct', 'dry', 'smart', 'ingest']) {
+      const f = fixture(t)
+      const notes = path.join(f.cwd, 'notes.md')
+      if (seeded) {
+        fs.writeFileSync(notes, 'decision: kiln alarm at 5C\nrisk: firmware drift\ncontact: Marit Vey keen [signal:green]\n')
+        assert.equal(f.run(['debrief', notes, '--date', '2026-11-02']).status, 0)
+      }
+      fs.writeFileSync(notes, UNDATED_NOTES_5105)
+      const before = recordSnapshot(f)
+      const outs = []
+      if (route === 'direct') outs.push(f.run(['debrief', notes]))
+      if (route === 'dry') outs.push(f.run(['debrief', '--dry-run', notes]))
+      if (route === 'smart') outs.push(f.run(['debrief', '--smart', notes]), f.run(['debrief', '--apply']))
+      if (route === 'ingest') {
+        outs.push(f.run(['ingest', 'stage', notes, '--source', 'manual', '--title', 'hallway']))
+        const id = fs.readdirSync(path.join(path.dirname(f.eng), '.inbox')).find(file => file.endsWith('.md'))
+        outs.push(f.run(['ingest', 'propose', id]), f.run(['ingest', 'apply']))
+      }
+      for (const o of outs) assert.equal(o.status, 0, `${route}: ${o.stderr}`)
+      const where = `${route}${seeded ? ' (seeded)' : ''}`
+      const added = addedLines(before, recordSnapshot(f))
+      if (route !== 'dry') assert.ok(added.some(l => /\[undated\]/.test(l)), `${where}: ${added.join('\n')}`)
+      assert.ok(!added.some(l => l.includes(TODAY5105())), `${where}:\n${added.join('\n')}`)
+      const previews = outs.flatMap(o => o.stdout.split('\n')).filter(l => /^→ /.test(l) && !/^→ context\.md {2}- via:\S+ .*\(staged /.test(l))
+      assert.ok(!previews.some(l => l.includes(TODAY5105())), `${where}:\n${previews.join('\n')}`)
+    }
+  }
+})
+
+test('the first line of the notes dates the entries, even with no dated entry on record', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Tessaly kickoff 2026-11-02\ndecision: kiln alarm at 5C [source: kickoff]\ncontact: Marit Vey keen on alerts [signal:green]\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('decisions.md'), /- \[2026-11-02\][^\n]*kiln alarm at 5C/)
+  assert.match(f.read('stakeholders.md'), /- \[2026-11-02\][^\n]*\[signal:green\] Marit Vey/)
+  fs.writeFileSync(notes, '## Review call\ndecision: kiln alarm at 8C [source: review]\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-11-20']).status, 0)
+  const prep = f.run(['prep']).stdout.split('Recent decisions')[1]
+  assert.match(prep.split('\n').find(l => l.trim()), /8C/, prep)
+})
+
+test('a numeric date is ambiguous and a private-only date stays undated, in an empty record', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'call 02/11/2026\ndecision: weekly review of the kiln log\n')
+  const out = f.run(['debrief', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /ambiguous date 02\/11\/2026; pass --date YYYY-MM-DD/)
+  assert.match(f.read('decisions.md'), /- \[undated\][^\n]*weekly review/)
+  const g = fixture(t)
+  fs.writeFileSync(notes, '---\n<private>\ndate: 2026-11-03\n</private>\n---\nrisk: binder curves\n')
+  const priv = g.run(['debrief', notes])
+  assert.equal(priv.status, 0, priv.stderr)
+  assert.doesNotMatch(priv.stdout + priv.stderr, /2026-11-03/)
+  assert.match(g.read('risks.md'), /- \[undated\][^\n]*binder curves/)
+})
+
+test('the smart preview shows each undated entry once', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: kiln alarm at 5C\nrisk: firmware drift\n')
+  assert.equal(f.run(['debrief', notes, '--date', '2026-11-02']).status, 0)
+  fs.writeFileSync(notes, 'decision: duplicate kiln rows are dropped [source: hallway chat]\nrisk: recipe curves in a binder [source: hallway chat]\n')
+  const out = f.run(['debrief', '--smart', notes])
+  assert.equal(out.status, 0, out.stderr)
+  const after = out.stdout.split('Keep the prefixes; the preview gate stays.')[1]
+  assert.equal(after.split('duplicate kiln rows are dropped').length - 1, 1, after)
+  assert.equal(after.split('recipe curves in a binder').length - 1, 1, after)
+})
+
+test('log delivery takes --date, and accept checks only an explicit measurement date', t => {
+  const f = fixture(t)
+  // Logged late with no date: accept goes ahead and says the date was not checked.
+  assert.equal(f.run(['log', 'delivery', 'Batch reconciliation|risk-mitigation|95% auto-reconciled|97% live (Marit Vey report)|pending|[source: report]|stop service']).status, 0)
+  const late = f.run(['log', 'accept', 'Batch reconciliation', 'Sefa Okafor, 2026-12-14', '[source: plant meeting 2026-12-14]'])
+  assert.equal(late.status, 0, late.stderr)
+  assert.match(late.stdout, /measurement date unknown; acceptance date not checked/)
+  // --date is a measurement date.
+  assert.equal(f.run(['log', 'delivery', 'Kiln alerts|cost-save|alerts in 5 min|4 min|pending|[source: kiln log]|flag off', '--date', '2026-12-10']).status, 0)
+  const early = f.run(['log', 'accept', 'Kiln alerts', 'Sefa Okafor, 2026-12-09', '[source: email 2026-12-09]'])
+  assert.equal(early.status, 1)
+  assert.match(early.stderr, /acceptance date 2026-12-09 is before the measurement \(2026-12-10\)/)
+  // A window ends on its last day.
+  assert.equal(f.run(['log', 'delivery', 'Glaze QC|cost-save|97%|97% (233 of 240) live over 2026-12-07..11|pending|[source: live report 2026-12-11]|stop']).status, 0)
+  const inWindow = f.run(['log', 'accept', 'Glaze QC', 'Sefa Okafor, 2026-12-09', '[source: plant meeting 2026-12-09]'])
+  assert.equal(inWindow.status, 1)
+  assert.match(inWindow.stderr, /before the measurement \(2026-12-11\)/)
+  assert.equal(f.run(['log', 'accept', 'Glaze QC', 'Sefa Okafor, 2026-12-11', '[source: weekly review 2026-12-11]']).status, 0)
+})
+
+test('one row validator: log delivery, debrief and close refuse a bad bucket or an acceptance before its measurement', t => {
+  const f = fixture(t)
+  const early = f.run(['log', 'delivery', 'Glue|cost-save|x|3h over 2026-12-08..12|Wren Talbot, 2025-01-01|[source: s]|r'])
+  assert.equal(early.status, 1)
+  assert.match(early.stderr, /acceptance date 2025-01-01 is before the measurement \(2026-12-12\)/)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Spine|happiness|x|y|pending|[source: s]|r\ndelivery: Glue|cost-save|x|3h over 2026-12-08..12|Wren Talbot, 2025-01-01|[source: s]|r\n')
+  const dry = f.run(['debrief', '--dry-run', notes, '--date', '2026-12-12'])
+  assert.match(dry.stdout, /skipped delivery row "Spine" - unknown value bucket "happiness"/)
+  assert.match(dry.stdout, /skipped delivery row "Glue" - the acceptance date 2025-01-01 is before the measurement/)
+  assert.equal(f.run(['debrief', notes, '--date', '2026-12-12']).status, 0)
+  assert.doesNotMatch(f.read('delivery.md'), /happiness|2025-01-01/)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}| 2026-12-12 | Glue | cost-save | x | 3h over 2026-12-08..12 | Wren Talbot, 2025-01-01 | [source: s] | r |\n`)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /value ledger row "Glue" in delivery\.md: the acceptance date 2025-01-01 is before the measurement \(2026-12-12\)/)
+})
+
+test('a final say on go-live names the signer; a final say on a sub-item does not', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Noor Abbasi has final say on go-live.\n')
+  assert.match(f.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Noor Abbasi/)
+  const g = fixture(t)
+  fs.writeFileSync(notes, 'Joel Marsh has final say on rollout to the other depots.\n')
+  assert.doesNotMatch(g.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Joel Marsh/)
+})
+
+test('debrief.md says what --date writes and that direct writers use today', () => {
+  const doc = fs.readFileSync(path.resolve(__dirname, '../skills/fde/references/debrief.md'), 'utf8')
+  assert.match(doc, /`--date` writes that date into the record/)
+  assert.match(doc, /If the meeting date itself is sensitive, pass the date of a non-sensitive event, or leave the notes undated/)
+  assert.match(doc, /Direct CLI writers such as `fde log decision` without `--date` still use today's date/)
+})
+
+// ---------- PR 264 review ----------
+
+test('an undated NO-SHIP or drill FAIL from a debrief still blocks the gates', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-01\n${STD_SHIP}`)
+  assert.doesNotMatch(f.run(['doctor']).stdout, /NO-SHIP/)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Eval receipt: NO-SHIP on retry testing\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('delivery.md'), /- \[undated\] (?:\[@fde\] )?Eval receipt: NO-SHIP on retry testing/)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /NO-SHIP on retry testing/)
+  // A drill FAIL with no date of its own blocks over an older dated PASS;
+  // a rehearsal date stated in the entry still counts.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Lowri Tate on 2026-12-10: PASS\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  fs.writeFileSync(notes, 'delivery: Rollback: rehearsed by Lowri Tate on 2026-12-01: FAIL\n')
+  assert.equal(g.run(['debrief', notes]).status, 0)
+  assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  fs.writeFileSync(notes, 'delivery: Rollback drill failed on the staging replica\n')
+  assert.equal(g.run(['debrief', notes]).status, 0)
+  assert.match(g.read('delivery.md'), /- \[undated\] (?:\[@fde\] )?Rollback drill failed/)
+  assert.match(g.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+})
+
+test('an acceptance of an undated measurement becomes current; dates never cross slices', t => {
+  for (const prior of ['', '| 2026-12-16 | Slice A | cost-save | x | 10 min | pending | [source: s] | r |\n']) {
+    const f = fixture(t)
+    fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${prior}| 2026-12-16 | Slice B | cost-save | x | 3 min | pending | [source: s] | r |\n| undated | Slice A | cost-save | x | 8 min | pending | [source: s] | r |\n`)
+    const acc = f.run(['log', 'accept', 'Slice A', 'Hana Ruiz, 2026-12-14', '[source: email 2026-12-14]'])
+    assert.equal(acc.status, 0, acc.stderr)
+    assert.match(acc.stdout, /measurement date unknown; acceptance date not checked/)
+    assert.doesNotMatch(acc.stdout, /still reads as/, prior)
+    assert.match(f.read('delivery.md'), /Hana Ruiz 2026-12-14/)
+  }
+})
+
+test('a history row dated by placement is not an explicit measurement date', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'Kiln alerts|cost-save|x|4 min|Hana Ruiz, 2026-12-14|[source: email 2026-12-14]|r']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Kiln alerts|cost-save|x|4 min|pending|pending|r\n')
+  const deb = f.run(['debrief', notes])
+  assert.equal(deb.status, 0, deb.stderr)
+  assert.match(deb.stdout, /current row/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /is before the measurement/)
 })

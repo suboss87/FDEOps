@@ -202,7 +202,8 @@ test('debrief --dry-run routes markdown-style notes without writing files', () =
   const dryRun = runFde(sandbox, ['debrief', '--dry-run'], { input: notes })
 
   assert.equal(dryRun.status, 0, dryRun.stderr)
-  assert.match(dryRun.stdout, /→ decisions\.md\s+- \[\d{4}-\d{2}-\d{2}\](?: \[@[\w.-]+\])? keep launch date/)
+  // Undated notes: debrief never writes today's date on an entry.
+  assert.match(dryRun.stdout, /→ decisions\.md\s+- \[undated\](?: \[@[\w.-]+\])? keep launch date/)
   assert.match(dryRun.stdout, /→ risks\.md/)
   assert.match(dryRun.stdout, /→ delivery\.md/)
   assert.match(dryRun.stdout, /→ stakeholders\.md/)
