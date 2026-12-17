@@ -22,7 +22,7 @@ A workflow diagnosis with baseline and evidence gaps. Run this when the FDE asks
 
 **Enter when:** the customer brief is unclear, the proposed solution may miss the real problem, or a change has exposed an unmapped part of the work.
 
-Apply [task context and evidence](references/task-context.md) first. Supplied notes are enough to begin. In an existing engagement, use permitted summaries of `context.md`, `brief.md`, `reality.md` and relevant `terrain.md` sections; extend existing findings instead of restarting.
+Apply [task context and evidence](references/task-context.md) first.
 
 ## Choose the depth the task needs
 
@@ -37,6 +37,8 @@ State what you are investigating and which decision it informs. Reuse the user's
 Keep the question specific and neutral.
 
 Name the decision owner when known.
+
+Ask the decision owner where this work sits among their current priorities for the period.
 
 ## Trace the work (core steps)
 
@@ -112,7 +114,7 @@ For standalone work, return the same findings in the conversation or requested d
 
 ## More in the method
 
-Sections shown as core steps here: Frame the decision; Trace the work; Inspect systems when relevant and permitted; Return a useful discovery result. Read [the full method](references/discover.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Frame the decision; Trace the work; Inspect systems when relevant and permitted; Return a useful discovery result. Read [the full method](references/discover.md) for their detail.
 
 Read [the full method](references/discover.md) for: Check the data and dependencies the proposed work needs; Use a workshop only when it resolves a real disagreement; Worked example.
 

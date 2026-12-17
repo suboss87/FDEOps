@@ -27,6 +27,8 @@ Keep the question specific and neutral. “What causes requests to wait before a
 
 Name the decision owner when known. An unknown owner or unmeasured baseline is a finding, not a reason to keep questioning indefinitely. Return a provisional frame and identify who or what could verify it. Do not present a new interpretation as agreed scope.
 
+Ask the decision owner where this work sits among their current priorities for the period. Record the answer as attributed evidence. Work that is not near the top of that list tends to lose access, people and budget when a higher priority arrives. A low position is a finding for the frame: it can change scope, timing or the recommendation to pause. Do not guess the position from the brief, the budget or the sponsor's enthusiasm.
+
 ## Trace the work
 
 Follow an ordinary case from arrival to completion, then relevant exceptions. Use the customer's terms for the request, system and people involved.
