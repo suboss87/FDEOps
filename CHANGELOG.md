@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.10.6 - 2026-12-17
+
+- Debrief and ingest never write today's date on an entry. An entry gets a date only from `--date` or from a date the notes state: on its own line, in a heading, in a `date:` line or in the first line. Otherwise it is written as `[undated]` or kept as history. A numeric date such as 02/11/2026 is ambiguous, and the CLI asks for `--date`.
+- An undated NO-SHIP blocks ship. An undated failed drill blocks close until a later dated PASS.
+- `log delivery` takes `--date`. `accept` compares only against an explicit measurement date, and says when it cannot check.
+- One validator checks the bucket and the acceptance date in `log delivery`, debrief, ingest, `accept` and close.
+- discover asks where the work sits among the owner's current priorities. The AI release gate in ship requires per-request traces.
+- More signer forms are found, such as "X has final say on go-live". The smart preview shows each undated entry once.
+
 ## 5.10.5 - 2026-12-16
 
 - One undated-input rule for every debrief and ingest route. Undated decisions, risks and contacts are written as `[undated]` and never get today's date. Ledger rows, signals and the next action stay as history. `receipts` and `prep` list undated entries after dated ones. Headings such as "17 Nov 2026" or "Nov 17, 2026" date the notes.
