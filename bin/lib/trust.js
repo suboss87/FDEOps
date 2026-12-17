@@ -192,7 +192,7 @@ function createTrustApi(deps) {
       const date = (l.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || ''
       const text = l.replace(/^\s*-\s*/, '')
         .replace(/\[signal:(red|amber|green)\]/i, '')
-        .replace(/\[\d{4}-\d{2}-\d{2}\]/, '')
+        .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/, '')
         .replace(/\[@[^\]]+\]/g, '')
         .trim()
       entries.push({ key: signalFullKey(text), first: signalSubjectKey(text), date, seq, sig: sm[1].toLowerCase(), text })

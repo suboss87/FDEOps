@@ -1057,13 +1057,42 @@ function ledgerLineKey(headers, line) {
 // A row the undated-notes rule kept as history carries this mark, so a later
 // dated copy of the same row is not read as a replay of it.
 const UNDATED_HISTORY_MARK = '<!-- fde:undated-history -->'
-function undatedHistoryKeys(eng) {
+function undatedHistoryKeys(eng, mark = UNDATED_HISTORY_MARK) {
   // The mark is a comment: readClean drops it, so read the raw file.
   const raw = String(readEng(eng, 'delivery.md') || '')
-  if (!raw.includes(UNDATED_HISTORY_MARK)) return new Set()
+  if (!raw.includes(mark)) return new Set()
   const first = parseValueLedger(eng).rows[0]
   const headers = first ? first.cells.map(c => c[0]) : null
-  return new Set(raw.split('\n').filter(l => l.includes(UNDATED_HISTORY_MARK)).map(l => ledgerLineKey(headers, l)).filter(Boolean))
+  return new Set(raw.split('\n').filter(l => l.includes(mark)).map(l => ledgerLineKey(headers, l)).filter(Boolean))
+}
+// Rows fde log delivery wrote without --date: their Date cell is the log day,
+// not a measurement date. Their keys are kept in a side file, so the row text
+// stays as the engineer reads it. The side file lives in the memory git
+// directory, so it is never a dirty record file.
+const LOGGED_ROWS_FILE = 'fde-ledger-logged'
+const loggedRowsPath = eng => fs.existsSync(path.join(eng, '.git')) ? path.join(eng, '.git', LOGGED_ROWS_FILE) : path.join(eng, `.${LOGGED_ROWS_FILE}`)
+function loggedRowKeys(eng) {
+  let text = ''
+  try { text = fs.readFileSync(loggedRowsPath(eng), 'utf8') } catch (_) { text = '' }
+  return new Set(text.split('\n').filter(Boolean))
+}
+// The explicit measurement date for row r: from the first row of its slice
+// that records the same measured value and is not an acceptance or a
+// withdrawal. '' when no explicit date is stated.
+function rowMeasuredAt(rows, r, loggedKeys) {
+  const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const isAcceptance = x => Boolean(require('./lib/value-ledger').acceptanceName(x.accepted)) || /withdrawal/i.test(x.acceptanceIssue || '')
+  const m = rows.find(x => key(x.slice) === key(r.slice) && key(x.measured) === key(r.measured) && !isAcceptance(x))
+  if (m) return explicitMeasurementDate(m.measured, m.evidence, explicitRowDate(m, loggedKeys))
+  // The row is its own measurement: its Measured cell, else its Evidence
+  // cell without the acceptance source.
+  return explicitMeasurementDate(r.measured, '', '')
+}
+// The explicit date of a stored row, or '' for a row dated by the log day or undated.
+function explicitRowDate(r, loggedKeys) {
+  const d = (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  if (!d) return ''
+  return loggedKeys.has(ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])) ? '' : d
 }
 // The Acceptance status a written row carries, for a ledger with that column:
 // accepted only when the row has a measurement, a named signer and a source;
@@ -1407,7 +1436,8 @@ function parseSignalHistoryEntries(eng) {
   const histText = sectionBody(md, 'Signal history') + '\n' + readClean(eng, SIGNAL_LEDGER)
   const history = []
   histText.split('\n').forEach(l => {
-    const dm = l.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(.*)$/i)
+    // An "[undated]" signal has date '': it never outranks a dated one.
+    const dm = l.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2}|undated)\]\s*(.*)$/i)
     if (!dm) return
     const sm = dm[2].match(/\[signal:(red|amber|green)\]/i)
     if (!sm) return
@@ -1415,7 +1445,7 @@ function parseSignalHistoryEntries(eng) {
       .replace(/\[signal:(red|amber|green)\]/i, '')
       .replace(/\[@[^\]]+\]/g, '')
       .trim()
-    history.push({ date: dm[1], signal: sm[1].toLowerCase(), text })
+    history.push({ date: /^undated$/i.test(dm[1]) ? '' : dm[1], signal: sm[1].toLowerCase(), text })
   })
   return history
 }
@@ -2015,7 +2045,7 @@ function cmdLog(args) {
   const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
   if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
-  if (onDate !== null && !['accept', 'decision', 'contact', 'person', 'eval', 'drill'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|person|eval|drill'); process.exit(1) }
+  if (onDate !== null && !['accept', 'decision', 'contact', 'person', 'eval', 'drill', 'delivery'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|delivery|person|eval|drill'); process.exit(1) }
   // Same rule as debrief --date: a real date, not in the future.
   if (onDate !== null && (!isIsoDate(onDate) || onDate > new Date().toISOString().slice(0, 10))) {
     console.error(`usage: fde log ${type} ... --date YYYY-MM-DD (the date it happened: a real date, not in the future)`)
@@ -2122,14 +2152,18 @@ function cmdLog(args) {
   if (type === 'delivery' && text.includes('|')) {
     let cells
     try { cells = deliveryCells(text) } catch (error) { console.error(error.message); process.exitCode = 1; return }
-    const bucketIssue = unknownBucketIssue(cells[1])
-    if (bucketIssue) { console.error(`refused: ${bucketIssue}`); process.exitCode = 1; return }
+    const rowIssue = ledgerRowIssue(cells, { measuredDate: onDate || '' })
+    if (rowIssue) { console.error(`refused: ${rowIssue}`); process.exitCode = 1; return }
     // The same note debrief prints: a pending row over an accepted one.
-    const plan = deliveryRowPlan(eng, cells, { ownDate: true, date: new Date().toISOString().slice(0, 10) })
-    if (appendValueLedgerRow(eng, cells).duplicate) {
+    const plan = deliveryRowPlan(eng, cells, { ownDate: true, date: onDate || new Date().toISOString().slice(0, 10) })
+    // Without --date the row carries the log day, marked: it is not a
+    // measurement date, and accept never checks against it.
+    const loggedDay = new Date().toISOString().slice(0, 10)
+    if (appendValueLedgerRow(eng, cells, { date: onDate || loggedDay }).duplicate) {
       console.log('already logged: the value ledger in delivery.md has this exact row - nothing written')
       return
     }
+    if (!onDate) lockedAppendFile(loggedRowsPath(eng), `${ledgerRowKey([loggedDay, ...cells])}\n`)
     const hash = memoryHead(eng)
     console.log(`logged \u2192 delivery.md (value ledger)${hash ? ` @${hash}` : ''}`)
     if (plan.replacesAccepted) console.log(`  note: replaces accepted row (${plan.replacesAccepted}) - this row is now current; fde log --undo takes it back`)
@@ -2253,19 +2287,12 @@ function logAccept(eng, rest, onDate) {
     console.error(`refused: no value ledger row for that slice. Known slices: ${known.length ? known.map(s => `"${clipLine(masking.mask(s), 60)}"`).join(', ') : '(none - add one with fde log delivery "Slice|Bucket|Promised|Measured|Accepted by|Evidence|Rollback")'}`)
     process.exit(1)
   }
-  const bucketIssue = unknownBucketIssue(latest.bucket)
-  if (bucketIssue) { console.error(`refused: ${bucketIssue}; fix the row in delivery.md first`); process.exit(1) }
-  // The measurement date: the earliest row of the slice that records the
-  // current measured value, by the date its Measured or Evidence cell states
-  // (a row is often logged after the run), else the row date. A withdrawal
-  // row is dated by the withdrawal, not the measurement. An acceptance
-  // cannot come before the measurement it accepts.
-  const measuredAt = rows.filter(r => key(r.slice) === key(slice) && key(r.measured) === key(latest.measured) && !/withdrawal/i.test(r.acceptanceIssue || ''))
-    .map(r => datesIn(`${r.measured || ''} ${r.evidence || ''}`).sort()[0] || (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]).filter(Boolean).sort()[0] || ''
-  if (measuredAt && date < measuredAt) {
-    console.error(`refused: the acceptance date ${date} is before the measurement (${measuredAt}) it accepts - check the date; an acceptance cannot precede its measurement`)
-    process.exit(1)
-  }
+  // The measurement: the first row of the slice that records the current
+  // measured value and is not itself an acceptance or a withdrawal. Its date
+  // counts only when it is explicit (see explicitMeasurementDate).
+  const measuredAt = rowMeasuredAt(rows, latest, loggedRowKeys(eng))
+  const acceptIssue = ledgerRowIssue([latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, '', latest.rollback], { measuredAt })
+  if (acceptIssue) { console.error(`refused: ${acceptIssue}${/bucket/.test(acceptIssue) ? '; fix the row in delivery.md first' : ''}`); process.exit(1) }
   if (latest.state === 'unmeasured') {
     console.error(`refused: slice "${clipLine(masking.mask(latest.slice), 60)}" has no measured result yet - log the measurement first; acceptance accepts a measured number`)
     process.exit(1)
@@ -2301,6 +2328,7 @@ function logAccept(eng, rest, onDate) {
   const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
   const hash = memoryHead(eng)
   console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
+  if (!measuredAt) console.log('  note: measurement date unknown; acceptance date not checked - log the measurement with fde log delivery --date, or a date in Measured or Evidence')
   if (!source) console.log('  note: this acceptance has no source, so it reads as a claim. Run it again with [source: who, date] when you have one.')
   else if (now && now.state !== 'accepted') {
     console.log(`  note: the row still reads as ${now.state}${now.acceptanceIssue ? ` (${now.acceptanceIssue})` : ''}${now.evidenceMissing ? ' - Evidence has no source; add [source: who, date]' : ''}`)
@@ -2619,7 +2647,12 @@ function signerFromLine(text) {
     // passes". A scoped approval ("on API compatibility", "... only") does not.
     // A place or audience after the work ("at the depot", "to the other
     // depots") does not narrow it to a component.
-    const WORK = /^on\s+(?:the\s+|our\s+|this\s+)?(?:pilot|poc|proof of concept|project|engagement|rollout|roll-out|go-?live|launch|delivery|deliverables?|release|results?|outcomes?|work|migration)\b(?:\s+(?:result|results|outcome|outcomes|work|delivery|release|plan))?(?:\s+(?:at|in|to|across|for)\s+(?:the\s+)?(?:other\s+|all\s+)?(?:depots?|sites?|ports?|stores?|branch(?:es)?|plants?|warehouses?|regions?|teams?|offices?|yards?)\b)?[.!]?$/i
+    const WORK = /^on\s+(?:the\s+|our\s+|this\s+)?(?:pilot|poc|proof of concept|project|engagement|rollout|roll-out|go-?live|launch|delivery|deliverables?|release|results?|outcomes?|work|migration)\b(?:\s+(?:result|results|outcome|outcomes|work|delivery|release|plan))?(?:\s+(?:at|in)\s+(?:the\s+)?(?:depots?|sites?|ports?|stores?|branch(?:es)?|plants?|warehouses?|regions?|teams?|offices?|yards?)\b)?[.!]?$/i
+    // A final say on the work's acceptance (go-live, launch, acceptance, the
+    // pilot result) is a sign-off. A final say on a release or a sub-item
+    // ("rollout to the other depots") stays context: who-decides.md keeps
+    // release authority apart from acceptance.
+    if (/final say/i.test(match[0]) && /^on\s+(?:the\s+)?(?:go-?live|launch|acceptance|pilot(?:\s+results?)?|outcome)[.!]?$/i.test(after)) return who.trim()
     const signOffOn = /\bsign/i.test(match[0]) && !/\bonly\b/i.test(after) &&
       (WORK.test(after) || (/\bwill\b/i.test(match[0]) && /^(?:once|when|after)\s+(?:the\s+)?(?:pilot|poc|project|rollout|go-?live|launch|release|results?|tests?)\b/i.test(after)))
     if (!signOffOn && !/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
@@ -2864,7 +2897,7 @@ function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
   const currentDate = isoOf(current)
   const plan = { same, current, currentDate, isoOf, history: false, replacesAccepted: '' }
   if (!current) return plan
-  if (undatedInputPolicy(eng, 'delivery', { notesDated: ownDate, currentDate }) === 'history') {
+  if (undatedInputPolicy('delivery', { date: ownDate ? (date || 'dated') : '', currentDate }) === 'history') {
     plan.history = true
     plan.historyKey = ledgerRowKey([currentDate, ...cells])
     plan.before = ledgerRowKey([current.date, current.slice, current.bucket, current.promised, current.measured, current.accepted, current.evidence, current.rollback])
@@ -2878,26 +2911,20 @@ function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
 }
 const UNDATED_HISTORY_NOTE = 'undated notes: row kept as history; pass --date to record it as current'
 
-// One undated-input rule for every debrief and ingest route. Notes with no
-// date of their own (no --date, no date line or heading) never take today's
-// date over a dated record of the same kind:
+// One undated-input rule for every debrief and ingest route: an entry is
+// dated only by --date or by a date the shared parser reads in the notes (a
+// heading, a `date:` line, the first line, or a leading date on its own line).
+// Debrief and ingest never use today's date. With no such date:
 // - a ledger row, a signal or the next action over a dated current one is
 //   kept as history, before the current entry ('history');
-// - a decision, risk or contact is written as "[undated]" when its file has a
-//   dated entry of that kind ('undated'). Topics are not guessed: any dated
-//   entry of the kind counts, so an unclear match stays undated.
-// Otherwise the entry takes the meeting date, or today in an empty file ('dated').
+// - anything else is written as "[undated]" ('undated'), the first signal of
+//   a new person and the first ledger row of a slice too.
+// Direct CLI writers (fde log decision ...) may use today: the FDE types them live.
 const UNDATED_HISTORY_KINDS = new Set(['delivery', 'signal', 'next'])
-const DATED_ENTRY_RE = /^\s*[-*+]\s*\[\d{4}-\d{2}-\d{2}\]|^#{2,3}\s+\[?\d{4}-\d{2}-\d{2}\b/m
-// cache: the record as it stood before this debrief, so an entry written
-// earlier in the same notes does not change how the next one is dated.
-function undatedInputPolicy(eng, kind, { notesDated = false, currentDate = '', cache = null } = {}) {
-  if (notesDated) return 'dated'
-  if (UNDATED_HISTORY_KINDS.has(kind)) return currentDate ? 'history' : 'dated'
-  if (!LOG_FILES[kind]) return 'dated'
-  const has = () => DATED_ENTRY_RE.test(readClean(eng, LOG_FILES[kind]))
-  if (cache && !cache.has(kind)) cache.set(kind, has())
-  return (cache ? cache.get(kind) : has()) ? 'undated' : 'dated'
+function undatedInputPolicy(kind, { date = '', currentDate = '' } = {}) {
+  if (date) return 'dated'
+  if (UNDATED_HISTORY_KINDS.has(kind) && currentDate) return 'history'
+  return 'undated'
 }
 const undatedKindNote = kind => `undated notes: ${kind} kept undated; pass --date to date it`
 
@@ -3145,7 +3172,7 @@ function deliveryCells(text) {
 const normalizeStatement = value => value.replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim()
 function recordStatementSet(eng, file) {
   return new Set(String(readClean(eng, file) || '').split('\n').map(line => {
-    if (/^\s*\|/.test(line)) return normalizeStatement(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
+    if (/^\s*\|/.test(line)) return normalizeStatement(line.trim().replace(/^\|\s*(?:\d{4}-\d{2}-\d{2}|undated)\s*\|/, '').replace(/\|\s*$/, ''))
     return normalizeStatement(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
   }))
 }
@@ -3291,7 +3318,7 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
       // Dated notes may record, as current, a row that undated notes kept as
       // history: that history row is not a replay source.
       const statementOf = line => {
-        if (/^\s*\|/.test(line)) return normalize(line.trim().replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|/, '').replace(/\|\s*$/, ''))
+        if (/^\s*\|/.test(line)) return normalize(line.trim().replace(/^\|\s*(?:\d{4}-\d{2}-\d{2}|undated)\s*\|/, '').replace(/\|\s*$/, ''))
         return normalize(line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, ''))
       }
       const set = new Set(recordLinesFor(eng, file, { dated }).map(statementOf))
@@ -3450,21 +3477,49 @@ function meetingDateFromNotes(text) {
     if (ok(d) && !shown) { redactPrivateDate(d); return { date: '', strip: crossing ? '' : front[0], private: true } }
     return ok(d) ? { date: d, strip: crossing ? '' : front[0] } : { date: '', strip: '' }
   }
-  const first = (s.match(/^\s*([^\n]*)/) || [])[1].trim()
+  // Only clean text is read for metadata: a date inside <private> never counts.
+  const clean = splitPrivate(s, { sealDangling: true }).clean
+  const ROUTED = /^(?:[-*+]\s+)?(?:\*\*)?(?:decision|risk|delivery|contact|next|signer)\b(?:\*\*)?:/i
   // A `date:` line anywhere before the first routed line, such as under a
   // `# Steering call` heading. Stop at a comment or private marker: text inside
   // one is never read for metadata.
   for (const raw of s.split('\n')) {
     const t = raw.trim()
     if (/<!--|<\s*\/?\s*private\b/i.test(t) || t.includes(PRIVATE_MARKER)) break
-    if (/^(?:[-*+]\s+)?(?:\*\*)?(?:decision|risk|delivery|contact|next|signer)\b(?:\*\*)?:/i.test(t)) break
+    if (ROUTED.test(t)) break
     // The same date forms the gates read: 2026-11-17, 17 Nov 2026, Nov 17, 2026.
     const dl = t.match(/^date:\s*(.+)$/i)
-    const line = dl && !dl[1].replace(ANY_DATE_RE, '').trim() ? parseAnyDate(dl[1]) : ''
+    if (!dl) continue
+    const amb = ambiguousDate(dl[1])
+    if (amb) return { date: '', strip: '', ambiguous: amb }
+    const line = !dl[1].replace(ANY_DATE_RE, '').trim() ? parseAnyDate(dl[1]) : ''
     if (line) return ok(line) ? { date: line, strip: t } : { date: '', strip: '' }
   }
-  const heading = /^#{1,6}\s/.test(first) ? parseAnyDate(first) : ''
-  return ok(heading) ? { date: heading, strip: '' } : { date: '', strip: '' }
+  // The first line of the notes ("Tessaly kickoff 2026-11-02", "# Call 17 Nov
+  // 2026"), unless it is a routed entry: a deadline in an entry is not the
+  // meeting date. Two different dates on it are unclear: undated.
+  // An ingest provenance line ("via:slack Title (staged <time>; file x)")
+  // counts by its title only: the staging time is today, not the meeting.
+  const first = (clean.match(/^\s*([^\n]*)/) || [])[1].trim()
+    .replace(/^via:\S*\s*/i, '').replace(/\s*\(staged [^)]*\)\s*$/i, '')
+  if (!first || ROUTED.test(first)) return { date: '', strip: '' }
+  const found = [...new Set((first.match(ANY_DATE_RE) || []).map(parseAnyDate).filter(Boolean))]
+  if (found.length === 1 && ok(found[0])) return { date: found[0], strip: '' }
+  const amb = !found.length && ambiguousDate(first)
+  return amb ? { date: '', strip: '', ambiguous: amb } : { date: '', strip: '' }
+}
+// A numeric date such as 02/11/2026 reads as 2 Nov or 11 Feb: never guessed.
+function ambiguousDate(text) {
+  const m = String(text || '').match(/\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b/)
+  return m ? m[0] : ''
+}
+// A date on the entry's own line: "decision: [2026-11-20] ..." or
+// "decision: 2026-11-20 - ...". A date later in the text (a deadline, a cited
+// document) is not the entry date.
+function entryLineDate(body) {
+  const m = String(body || '').match(new RegExp(`^\\s*\\[?(${ANY_DATE_RE.source})\\]?\\s*(?:[:\\-\\u2013\\u2014,]\\s*)?`, 'i'))
+  const d = m ? parseAnyDate(m[1]) : ''
+  return d && d <= new Date().toISOString().slice(0, 10) ? { date: d, rest: String(body).slice(m[0].length) } : null
 }
 
 function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = false, meetingDate = '' }) {
@@ -3493,15 +3548,22 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   // state about themselves; otherwise the apply date. Never a guessed date.
   const stated = meetingDateFromNotes(input)
   if (stated.strip) input = input.replace(/\r\n/g, '\n').replace(stated.strip, '')
-  const date = meetingDate || stated.date || today
+  // The notes date: --date first, then the date the notes state about
+  // themselves. Never today: with no date the entries are undated.
+  const notesDate = meetingDate || stated.date || ''
+  if (!meetingDate && stated.ambiguous) console.log(`ambiguous date ${masking.mask(stated.ambiguous)}; pass --date YYYY-MM-DD`)
   if (meetingDate && stated.date && meetingDate !== stated.date) {
     // The notes date can sit in a <private> block or private front matter: never print it.
     console.error(`warning: the notes date differs from --date ${meetingDate}; entries are dated ${meetingDate}`)
   }
-  if (dry && date !== today) console.log(`entries dated ${date} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
+  if (dry && notesDate) console.log(`entries dated ${notesDate} (meeting date${meetingDate ? ' from --date' : ' from the notes'})`)
   const counts = { decision: 0, risk: 0, delivery: 0, contact: 0, next: 0, signer: 0 }
-  const datedKinds = new Map()
-  for (const kind of ['decision', 'risk', 'contact']) undatedInputPolicy(eng, kind, { cache: datedKinds })
+  // One "undated" note per kind, not one per entry: the arrow line shows it.
+  const undatedNoted = new Set()
+  const noteUndated = kind => { if (!undatedNoted.has(kind)) { undatedNoted.add(kind); console.log(undatedKindNote(kind)) } }
+  let nextActionDate = ''
+  // A dated heading in the notes dates the lines under it, until the next heading.
+  let sectionDate = ''
   const ctxLines = []
   let repeatedCtx = 0
   const knownStatements = new Map()
@@ -3533,11 +3595,20 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
   for (const raw of routable.split('\n')) {
     let line = raw.trim()
     if (!line) continue
+    if (/^#{1,6}\s/.test(line)) {
+      const h = [...new Set((line.match(ANY_DATE_RE) || []).map(parseAnyDate).filter(Boolean))]
+      sectionDate = h.length === 1 && h[0] <= today ? h[0] : ''
+    }
     const bare = line.replace(/^[-*+]\s+/, '').replace(/^\*\*(decision|risk|delivery|contact|next|signer):?\*\*:?\s*/i, '$1: ')
     const m = bare.match(/^(decision|risk|delivery|contact|next|signer):\s*(.+)$/i)
     if (m) {
       const type = m[1].toLowerCase()
       let body = m[2]
+      // The entry date: a leading date on its own line, the dated heading
+      // above it, or the notes date. '' means undated.
+      const own = type !== 'delivery' ? entryLineDate(body) : null
+      if (own) body = own.rest
+      const date = (own && own.date) || sectionDate || notesDate
       const hit = findSecretHit(body)
       if (hit && !force) {
         console.error(`skipped ${type} line - looks like a ${hit}. Redact it, or re-run with --force.`)
@@ -3569,12 +3640,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
             : other
             ? `→ success.md  - also named: ${previewLine(who)} (signer on record stays ${previewLine(other)})`
             : `→ success.md  **Stakeholder who signs off:** ${previewLine(who)}`)
-          console.log(`→ stakeholders.md  ${previewLine(`- [${date}] ${who} signs off`)}`)
+          if (!date) noteUndated('contact')
+          console.log(`→ stakeholders.md  ${previewLine(`- [${date || 'undated'}] ${who} signs off`)}`)
         } else {
           if (setSigner(eng, who) && other) console.log(`signer: ${masking.mask(other)} stays the signer on record; ${masking.mask(bare(who))} added as also named - edit success.md if ${masking.mask(bare(who))} now replaces ${masking.mask(other)}`)
-          const signerUndated = undatedInputPolicy(eng, 'contact', { notesDated: Boolean(meetingDate || stated.date), cache: datedKinds }) === 'undated'
-          if (signerUndated) console.log(`${undatedKindNote('contact')} ("${previewLine(`${who} signs off`, 50)}")`)
-          appendLogEntry(eng, 'contact', datedEntry(eng, signerUndated ? '' : date, `${who} signs off`), { skipCommit: true })
+          if (!date) noteUndated('contact')
+          appendLogEntry(eng, 'contact', datedEntry(eng, date, `${who} signs off`), { skipCommit: true })
         }
         counts.signer++
         continue
@@ -3597,12 +3668,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // the current next action, or with no date of their own, keep theirs
         // as history in context.md.
         const nextDate = currentNextDate(eng)
-        const notesDate = meetingDate || stated.date || ''
-        if (nextDate && normalizeStatement(body) !== currentNext && (undatedInputPolicy(eng, 'next', { notesDated: Boolean(notesDate), currentDate: nextDate }) === 'history' || notesDate < nextDate)) {
-          console.log(notesDate
-            ? `next action dated ${notesDate} is older than the current next action (${nextDate}); kept as history`
+        if (nextDate && normalizeStatement(body) !== currentNext && (undatedInputPolicy('next', { date, currentDate: nextDate }) === 'history' || date < nextDate)) {
+          console.log(date
+            ? `next action dated ${date} is older than the current next action (${nextDate}); kept as history`
             : `undated next action kept as history; pass --date to record it as current (current next action ${nextDate})`)
-          const hist = `Earlier next action (${notesDate || 'undated'}): ${body}`
+          const hist = `Earlier next action (${date || 'undated'}): ${body}`
           if (!allowReplay && knownContext.has(hist.replace(/\s+/g, ' ').trim())) { repeatedCtx++; continue }
           if (dry) console.log(`\u2192 context.md  - ${previewLine(hist)}`)
           else ctxLines.push(hist)
@@ -3617,6 +3687,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
             else ctxLines.push(also)
           }
           nextAction = body
+          nextActionDate = date
         }
         // Replaying the current next action changes nothing, so it is not counted as routed.
         if (!allowReplay && normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
@@ -3631,10 +3702,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!allowReplay) {
           if (!knownStatements.has('delivery.md#ledger')) knownStatements.set('delivery.md#ledger', recordedLedgerKeys(eng))
           if (!knownStatements.has('delivery.md#undated')) knownStatements.set('delivery.md#undated', undatedHistoryKeys(eng))
-          const exact = ledgerRowKey([date, ...cells])
+          const exact = ledgerRowKey([date || 'undated', ...cells])
           // A dated copy of a row kept as history by the undated rule is the
           // update itself, not a replay.
-          if (knownStatements.get('delivery.md#ledger').has(exact) && !((meetingDate || stated.date) && knownStatements.get('delivery.md#undated').has(exact))) {
+          if (knownStatements.get('delivery.md#ledger').has(exact) && !(date && knownStatements.get('delivery.md#undated').has(exact))) {
             repeatedCtx++
             if (dry) console.log(`\u2192 delivery.md ## Value ledger  skip: ${previewLine(body)} is already in the ledger`)
             continue
@@ -3642,7 +3713,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         }
         // An incoming row dated before the current row for its slice and
         // bucket does not change the current state: say so, keep it as history.
-        const ownDate = Boolean(meetingDate || stated.date)
+        const ownDate = Boolean(date)
+        const rowIssue = ledgerRowIssue(cells, { measuredDate: date })
+        if (rowIssue) {
+          console.log(`skipped delivery row "${previewLine(cells[0], 40)}" - ${rowIssue}`)
+          continue
+        }
         const plan = deliveryRowPlan(eng, cells, { ownDate, date })
         const { same, current, currentDate, isoOf } = plan
         // Notes that repeat an earlier row of this slice, while a different and
@@ -3653,7 +3729,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const undated = ownDate ? undatedHistoryKeys(eng) : new Set()
         const fullKey = r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])
         const repeated = current && text(current) !== incoming ? [...same].reverse().find(r => r !== current && text(r) === incoming && !undated.has(fullKey(r))) : null
-        let rowDate = date
+        let rowDate = date || 'undated'
         let insertBefore = ''
         if (plan.history && !repeated) {
           // Undated notes: history, dated as the current row, placed before it.
@@ -3673,10 +3749,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
             continue
           }
           // Kept as history, on the date of the row it repeats, never today.
-          rowDate = isoOf(repeated) || date
+          rowDate = isoOf(repeated) || date || 'undated'
           console.log(`REPLAY WARNING: delivery row "${previewLine(cells[0], 40)}" repeats an earlier ledger row (${was}); kept as history, dated ${rowDate} (--allow-replay)`)
-        } else if (currentDate && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
-        if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}${plan.replacesAccepted ? `  (replaces accepted row (${plan.replacesAccepted}))` : ''}`)
+        } else if (currentDate && date && date < currentDate) console.log(`warning: delivery row "${previewLine(cells[0], 40)}" dated ${date} is older than the current ledger row (${currentDate}); kept as history`)
+        if (!date && !insertBefore && !repeated) noteUndated('delivery row')
+        if (dry) console.log(`\u2192 delivery.md ## Value ledger  ${previewLine(body)}${rowDate === 'undated' ? '  (undated)' : ''}${plan.replacesAccepted ? `  (replaces accepted row (${plan.replacesAccepted}))` : ''}`)
         else {
           const res = appendValueLedgerRow(eng, cells, { skipCommit: true, date: rowDate, insertBefore, historyMark: Boolean(insertBefore), insertAfter: repeated && allowReplay ? ledgerRowKey([repeated.date, repeated.slice, repeated.bucket, repeated.promised, repeated.measured, repeated.accepted, repeated.evidence, repeated.rollback]) : '' })
           if (res.notPlaced) { console.log(`could not place undated row; pass --date (delivery row "${previewLine(cells[0], 40)}" skipped)`); continue }
@@ -3690,8 +3767,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // text and the color together: a new color on the same words is news.
         const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
         const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-        if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true, dated: Boolean(meetingDate || stated.date) }))
-        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(meetingDate || stated.date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
+        if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true, dated: Boolean(date) }))
+        if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
       // A risk already retired is recorded, sourced or not; a replay must not
       // reopen it. --allow-replay reopens it, and the preview says so.
@@ -3714,11 +3791,12 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
         const history = knownStatements.get('signal#history')
         const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
-        const newer = who ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).map(h => h.date).sort().pop() : ''
+        const newer = who && date ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).map(h => h.date).sort().pop() : ''
         if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer})`)
         // Undated notes cannot say they are newer: over a dated current signal
         // the entry is history, dated as the current signal and written before it.
-        const current = who && undatedInputPolicy(eng, 'signal', { notesDated: Boolean(meetingDate || stated.date), currentDate: history.length ? 'on record' : '' }) === 'history' ? history.filter(h => sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
+        const mine = who ? history.filter(h => h.date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : []
+        const current = undatedInputPolicy('signal', { date, currentDate: mine.length ? mine[mine.length - 1].date : '' }) === 'history' ? mine[mine.length - 1] : null
         if (current) {
           const sig = body.match(/\[signal:(red|amber|green)\]/i)[1].toLowerCase()
           const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
@@ -3732,13 +3810,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       }
       const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
       if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
-      let entryDate = date
-      // A signal for a person with no signal on record has no dated entry on
-      // its topic: it keeps the meeting date (handled above when one exists).
-      if (undatedInputPolicy(eng, type === 'contact' && sigInline ? 'signal' : type, { notesDated: Boolean(meetingDate || stated.date), cache: datedKinds }) === 'undated') {
-        entryDate = ''
-        console.log(`${undatedKindNote(type)} ("${previewLine(body, 50)}")`)
-      }
+      // No date: written as "[undated]", never with today's date. This
+      // includes the first signal of a new person.
+      const entryDate = date
+      if (!date) noteUndated(type === 'contact' && sigInline ? 'signal' : type)
       const entry = dry ? `- [${entryDate || 'undated'}]${type === 'contact' && sigInline ? ` [signal:${sigInline.toLowerCase()}]` : ''} ${body}` : datedEntry(eng, entryDate, body, type === 'contact' && sigInline ? sigInline.toLowerCase() : '')
       if (dry) console.log(`→ ${LOG_FILES[type]}  ${previewLine(entry)}`)
       else appendLogEntry(eng, type, entry, { skipCommit: true })
@@ -3759,10 +3834,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
     }
   }
   if (repeatedCtx) console.log(`skipped ${repeatedCtx} line${repeatedCtx === 1 ? '' : 's'} already in the record (--allow-replay adds ${repeatedCtx === 1 ? 'it' : 'them'} again)`)
-  if (nextAction && !dry) setNextAction(eng, nextAction, meetingDate || stated.date || '')
+  if (nextAction && !dry) setNextAction(eng, nextAction, nextActionDate)
   if (ctxLines.length || privateBlocks.length) {
     const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    const stamp = date === today ? `${date} ${clock}` : `${date} (applied ${today} ${clock})`
+    const stamp = `${notesDate || 'undated'} (applied ${today} ${clock})`
     if (dry) ctxLines.forEach(l => console.log(`→ context.md  - ${previewLine(l)}`))
     else {
       const bullets = ctxLines.length ? `${ctxLines.map(l => `- ${l}`).join('\n')}\n` : ''
@@ -3770,7 +3845,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       lockedAppendFile(path.join(eng, 'context.md'), `\n## Debrief - ${stamp}\n${bullets}${sealed}`)
     }
   }
-  return { counts, ctxLines, date, nextAction, privateBlocks }
+  return { counts, ctxLines, date: notesDate, nextAction, privateBlocks }
 }
 
 function cmdDebrief(args) {
@@ -4674,6 +4749,11 @@ function closeRecordChecks(eng) {
     if (n) issues.push(`${n} access or grant row(s) in handoff.md still open or unrevoked (${open.slice(0, 3).join('; ')}${n > 3 ? '; ...' : ''}) - revoke each and record the check that now fails before close`)
   }
   const delivery = readClean(eng, 'delivery.md')
+  // The same row validator log delivery, debrief, ingest and accept use.
+  const loggedKeys = loggedRowKeys(eng)
+  const ledgerRows = parseValueLedger(eng).rows
+  const badRows = ledgerRows.map(r => ({ r, issue: ledgerRowIssue([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback], { measuredAt: rowMeasuredAt(ledgerRows, r, loggedKeys) }) })).filter(x => x.issue)
+  for (const { r, issue } of badRows.slice(0, 3)) issues.push(`value ledger row "${clipLine(masking.mask(r.slice || ''), 40)}" in delivery.md: ${issue} - fix the row before close`)
   const receipts = sectionBodies(delivery, 'Ship receipts')
   if (!receipts.length) hints.push('delivery.md has no ## Ship receipts section - record the audit and eval receipt for each shipped slice')
   else if (shipPhaseLogged(eng) && !receipts.some(b => valueLedgerRowCount(b))) {
@@ -4957,7 +5037,8 @@ function collectDoctorIssues(eng, { readiness = false } = {}) {
     readEng(eng, 'decisions.md'), readEng(eng, 'delivery.md'),
     readEng(eng, 'risks.md'), readEng(eng, 'stakeholders.md'),
   ].join('\n'))
-  const hasDatedWork = /\[\d{4}-\d{2}-\d{2}\]/.test(datedBlob)
+  // "[undated]" entries are recorded work too.
+  const hasDatedWork = /\[(?:\d{4}-\d{2}-\d{2}|undated)\]/.test(datedBlob)
   // Day-1 empty templates are not hygiene failures - nagging there trains people to ignore doctor.
   const fresh = !hasDatedWork && (s.phase === '?' || s.phase === 'unset') && !s.openRisks
 
@@ -5186,6 +5267,41 @@ function unknownBucketIssue(bucket) {
   const b = String(bucket || '').replace(/\*\*|__|`/g, '').trim()
   if (VALUE_BUCKET_RE.test(b)) return ''
   return `unknown value bucket "${clipLine(masking.mask(b), 40)}" - use one of: ${KNOWN_BUCKETS.join(', ')}`
+}
+// The dates a measurement states, with the end of a window: "over
+// 2026-12-07..11" ends on 2026-12-11.
+function measurementDates(text) {
+  const t = String(text || '')
+  const out = datesIn(t)
+  for (const w of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:\.\.|\bto\b|\u2013)\s*(\d{1,2})\b(?!\s*[-/]\d)/g)) {
+    const end = `${w[1]}-${String(w[2]).padStart(2, '0')}-${String(w[4]).padStart(2, '0')}`
+    if (isIsoDate(end)) out.push(end)
+  }
+  return out.sort()
+}
+// The explicit measurement date of a ledger row: the latest date its Measured
+// cell states (the end of a window), else an explicit row date (--date or a
+// notes date), else the latest date in its Evidence cell (the reported date).
+// Never the day a row was logged: '' when none is stated.
+function explicitMeasurementDate(measured, evidence, rowDate = '') {
+  const m = measurementDates(measured)
+  if (m.length) return m[m.length - 1]
+  if (rowDate) return rowDate
+  const e = measurementDates(evidence)
+  return e.length ? e[e.length - 1] : ''
+}
+// One validator for a value ledger row: log delivery, debrief, ingest and
+// accept use it before they write, and close uses it again. cells are in
+// template order: slice, bucket, promised, measured, accepted by, evidence,
+// rollback. measuredAt, when given, is the measurement date to check against.
+function ledgerRowIssue(cells, { measuredDate = '', measuredAt = null } = {}) {
+  const bucket = unknownBucketIssue(cells[1])
+  if (bucket) return bucket
+  const accepted = String(cells[4] || '')
+  const acc = require('./lib/value-ledger').acceptanceName(accepted) ? (datesIn(accepted)[0] || '') : ''
+  if (!acc) return ''
+  const m = measuredAt !== null ? measuredAt : explicitMeasurementDate(cells[3], cells[5], measuredDate)
+  return m && acc < m ? `the acceptance date ${acc} is before the measurement (${m}) it accepts - check the date; an acceptance cannot precede its measurement` : ''
 }
 
 function hasValueBucket(eng) {
@@ -5949,6 +6065,10 @@ function recordDigest(eng) {
   }
   const decisions = datedDecisions(readClean(eng, 'decisions.md')).slice(-2)
   for (const d of decisions) lines.push(`  decided: ${formatDecisionRecord(d.text)}; source: ${previewLine(sourceReference(d.text) || '(missing)', 100)}`)
+  // "[undated]" decisions show after the dated ones, marked: never as the latest.
+  for (const l of readClean(eng, 'decisions.md').split('\n').filter(l => UNDATED_ENTRY_RE.test(l)).slice(-2)) {
+    lines.push(`  decided (undated): ${formatDecisionRecord(l)}; source: ${previewLine(sourceReference(l) || '(missing)', 100)}`)
+  }
   return ['RECORD (read-only - success, delivery, decisions)', ...lines]
 }
 
