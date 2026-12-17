@@ -3147,3 +3147,52 @@ test('debrief.md says what --date writes and that direct writers use today', () 
   assert.match(doc, /If the meeting date itself is sensitive, pass the date of a non-sensitive event, or leave the notes undated/)
   assert.match(doc, /Direct CLI writers such as `fde log decision` without `--date` still use today's date/)
 })
+
+// ---------- PR 264 review ----------
+
+test('an undated NO-SHIP or drill FAIL from a debrief still blocks the gates', t => {
+  const f = fixture(t)
+  evalsWith(f, `## Run 2026-12-01\n${STD_SHIP}`)
+  assert.doesNotMatch(f.run(['doctor']).stdout, /NO-SHIP/)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Eval receipt: NO-SHIP on retry testing\n')
+  assert.equal(f.run(['debrief', notes]).status, 0)
+  assert.match(f.read('delivery.md'), /- \[undated\] (?:\[@fde\] )?Eval receipt: NO-SHIP on retry testing/)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /NO-SHIP on retry testing/)
+  // A drill FAIL with no date of its own blocks over an older dated PASS;
+  // a rehearsal date stated in the entry still counts.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'runbook.md'), '# Runbook\n\n- Rollback: rehearsed by Lowri Tate on 2026-12-10: PASS\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  fs.writeFileSync(notes, 'delivery: Rollback: rehearsed by Lowri Tate on 2026-12-01: FAIL\n')
+  assert.equal(g.run(['debrief', notes]).status, 0)
+  assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+  fs.writeFileSync(notes, 'delivery: Rollback drill failed on the staging replica\n')
+  assert.equal(g.run(['debrief', notes]).status, 0)
+  assert.match(g.read('delivery.md'), /- \[undated\] (?:\[@fde\] )?Rollback drill failed/)
+  assert.match(g.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+})
+
+test('an acceptance of an undated measurement becomes current; dates never cross slices', t => {
+  for (const prior of ['', '| 2026-12-16 | Slice A | cost-save | x | 10 min | pending | [source: s] | r |\n']) {
+    const f = fixture(t)
+    fs.writeFileSync(path.join(f.eng, 'delivery.md'), `${LEDGER_HEAD}${prior}| 2026-12-16 | Slice B | cost-save | x | 3 min | pending | [source: s] | r |\n| undated | Slice A | cost-save | x | 8 min | pending | [source: s] | r |\n`)
+    const acc = f.run(['log', 'accept', 'Slice A', 'Hana Ruiz, 2026-12-14', '[source: email 2026-12-14]'])
+    assert.equal(acc.status, 0, acc.stderr)
+    assert.match(acc.stdout, /measurement date unknown; acceptance date not checked/)
+    assert.doesNotMatch(acc.stdout, /still reads as/, prior)
+    assert.match(f.read('delivery.md'), /Hana Ruiz 2026-12-14/)
+  }
+})
+
+test('a history row dated by placement is not an explicit measurement date', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'Kiln alerts|cost-save|x|4 min|Hana Ruiz, 2026-12-14|[source: email 2026-12-14]|r']).status, 0)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'delivery: Kiln alerts|cost-save|x|4 min|pending|pending|r\n')
+  const deb = f.run(['debrief', notes])
+  assert.equal(deb.status, 0, deb.stderr)
+  assert.match(deb.stdout, /current row/)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /is before the measurement/)
+})

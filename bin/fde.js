@@ -1076,6 +1076,12 @@ function loggedRowKeys(eng) {
   try { text = fs.readFileSync(loggedRowsPath(eng), 'utf8') } catch (_) { text = '' }
   return new Set(text.split('\n').filter(Boolean))
 }
+// Rows whose Date cell is not an explicit measurement date: the log day of a
+// row logged without --date, and the placement date of a row the undated
+// rule kept as history (it borrows the current row's date only to sort).
+function inexplicitRowKeys(eng) {
+  return new Set([...loggedRowKeys(eng), ...undatedHistoryKeys(eng)])
+}
 // The explicit measurement date for row r: from the first row of its slice
 // that records the same measured value and is not an acceptance or a
 // withdrawal. '' when no explicit date is stated.
@@ -2290,7 +2296,7 @@ function logAccept(eng, rest, onDate) {
   // The measurement: the first row of the slice that records the current
   // measured value and is not itself an acceptance or a withdrawal. Its date
   // counts only when it is explicit (see explicitMeasurementDate).
-  const measuredAt = rowMeasuredAt(rows, latest, loggedRowKeys(eng))
+  const measuredAt = rowMeasuredAt(rows, latest, inexplicitRowKeys(eng))
   const acceptIssue = ledgerRowIssue([latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, '', latest.rollback], { measuredAt })
   if (acceptIssue) { console.error(`refused: ${acceptIssue}${/bucket/.test(acceptIssue) ? '; fix the row in delivery.md first' : ''}`); process.exit(1) }
   if (latest.state === 'unmeasured') {
@@ -2319,7 +2325,10 @@ function logAccept(eng, rest, onDate) {
   // it, the row takes the result's date; the Accepted by cell keeps the
   // acceptance date. A withdrawal is never re-dated: an acceptance given
   // before it stays older.
-  const latestDate = (String(latest.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  // An undated row sorts on the date of the dated row above it in its slice,
+  // so the acceptance row must sort at or after that date too.
+  const isoIn = r => (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
+  const latestDate = isoIn(latest) || rows.slice(0, rows.indexOf(latest)).filter(r => key(r.slice) === key(slice)).map(isoIn).filter(Boolean).pop() || ''
   const withdrawn = /withdrawal/i.test(latest.acceptanceIssue || '')
   const rowDate = latestDate && latestDate > date && !withdrawn ? latestDate : date
   const set = [[/^date$/i, rowDate], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
@@ -4750,7 +4759,7 @@ function closeRecordChecks(eng) {
   }
   const delivery = readClean(eng, 'delivery.md')
   // The same row validator log delivery, debrief, ingest and accept use.
-  const loggedKeys = loggedRowKeys(eng)
+  const loggedKeys = inexplicitRowKeys(eng)
   const ledgerRows = parseValueLedger(eng).rows
   const badRows = ledgerRows.map(r => ({ r, issue: ledgerRowIssue([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback], { measuredAt: rowMeasuredAt(ledgerRows, r, loggedKeys) }) })).filter(x => x.issue)
   for (const { r, issue } of badRows.slice(0, 3)) issues.push(`value ledger row "${clipLine(masking.mask(r.slice || ''), 40)}" in delivery.md: ${issue} - fix the row before close`)
@@ -4926,8 +4935,8 @@ function closeRecordChecks(eng) {
 }
 
 // The drill records in delivery.md: sections headed drill, rollback, roll
-// back, revert or kill switch (a drill report), and dated log entries anywhere
-// that state a drill result. The value ledger's Rollback column is a plan,
+// back, revert or kill switch (a drill report), and log entries anywhere
+// (dated or "[undated]") that state a drill result. The value ledger's Rollback column is a plan,
 // not a drill, and is not read.
 function deliveryDrillRecords(delivery) {
   const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill\w*|recover\w*)\b/i)
@@ -4936,7 +4945,8 @@ function deliveryDrillRecords(delivery) {
   for (const l of stripTemplateNoise(delivery || '').split('\n')) {
     const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
     if (h && (!inSection || h[1].length <= level)) { inSection = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i.test(h[2]); level = h[1].length; continue }
-    if (inSection || !/^\s*[-*+]\s+\[\d{4}-\d{2}-\d{2}\]/.test(l)) continue
+    // Dated and "[undated]" entries both count: an undated FAIL is still a FAIL.
+    if (inSection || !LOG_ENTRY_RE.test(l)) continue
     // A log entry: drop the trailing source or claim tags, keep the line.
     const t = l.replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
     if (/\b(?:kill[- ]?switch|rollback|roll back|revert\w*)\b/i.test(t) && (/\brehears|\bdrill/i.test(t))) entries.push(t)
@@ -5369,15 +5379,18 @@ function parseValueLedger(eng) {
 // Every reader takes the last row for a slice as its current state, so the
 // rows go in row-date order: an older-dated row appended later (a replay of
 // old notes, a backfill) is history and never supersedes a newer one. A row
-// with no date keeps its place after the dated row above it; a tie keeps the
-// ledger order.
+// with no date keeps its place after the dated row above it of the same
+// slice; it never takes the date of another slice. A tie keeps the ledger
+// order.
+const ledgerSliceKey = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
 function sortLedgerRowsByDate(rows) {
-  let carry = ''
+  const carry = new Map()
   return rows
     .map((r, i) => {
       const d = (String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
-      if (d && isIsoDate(d)) carry = d
-      return { r, i, k: carry }
+      const slice = ledgerSliceKey(r.slice)
+      if (d && isIsoDate(d)) carry.set(slice, d)
+      return { r, i, k: carry.get(slice) || '' }
     })
     .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
     .map(x => x.r)
@@ -5645,7 +5658,9 @@ const ANY_DATE_RE = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|ju
 // date. A date inside explanatory text never counts.
 const NO_SHIP_TOKEN_RE = /\bNO[\s-]?SHIP\b/
 const SHIP_LEGEND_RE = /\bSHIP\s*[|/]\s*NO[\s-]?SHIP\b|\bNO[\s-]?SHIP\s*[|/]\s*SHIP\b/i
-const LOG_ENTRY_RE = /^\s*[-*+]\s+\[\d{4}-\d{2}-\d{2}\]/
+// A log entry is dated or "[undated]" (debrief and ingest never invent a date).
+// An undated entry is still an event: it has no date and never borrows one.
+const LOG_ENTRY_RE = /^\s*[-*+]\s+\[(?:\d{4}-\d{2}-\d{2}|undated)\]/
 const DO_NOT_SHIP_RE = /\b(?:do\s+not|don'?t|must\s+not|should\s+not|cannot|can'?t)\s+ship\b/i
 const EVAL_WRITER_RE = /\(fde log eval, run (\d+)\)/i
 const EVAL_LABEL_SEP = '\\s*(?:\\([^)]*\\)\\s*)?(?:[:=]|[-\\u2013\\u2014](?=\\s))\\s*'
@@ -5731,7 +5746,8 @@ function evalVerdictsIn(e, where, prose = () => false) {
     const seg = evalSegments(line, lines[i + 1], /^\|/.test(t) ? table : null)
     table = seg.table
     const shown = clipLine(masking.mask(t.replace(/^[-*+]\s+/, '')), 70)
-    const headDate = heading ? heading.date : ''
+    // An "[undated]" log entry does not take the heading date.
+    const headDate = heading && !UNDATED_ENTRY_RE.test(t) ? heading.date : ''
     let any = false
     for (const s of seg.segments) {
       const c = parseCriticalCount(s)
