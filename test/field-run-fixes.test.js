@@ -3196,3 +3196,96 @@ test('a history row dated by placement is not an explicit measurement date', t =
   assert.match(deb.stdout, /current row/)
   assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /is before the measurement/)
 })
+
+// ---------- 5.10.6 field run ----------
+
+test('log person with no evidence date writes an undated signal that a later dated debrief outranks', t => {
+  const f = fixture(t)
+  const out = f.run(['log', 'person', 'Barnaby Quist|Night shift lead|amber|loading bay chat (undated)|wary of alarms'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /undated signal: pass --date to date it/)
+  assert.match(f.read('stakeholders.md'), /- \[undated\][^\n]*\[signal:amber\] Barnaby Quist/)
+  assert.doesNotMatch(f.read('stakeholders.md'), new RegExp(`\\[${new Date().toISOString().slice(0, 10)}\\][^\\n]*Barnaby`))
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'contact: Barnaby Quist happy with the quiet hours [signal:green] [source: night review 2026-12-10]\n')
+  const deb = f.run(['debrief', notes, '--date', '2026-12-10'])
+  assert.equal(deb.status, 0, deb.stderr)
+  assert.doesNotMatch(deb.stdout, /older than the current signal/)
+  assert.match(f.run(['prep']).stdout, /Barnaby Quist[^\n]*green|green[^\n]*Barnaby Quist/)
+  // An older dated debrief names the current entry and its source.
+  fs.writeFileSync(notes, 'contact: Barnaby Quist annoyed by alarms [signal:red] [source: shift chat 2026-12-01]\n')
+  const old = f.run(['debrief', notes, '--date', '2026-12-01'])
+  assert.match(old.stdout, /older than the current signal; kept as history \(signal dated 2026-12-01; current signal 2026-12-10 green: "[^"]*Barnaby Quist[^"]*night review 2026-12-10/)
+})
+
+test('log phase ship warns on an open NO-SHIP decision by the signer, and does not refuse', t => {
+  const f = fixture(t)
+  fs.appendFileSync(path.join(f.eng, 'success.md'), '\n**Stakeholder who signs off:** Tadhg Ellery\n')
+  assert.equal(f.run(['log', 'decision', 'NO-SHIP until the night handhelds are tested [source: go/no-go chat, Tadhg Ellery]', '--date', '2026-12-01']).status, 0)
+  const out = f.run(['log', 'phase', 'ship'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stderr, /warning: decision NO-SHIP on record \("[^"]*NO-SHIP until the night handhelds are tested[^"]*"\); resolve it or record a later decision/)
+  const g = fixture(t)
+  fs.appendFileSync(path.join(g.eng, 'success.md'), '\n**Stakeholder who signs off:** Tadhg Ellery\n')
+  assert.equal(g.run(['log', 'decision', 'no ship until the night test passes [source: go/no-go chat, Tadhg Ellery]', '--date', '2026-12-01']).status, 0)
+  assert.equal(g.run(['log', 'decision', 'night test passed; this lifts Tadhg\'s NO-SHIP condition [source: review 2026-12-03, Tadhg Ellery]', '--date', '2026-12-03']).status, 0)
+  assert.doesNotMatch(g.run(['log', 'phase', 'ship']).stderr, /decision NO-SHIP on record/)
+})
+
+test('log accept warns when the acceptance is far older than the row log date', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'delivery', 'Alerts|cost-save|x|4 min|pending|[source: log]|r']).status, 0)
+  const acc = f.run(['log', 'accept', 'Alerts', 'Ada Quell, 2025-01-01', '[source: email 2025-01-01]'])
+  assert.equal(acc.status, 0, acc.stderr)
+  assert.match(acc.stdout, /acceptance date 2025-01-01 is \d+ days before this row was logged; check the year/)
+  const g = fixture(t)
+  assert.equal(g.run(['log', 'delivery', 'Alerts|cost-save|x|4 min|pending|[source: log]|r']).status, 0)
+  const near = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10)
+  assert.doesNotMatch(g.run(['log', 'accept', 'Alerts', `Ada Quell, ${near}`, `[source: email ${near}]`]).stdout, /check the year/)
+})
+
+test('an undated hand-written drill FAIL after a dated PASS blocks close, also with the PASS in handoff.md', t => {
+  const f = fixture(t)
+  const pass = '- Rollback: rehearsed by Linnea Strand on 2026-12-09: PASS\n- Kill switch: rehearsed by Linnea Strand on 2026-12-09: PASS\n'
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), `# Runbook\n\n## Drill log\n\n${pass}\n## Known failure modes\nSymptom: alerts late.\n- Rollback: rehearsed by Linnea Strand: FAIL\n`)
+  fs.writeFileSync(path.join(f.eng, 'handoff.md'), '# Handoff\n\n## Rollback\nRollback: rehearsed by Linnea Strand on 2026-12-09: PASS\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+  // A dated PASS after it in the same file clears it.
+  fs.appendFileSync(path.join(f.eng, 'runbook.md'), '- Rollback: rehearsed by Linnea Strand on 2026-12-12: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+})
+
+test('log risk takes --date', t => {
+  const f = fixture(t)
+  const out = f.run(['log', 'risk', 'cold chain alert lag [source: eval 2026-12-01]', '--date', '2026-12-01'])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(f.read('risks.md'), /- \[2026-12-01\][^\n]*cold chain alert lag/)
+})
+
+test('debrief --smart finds will approve, X\'s call, rests with and owns the go/no-go; a sub-item stays context', t => {
+  for (const [line, who] of [
+    ['Noor Abbasi will approve the go-live.', 'Noor Abbasi'],
+    ['Noor Abbasi will approve the pilot result.', 'Noor Abbasi'],
+    ['It is Ruairi Blackwood\'s call.', 'Ruairi Blackwood'],
+    ['The decision rests with Delphine Arkwright.', 'Delphine Arkwright'],
+    ['Tadhg Ellery owns the go/no-go.', 'Tadhg Ellery'],
+  ]) {
+    const f = fixture(t)
+    const notes = path.join(f.cwd, 'notes.md')
+    fs.writeFileSync(notes, `${line}\n`)
+    assert.match(f.run(['debrief', '--smart', notes]).stdout, new RegExp(`signs off:\\*\\* ${who}`), line)
+  }
+  for (const line of ['The decision rests with Joel Marsh on rollout to the other depots.', 'Joel Marsh will approve the budget.', 'It is Joel Marsh\'s call on the night rota.']) {
+    const f = fixture(t)
+    const notes = path.join(f.cwd, 'notes.md')
+    fs.writeFileSync(notes, `${line}\n`)
+    assert.doesNotMatch(f.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Joel Marsh/, line)
+  }
+})
+
+test('the log phase usage names build', t => {
+  const f = fixture(t)
+  const out = f.run(['log', 'phase', 'nonsense'])
+  assert.equal(out.status, 1)
+  assert.match(out.stderr, /build = ship/)
+})

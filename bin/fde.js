@@ -2051,7 +2051,7 @@ function cmdLog(args) {
   const reason = takeOpt('--reason'), owner = takeOpt('--owner'), onDate = takeOpt('--date')
   const type = args[0]; const text = args.slice(1).join(' ')
   if ((reason !== null || owner !== null) && !retire) { console.error('--reason and --owner only apply to: fde log risk --retire'); process.exit(1) }
-  if (onDate !== null && !['accept', 'decision', 'contact', 'person', 'eval', 'drill', 'delivery'].includes(type)) { console.error('--date only applies to: fde log accept|decision|contact|delivery|person|eval|drill'); process.exit(1) }
+  if (onDate !== null && !['accept', 'decision', 'risk', 'contact', 'person', 'eval', 'drill', 'delivery'].includes(type)) { console.error('--date only applies to: fde log accept|decision|risk|contact|delivery|person|eval|drill'); process.exit(1) }
   // Same rule as debrief --date: a real date, not in the future.
   if (onDate !== null && (!isIsoDate(onDate) || onDate > new Date().toISOString().slice(0, 10))) {
     console.error(`usage: fde log ${type} ... --date YYYY-MM-DD (the date it happened: a real date, not in the future)`)
@@ -2088,7 +2088,7 @@ function cmdLog(args) {
     const requested = (text || '').toLowerCase().trim()
     const phase = canonicalPhase(requested)
     if (!PHASES.includes(phase)) {
-      console.error(`usage: fde log phase <${PHASES.join('|')}>`)
+      console.error(`usage: fde log phase <${PHASES.join('|')}> (build = ship)`)
       process.exit(1)
     }
     // Entering plan (or jumping past it, or returning to it to replan) with a
@@ -2123,6 +2123,7 @@ function cmdLog(args) {
     // The method enforces drills at close: ship warns on a failed kill switch.
     if (phase === 'ship') {
       const ksFail = closeRecordChecks(eng).ksFailLine
+      for (const line of openNoShipDecisions(eng)) console.error(`warning: decision NO-SHIP on record ("${clipLine(masking.mask(line.replace(/^[-*+]\s+/, '')), 120)}"); resolve it or record a later decision`)
       if (ksFail) console.error(`warning: the latest kill switch drill failed ("${clipLine(masking.mask(ksFail.replace(/^[-*+]\s+/, '')), 80)}") - ship goes ahead; close will require a passed kill switch drill: fde log drill kill-switch --by "<name>" --result PASS`)
     }
     const hash = setContextPhase(eng, phase)
@@ -2130,7 +2131,7 @@ function cmdLog(args) {
     return
   }
 
-  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|contact|person)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes" [--date YYYY-MM-DD]\n       fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]\n       fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date YYYY-MM-DD]\n       fde log phase <${PHASES.join('|')}>\n       fde log --undo [--skip]`); process.exit(1) }
+  if (!LOG_FILES[type] || !text) { console.error(`usage: fde log <decision|risk|delivery|contact> <text> [--signal red|amber|green] [--date YYYY-MM-DD (decision|risk|contact|delivery)] [--force]\n       end the text with [source: who, date] (e.g. [source: kickoff 2026-10-20]) or it is saved as a CLAIM\n       fde log risk --retire <text> [--reason "<why>"] [--owner <who>]\n       fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: who, date] [--date YYYY-MM-DD]\n       fde log person "Who|Role|Signal|Last evidence|Notes" [--date YYYY-MM-DD]\n       fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date YYYY-MM-DD]\n       fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date YYYY-MM-DD]\n       fde log phase <${PHASES.join("|")}> (build = ship)\n       fde log --undo [--skip]`); process.exit(1) }
   if (signal && type !== 'contact') { console.error('--signal only applies to: fde log contact'); process.exit(1) }
   if (retire && type !== 'risk') { console.error('--retire only applies to: fde log risk'); process.exit(1) }
   const hit = findSecretHit(text)
@@ -2338,6 +2339,11 @@ function logAccept(eng, rest, onDate) {
   const hash = memoryHead(eng)
   console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
   if (!measuredAt) console.log('  note: measurement date unknown; acceptance date not checked - log the measurement with fde log delivery --date, or a date in Measured or Evidence')
+  // No measurement date to check against: a year typo would pass, so warn
+  // when the acceptance is far older than the day the row was logged.
+  const loggedOn = isoIn(latest)
+  const gapDays = loggedOn ? Math.round((Date.parse(loggedOn) - Date.parse(date)) / 86400000) : 0
+  if (!measuredAt && gapDays > 60) console.log(`  warning: acceptance date ${date} is ${gapDays} days before this row was logged; check the year`)
   if (!source) console.log('  note: this acceptance has no source, so it reads as a claim. Run it again with [source: who, date] when you have one.')
   else if (now && now.state !== 'accepted') {
     console.log(`  note: the row still reads as ${now.state}${now.acceptanceIssue ? ` (${now.acceptanceIssue})` : ''}${now.evidenceMissing ? ' - Evidence has no source; add [source: who, date]' : ''}`)
@@ -2357,10 +2363,11 @@ function logPerson(eng, text, onDate = null) {
   if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
   const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
   // The signal is dated from its evidence: the date in the Last evidence cell,
-  // else --date, else today. A kickoff green must not outrank a later red.
+  // else --date. With neither, the signal is "[undated]", never today: an
+  // undated signal never outranks a dated one.
   const today = new Date().toISOString().slice(0, 10)
-  const evidenceDate = (String(evidence).match(/\b\d{4}-\d{2}-\d{2}\b/g) || []).filter(d => isIsoDate(d) && d <= today).pop()
-  let signalDate = evidenceDate || onDate || today
+  const evidenceDate = (String(evidence).match(new RegExp(ANY_DATE_RE.source, 'gi')) || []).map(parseAnyDate).filter(d => d && d <= today).pop() || ''
+  let signalDate = evidenceDate || onDate || ''
   // The latest signal on record for this person, by date. A newer one stays current.
   const personKey = signalFullKey(who)
   const firstKey = signalSubjectKey(who)
@@ -2369,7 +2376,7 @@ function logPerson(eng, text, onDate = null) {
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
   // No date of its own (no --date, no date in Last evidence) over a dated
   // current signal: history, on the current signal's date, written before it.
-  const undatedOverDated = !evidenceDate && !onDate && onRecord && onRecord.signal !== want.signal ? onRecord : null
+  const undatedOverDated = !evidenceDate && !onDate && onRecord && onRecord.date && onRecord.signal !== want.signal ? onRecord : null
   if (undatedOverDated) signalDate = onRecord.date
   const newerOnRecord = undatedOverDated || (onRecord && onRecord.date > signalDate && onRecord.signal !== want.signal ? onRecord : null)
   if (newerOnRecord) want.signal = newerOnRecord.signal
@@ -2474,8 +2481,38 @@ function logPerson(eng, text, onDate = null) {
   recordLastWrite(eng, 'stakeholders.md', snaps)
   const hash = commitMemory(eng, 'log person', { files })
   console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
-  if (undatedOverDated) console.log(`  ${UNDATED_SIGNAL_NOTE} (${newerOnRecord.signal} from ${newerOnRecord.date} stays current)`)
-  else if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current`)
+  if (undatedOverDated) console.log(`  ${UNDATED_SIGNAL_NOTE} (${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)})`)
+  else if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)}`)
+  else if (!signalDate && /^(green|amber|red)$/.test(want.signal) && want.signal !== before) console.log('  undated signal: pass --date to date it')
+}
+// A signal history entry as the hints quote it: its text and source, masked.
+function signalEntryShown(h) {
+  return `"${clipLine(masking.mask(String(h.text || '')), 120)}"`
+}
+
+// Decisions that say NO-SHIP ("NO-SHIP until ...", "no ship until ...", "do
+// not ship ...") from the named signer (any person when no signer is named),
+// with no later decision from that person about shipping. The ship gate warns
+// on them; it does not refuse.
+function openNoShipDecisions(eng) {
+  const signer = signerNameKey(((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || ''))
+  const names = signer ? [signer, signer.split(' ')[0]] : []
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const bySigner = l => !names.length || names.some(n => new RegExp(`\\b${esc(n)}\\b`, 'i').test(l))
+  const entries = readClean(eng, 'decisions.md').split('\n').filter(l => LOG_ENTRY_RE.test(l))
+  const body = l => l.replace(/^\s*[-*+]\s+\[[^\]]*\]\s*(?:\[@[^\]]*\]\s*)*/, '')
+  const dateOf = l => (l.match(/^\s*[-*+]\s+\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || ''
+  const noShip = l => /^(?:NO[\s-]?SHIP\b|no\s+ship\s+until\b|do\s+not\s+ship\b|don'?t\s+ship\b)/i.test(body(l))
+  const out = []
+  entries.forEach((l, i) => {
+    if (!noShip(l) || !bySigner(l)) return
+    // A later decision about shipping from the same person resolves it: below
+    // in the file, or dated after it. An undated one never outranks a date.
+    const later = entries.some((x, j) => x !== l && bySigner(x) && /\bship\b|no[\s-]?ship/i.test(x) && !noShip(x) &&
+      (dateOf(l) && dateOf(x) ? dateOf(x) > dateOf(l) || (dateOf(x) === dateOf(l) && j > i) : dateOf(l) ? false : j > i))
+    if (!later) out.push(l.trim())
+  })
+  return out
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -2666,6 +2703,28 @@ function signerFromLine(text) {
       (WORK.test(after) || (/\bwill\b/i.test(match[0]) && /^(?:once|when|after)\s+(?:the\s+)?(?:pilot|poc|project|rollout|go-?live|launch|release|results?|tests?)\b/i.test(after)))
     if (!signOffOn && !/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
     return who.trim()
+  }
+  // "X will approve the release / go-live / the pilot result", "it is X's
+  // call", "the decision rests with X", "X owns the go/no-go". A scope after
+  // them that is not the work itself ("on rollout to the other depots") stays
+  // context.
+  const OBJ = '(?:the\\s+|our\\s+|this\\s+)?(?:release|go-?live|launch|rollout|roll-out|pilot(?:\\s+results?)?|outcomes?|results?|acceptance|project|engagement)'
+  const NAME = '([A-Z][\\w.-]+(?:\\s+[A-Z][\\w.-]+){0,3})'
+  const clean = t.replace(/\[source:[^\]]*\]/gi, '').trim()
+  const scoped = new RegExp(`^(?:\\s+(?:on|for)\\s+${OBJ})?\\s*[.!]?$`, 'i')
+  const forms = [
+    // Case-sensitive: the name is the capitalized words, not what follows.
+    [new RegExp(`^${NAME}\\s+will\\s+approve\\s+(.*)$`), new RegExp(`^\\s*${OBJ}\\s*[.!]?$`, 'i')],
+    [new RegExp(`^[Ii]t(?:\\s+is|'s|\\u2019s)\\s+${NAME}(?:'s|\\u2019s)\\s+call\\b(.*)$`), scoped],
+    [new RegExp(`^[Tt]he\\s+decision\\s+rests\\s+with\\s+${NAME}(.*)$`), scoped],
+    [new RegExp(`^${NAME}\\s+owns\\s+the\\s+[Gg]o\\s*/\\s*[Nn]o-?[Gg]o(?:\\s+(?:decision|call))?(.*)$`), scoped],
+  ]
+  for (const [rx, tail] of forms) {
+    const m = clean.match(rx)
+    if (!m) continue
+    const who = m[1].trim()
+    if (!looksLikePersonName(who)) return ''
+    return tail.test((m[2] || '').trim() ? ` ${(m[2] || '').trim()}` : '') ? who : ''
   }
   // "Priya (VP Eng) signs off" → Priya. "Finance controller (Helena) signs off" → Helena.
   const titled = t.match(new RegExp('\\b' + SIGNER_NAME + '\\s+\\(' + SIGNER_NAME + '\\)\\s+' + SIGNER_VERB + '\\b'))
@@ -3800,8 +3859,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
         const history = knownStatements.get('signal#history')
         const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
-        const newer = who && date ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).map(h => h.date).sort().pop() : ''
-        if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer})`)
+        // The hint names the current entry and its source, so the cause shows.
+        const newerEntry = who && date ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
+        const newer = newerEntry ? newerEntry.date : ''
+        if (newer) console.log(`\u2192 stakeholders.md  older than the current signal; kept as history (signal dated ${date}; current signal ${newer} ${newerEntry.signal}: ${signalEntryShown(newerEntry)})`)
         // Undated notes cannot say they are newer: over a dated current signal
         // the entry is history, dated as the current signal and written before it.
         const mine = who ? history.filter(h => h.date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : []
@@ -4775,7 +4836,13 @@ function closeRecordChecks(eng) {
   // its drill, rollback and kill switch sections, and log entries that state
   // a drill result, count with the same rules.
   const runbookFiles = [['runbook.md', readClean(eng, 'runbook.md')], ['handoff.md', handoffRunbookSections(handoff)], ['rollback.md', readClean(eng, 'rollback.md')], ['delivery.md', deliveryDrillRecords(readClean(eng, 'delivery.md'))]].filter(([, t]) => t.trim())
-  const runbook = runbookFiles.map(([, t]) => t).join('\n\n')
+  // Each file is cleaned on its own, so the line where each file starts in
+  // the joined text is known: an undated FAIL is judged in its own file.
+  const cleaned = runbookFiles.map(([f, t]) => [f, stripTemplateNoise(t)])
+  const runbook = cleaned.map(([, t]) => t).join('\n\n')
+  const fileStarts = []
+  for (let n = 1, i = 0; i < cleaned.length; n += cleaned[i][1].split('\n').length + 1, i++) fileStarts.push([n, cleaned[i][0]])
+  const fileOf = pos => (fileStarts.filter(([n]) => n <= pos).pop() || [0, ''])[1]
   const runbookWhere = runbookFiles.length > 1 ? `${runbookFiles.map(([f]) => f).join(' and ')} have` : `${(runbookFiles[0] || ['runbook.md'])[0]} has`
   // close.md needs a passed, dated rollback drill whenever the record names a
   // rollback (a section or a procedure) or the engagement reached ship.
@@ -4895,13 +4962,15 @@ function closeRecordChecks(eng) {
     }
     endReport()
     // A pass and a fail on the same day, in any file, is unclear: the fail wins.
-    // The latest dated event decides by date, wherever it sits; an undated
-    // event decides only when it sits below that event (position order).
+    // The latest dated event decides by date, wherever it sits. An undated
+    // FAIL has no date to compare: it blocks until a dated PASS follows it in
+    // the same file. Across files the order is unclear, so it still blocks.
     const latestOf = events => {
       const dated = events.filter(e => e.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
       const undated = events.filter(e => !e.date).sort((a, b) => a.pos - b.pos)
       const top = dated[dated.length - 1] || null
-      const below = undated.filter(e => !top || e.pos > top.pos)
+      const open = undated.filter(u => u.pass || !dated.some(d => d.pass && d.pos > u.pos && fileOf(d.pos) === fileOf(u.pos)))
+      const below = open.filter(e => !e.pass || !top || e.pos > top.pos)
       return below.length ? below[below.length - 1] : top
     }
     const latestRb = latestOf(rbEvents)
@@ -7062,7 +7131,7 @@ function printUsage() {
   fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]  append a dated eval run to evals.md in the standard receipt format (refuses SHIP when the numbers fail)
   fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]  write the standard drill line to runbook.md ## Drill log
   fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
-  fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
+  fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close; build = ship); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, phase change or whole debrief; refuses when a later change (owner set, tidy, redact, a hand commit) is on top; --skip drops that step and keeps its change
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
   fde debrief --smart      heuristic propose; REVIEW first (decided/asked/open/next/signer); --apply after one confirm
