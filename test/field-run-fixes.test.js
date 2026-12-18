@@ -3383,7 +3383,7 @@ test('a dated withdrawal decision by the signer that names a slice blocks close 
   const notes = path.join(f.cwd, 'notes.md')
   fs.writeFileSync(notes, 'decision: Philippa Grisedale withdraws acceptance of Reorder alerts until the night counts match [source: call 2026-12-10, Philippa Grisedale]\n')
   const dry = f.run(['debrief', '--dry-run', notes, '--date', '2026-12-10'])
-  assert.match(dry.stdout, /propose: "Reorder alerts" withdrawn \(decision 2026-12-10\)[^\n]*fde log delivery "Reorder alerts\|cost-save\|[^"]*\|withdrawn\|/)
+  assert.match(dry.stdout, /propose: "Reorder alerts" withdrawn \(decision 2026-12-10\)[^\n]*fde log delivery "<slice>\|<bucket>\|<promised>\|<measured>\|withdrawn\|/)
   assert.equal(f.run(['debrief', notes, '--date', '2026-12-10']).status, 0)
   const close = f.run(['log', 'phase', 'close'])
   assert.equal(close.status, 1)
@@ -3427,4 +3427,80 @@ test('a signer name drops its period, 19.11.2026 is a date, and an acceptance by
   const acc = h.run(['log', 'accept', 'Alerts', 'Ada Quell, 2026-12-10', '[source: email 2026-12-10]'])
   assert.equal(acc.status, 0, acc.stderr)
   assert.match(acc.stdout, /accepted by Ada Quell; signer on record is Tadhg Ellery/)
+})
+
+// ---------- PR 268 review ----------
+
+const handCommit268 = (f, msg) => {
+  spawnSync('git', ['add', '-A'], { cwd: f.eng })
+  const c = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', msg], { cwd: f.eng, encoding: 'utf8' })
+  assert.equal(c.status, 0, c.stderr)
+}
+const LEDGER_268 = `${LEDGER_HEAD}| 2026-12-05 | Reorder alerts | cost-save | stockouts down 30% | 34% down | Philippa Grisedale, 2026-12-05 | [source: review 2026-12-05] | stop job |\n`
+
+test('a report FAIL is dated from the commit that wrote its Result line, not its heading', t => {
+  const today = new Date().toISOString().slice(0, 10)
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Drill log\n\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  fs.writeFileSync(path.join(f.eng, 'rollback.md'), '# Rollback\n\n## Rollback drill\nChange: v2\nResult: pending\n')
+  handCommit268(f, 'report pending')
+  assert.equal(f.run(['log', 'drill', 'rollback', '--by', 'Lowri Tate', '--result', 'PASS', '--date', today]).status, 0)
+  fs.writeFileSync(path.join(f.eng, 'rollback.md'), '# Rollback\n\n## Rollback drill\nChange: v2\nResult: FAIL\n')
+  handCommit268(f, 'report fails')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+  // A FAIL written before the PASS is cleared by it.
+  const g = fixture(t)
+  fs.writeFileSync(path.join(g.eng, 'runbook.md'), '# Runbook\n\n## Drill log\n\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  fs.writeFileSync(path.join(g.eng, 'rollback.md'), '# Rollback\n\n## Rollback drill\nChange: v2\nResult: FAIL\n')
+  handCommit268(g, 'report fails')
+  assert.equal(g.run(['log', 'drill', 'rollback', '--by', 'Lowri Tate', '--result', 'PASS', '--date', today]).status, 0)
+  assert.doesNotMatch(g.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+})
+
+test('a same-day re-acceptance after a withdrawal decision is the current state', t => {
+  const f = fixture(t)
+  setSigner5107(f, 'Philippa Grisedale')
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), LEDGER_268)
+  handCommit268(f, 'ledger')
+  assert.equal(f.run(['log', 'decision', 'Philippa Grisedale withdraws acceptance of Reorder alerts [source: call 2026-12-10, Philippa Grisedale]', '--date', '2026-12-10']).status, 0)
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no accepted row \(cost-save\)/)
+  const acc = f.run(['log', 'accept', 'Reorder alerts', 'Philippa Grisedale, 2026-12-10', '[source: email 2026-12-10, Philippa Grisedale]', '--date', '2026-12-10'])
+  assert.equal(acc.status, 0, acc.stderr)
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /no accepted row/)
+  assert.doesNotMatch(f.run(['status']).stdout, /Reorder alerts[^\n]*withdrawn \(decision/)
+})
+
+test('a withdrawal counts only when the signer or acceptor is the one who withdraws', t => {
+  for (const line of [
+    'Philippa Grisedale confirmed that Joel Marsh withdrew his approval of Reorder alerts [source: call 2026-12-10, Philippa Grisedale]',
+    'Signer notes that Ops withdrew acceptance of Reorder alerts [source: call 2026-12-10, Philippa Grisedale]',
+    'Ops withdrew acceptance of Reorder alerts, per Philippa Grisedale',
+  ]) {
+    const f = fixture(t)
+    setSigner5107(f, 'Philippa Grisedale')
+    fs.writeFileSync(path.join(f.eng, 'delivery.md'), LEDGER_268)
+    assert.equal(f.run(['log', 'decision', line, '--date', '2026-12-10']).status, 0)
+    assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /no accepted row/, line)
+  }
+})
+
+test('canary: no suggested command copies notes text or shell syntax', t => {
+  const f = fixture(t)
+  setSigner5107(f, 'Philippa Grisedale')
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), LEDGER_268)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'decision: Philippa Grisedale withdraws acceptance of Reorder alerts $(touch canary1) `touch canary2`; touch canary3 [source: $(touch canary4) `id`; rm -rf canary5]\n')
+  const dry = f.run(['debrief', '--dry-run', notes, '--date', '2026-12-10'])
+  assert.equal(dry.status, 0, dry.stderr)
+  const cmd = (dry.stdout.match(/record the row: (fde log delivery [^\n]*)/) || [])[1]
+  assert.ok(cmd, dry.stdout)
+  assert.doesNotMatch(cmd, /\$\(|`|;|canary/)
+  assert.match(cmd, /<slice>/)
+  // The AI scan names a repo file in its suggested command.
+  const repo = path.join(f.cwd, 'repo'); fs.mkdirSync(repo)
+  fs.writeFileSync(path.join(repo, 'a$(id);`x`.js'), 'const r = await openai.chat.completions.create({ model: "gpt-4o" })\n')
+  const scan = spawnSync(process.execPath, [path.resolve(__dirname, '../bin/fde.js'), 'scan'], { cwd: repo, encoding: 'utf8', env: { ...process.env, HOME: path.join(f.cwd, '..', 'home'), FDEOPS_ENGAGEMENT: '', FDEOPS_ENGAGEMENTS_ROOT: path.join(f.cwd, '..', 'clients') } })
+  const line = (scan.stdout.match(/fde log decision "AI in scope: [^\n]*/) || [''])[0]
+  assert.ok(line, scan.stdout + scan.stderr)
+  assert.doesNotMatch(line, /\$\(|`|;/)
 })

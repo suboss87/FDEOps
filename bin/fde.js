@@ -126,6 +126,31 @@ function gitLogHash(eng, args, format = '%H') {
   } catch (_) { return '' }
 }
 
+// The memory commit that introduced the current copy of a line in a record
+// file: { hash, day }, or null when unsure. Sure means the text occurs exactly
+// once in the working file and once in the last commit, so the last commit
+// that changed its count is the one that wrote this copy.
+function introducedIn(eng, file, text) {
+  const t = String(text || '').trim()
+  if (!eng || !file || !t) return null
+  const count = s => String(s || '').split(t).length - 1
+  try {
+    if (count(fs.readFileSync(path.join(eng, file), 'utf8')) !== 1) return null
+    const opts = { cwd: eng, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }
+    if (count(execFileSync('git', ['show', `HEAD:${file}`], opts)) !== 1) return null
+    const out = execFileSync('git', ['log', '-1', '--format=%H %cs', `-S${t}`, '--', file], opts).trim()
+    const m = out.match(/^([0-9a-f]{7,64}) (\d{4}-\d{2}-\d{2})$/)
+    if (!m) return null
+    // That commit must add the line (0 copies before it), not remove a copy.
+    let before = ''
+    try { before = execFileSync('git', ['show', `${m[1]}^:${file}`], opts) } catch (_) { before = '' }
+    return count(before) === 0 ? { hash: m[1], day: m[2] } : null
+  } catch (_) { return null }
+}
+// A word from the record or a repo path inside a suggested command: anything
+// a shell could read as syntax becomes "_".
+const shellSafeWord = s => String(s || '').replace(/[^\w.\-]/g, '_')
+
 function slugify(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'engagement'
 }
@@ -1694,7 +1719,7 @@ function cmdScan() {
   // reaches .fde/ leaves ship/close green with no eval - so say the next move.
   if (ai.length) {
     out.push('  → the ship gate reads the record, not this scan. Put it there:')
-    out.push(`    fde log decision "AI in scope: ${path.basename(ai[0].file)} calls a model - eval receipt required before ship"`)
+    out.push(`    fde log decision "AI in scope: ${shellSafeWord(path.basename(ai[0].file))} calls a model - eval receipt required before ship"`)
   }
 
   // secrets (redacted)
@@ -3955,8 +3980,9 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const w = decisionWithdrawals(eng, ledger, [`- [${date}] ${body}`])[0]
         if (w) {
           const base = [...ledger].reverse().find(r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase() === w.slice)
-          const src = (body.match(/\[source:[^\]]*\]/i) || [`[source: decision ${date}]`])[0]
-          console.log(`\u2192 delivery.md ## Value ledger  propose: "${previewLine(base.slice, 40)}" withdrawn (decision ${date}) - close and status read it as a withdrawal; record the row: fde log delivery "${[base.slice, base.bucket, base.promised, base.measured, 'withdrawn', src, base.rollback].map(c => String(c || '').replace(/\|/g, '/')).join('|')}" --date ${date}`)
+          // The suggested command holds placeholders only: no text from the
+          // notes or the record goes into it, so it can never carry shell syntax.
+          console.log(`\u2192 delivery.md ## Value ledger  propose: "${previewLine(base.slice, 40)}" withdrawn (decision ${date}) - close and status read it as a withdrawal; record the row: fde log delivery "<slice>|<bucket>|<promised>|<measured>|withdrawn|[source: <who, date>]|<rollback>" --date ${date}`)
         }
       }
       counts[type]++
@@ -4970,7 +4996,7 @@ function closeRecordChecks(eng) {
     const endReport = () => {
       if (report) {
         // Quote the Result line of a failed report, not its heading.
-        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.resultLine || report.heading, key: report.heading }
+        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.resultLine || report.heading, key: report.resultLine || report.heading }
         if (rollbackSubject(report.heading)) rbEvents.push(ev)
         if (killSwitch(report.heading)) ksEvents.push(ev)
       }
@@ -5046,15 +5072,9 @@ function closeRecordChecks(eng) {
     const addedAt = e => {
       const file = fileOf(e.pos), text = String(e.key || e.line || '').replace(/^[-*+]\s+/, '').trim()
       const k = `${file}\u0000${text}`
-      if (!added.has(k)) {
-        let v = null
-        try {
-          const out = file && text ? execFileSync('git', ['log', '--reverse', '--format=%H %cs', `-S${text}`, '--', file], { cwd: eng, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim().split('\n')[0] : ''
-          const m = out.match(/^([0-9a-f]{7,64}) (\d{4}-\d{2}-\d{2})$/)
-          if (m) v = { hash: m[1], day: m[2] }
-        } catch (_) { v = null }
-        added.set(k, v)
-      }
+      // The commit that wrote the current copy of the line itself (for a
+      // report, its Result line, not its heading); null when unsure.
+      if (!added.has(k)) added.set(k, introducedIn(eng, file, text))
       return added.get(k)
     }
     const recordedAfter = (d, u) => {
@@ -5558,7 +5578,26 @@ function parseValueLedger(eng, { decisions = true } = {}) {
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
     rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback), cells: table.headers.map((h, i) => [h, cell(row, i)]) })
   }
-  if (decisions) rows.push(...decisionWithdrawalRows(eng, rows))
+  if (decisions) {
+    // A withdrawal decision goes after the table rows, unless the memory
+    // history proves a same-day row of its slice (a re-acceptance) was written
+    // after it: then it goes before that row, so the later event stays last.
+    const raw = String(readEng(eng, 'delivery.md') || '').split('\n')
+    const headers = rows.length ? rows[0].cells.map(c => c[0]) : null
+    const rowKey = r => ledgerLineKey(headers, `| ${(r.cells || []).map(c => c[1]).join(' | ')} |`)
+    const commitOf = r => {
+      const lines = raw.filter(l => ledgerLineKey(headers, l) === rowKey(r))
+      return lines.length === 1 ? introducedIn(eng, 'delivery.md', lines[0].trim()) : null
+    }
+    const sliceKey = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    for (const v of decisionWithdrawalRows(eng, rows)) {
+      const vc = introducedIn(eng, 'decisions.md', v.withdrawalRaw)
+      const at = vc ? rows.findIndex(r => !r.withdrawnByDecision && sliceKey(r.slice) === sliceKey(v.slice) && (String(r.date).match(/\d{4}-\d{2}-\d{2}/) || [''])[0] === v.date &&
+        (c => c && c.hash !== vc.hash && gitIsAncestor(eng, vc.hash, c.hash))(commitOf(r))) : -1
+      if (at === -1) rows.push(v)
+      else rows.splice(at, 0, v)
+    }
+  }
   return { rows: reconcileValueRows(sortLedgerRowsByDate(rows), readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
 }
 // A dated decision in which the signer (or the person who accepted the slice)
@@ -5583,8 +5622,13 @@ function decisionWithdrawals(eng, rows, lines = null) {
     if (!slice) continue
     // By whom: the signer on record, or a person who accepted this slice.
     const people = [signer, ...rows.filter(r => key(r.slice) === slice).map(r => signerNameKey(require('./lib/value-ledger').acceptanceName(r.accepted).replace(/,?\s*\d{4}-\d{2}-\d{2}.*$/, '')))].filter(Boolean)
-    if (people.length && !people.some(p => new RegExp(`\\b${esc(p)}\\b`, 'i').test(text))) continue
-    out.push({ date: m[1], slice, line: clipLine(text, 160) })
+    // The withdrawing subject must be one of them, written right before the
+    // withdraw verb ("Philippa Grisedale withdraws acceptance ..."). A name
+    // elsewhere in the line or in a source tag is a mention, not the actor.
+    const VERB = '(?:has\\s+|now\\s+|formally\\s+)?(?:withdraws?|withdrew|retracts?|retracted|revokes?|revoked|pulls?|pulled)\\b[^.;\\n]{0,40}\\b(?:acceptance|approval|sign-?off)\\b'
+    const actor = people.some(p => [p, p.split(' ')[0]].some(n => new RegExp(`(?:^|[^\\w\\s]\\s*|\\b(?:and|but|so|then|that|today|now)\\s+)${esc(n)}\\s+${VERB}`, 'i').test(plain.trim())))
+    if (!people.length || !actor) continue
+    out.push({ date: m[1], slice, line: clipLine(text, 160), raw: l.trim() })
   }
   return out
 }
@@ -5594,7 +5638,7 @@ function decisionWithdrawalRows(eng, rows) {
     const base = [...rows].reverse().find(r => key(r.slice) === w.slice)
     const evidence = `decision ${w.date}`
     return {
-      ...base, date: w.date, accepted: 'withdrawn', evidence, evidenceMissing: true, state: 'claimed', withdrawnByDecision: w.date,
+      ...base, date: w.date, accepted: 'withdrawn', evidence, evidenceMissing: true, state: 'claimed', withdrawnByDecision: w.date, withdrawalRaw: w.raw,
       acceptanceStatus: base.acceptanceStatus === undefined ? undefined : 'withdrawn',
       cells: base.cells.map(([h, v]) => [h, /^date$/i.test(h) ? w.date : /accepted by/i.test(h) ? 'withdrawn' : /evidence/i.test(h) ? evidence : /^acceptance status$/i.test(h) ? 'withdrawn' : v]),
     }
