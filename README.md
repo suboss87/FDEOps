@@ -120,7 +120,7 @@ Use only the methods the work needs, whether the engagement lasts three days, th
 <details>
 <summary>Installation requirements and alternatives</summary>
 
-These installation commands use Node.js and Git; the optional record CLI requires Node.js 18+. See [installation and upgrades](docs/install.md) for host-specific invocation, the full pack and alternatives. Installing `fde` includes all underlying instructions, but does not add the 35 separate task names to your agent's menu.
+These installation commands use Node.js and Git; the optional record CLI requires Node.js 18+. See [installation and upgrades](docs/install.md) for host-specific invocation, the full pack and alternatives. Installing `fde` includes all underlying instructions, but does not add the separate task names to your agent's menu.
 
 </details>
 
