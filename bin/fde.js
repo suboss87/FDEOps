@@ -126,6 +126,31 @@ function gitLogHash(eng, args, format = '%H') {
   } catch (_) { return '' }
 }
 
+// The memory commit that introduced the current copy of a line in a record
+// file: { hash, day }, or null when unsure. Sure means the text occurs exactly
+// once in the working file and once in the last commit, so the last commit
+// that changed its count is the one that wrote this copy.
+function introducedIn(eng, file, text) {
+  const t = String(text || '').trim()
+  if (!eng || !file || !t) return null
+  const count = s => String(s || '').split(t).length - 1
+  try {
+    if (count(fs.readFileSync(path.join(eng, file), 'utf8')) !== 1) return null
+    const opts = { cwd: eng, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }
+    if (count(execFileSync('git', ['show', `HEAD:${file}`], opts)) !== 1) return null
+    const out = execFileSync('git', ['log', '-1', '--format=%H %cs', `-S${t}`, '--', file], opts).trim()
+    const m = out.match(/^([0-9a-f]{7,64}) (\d{4}-\d{2}-\d{2})$/)
+    if (!m) return null
+    // That commit must add the line (0 copies before it), not remove a copy.
+    let before = ''
+    try { before = execFileSync('git', ['show', `${m[1]}^:${file}`], opts) } catch (_) { before = '' }
+    return count(before) === 0 ? { hash: m[1], day: m[2] } : null
+  } catch (_) { return null }
+}
+// A word from the record or a repo path inside a suggested command: anything
+// a shell could read as syntax becomes "_".
+const shellSafeWord = s => String(s || '').replace(/[^\w.\-]/g, '_')
+
 function slugify(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'engagement'
 }
@@ -1061,7 +1086,7 @@ function undatedHistoryKeys(eng, mark = UNDATED_HISTORY_MARK) {
   // The mark is a comment: readClean drops it, so read the raw file.
   const raw = String(readEng(eng, 'delivery.md') || '')
   if (!raw.includes(mark)) return new Set()
-  const first = parseValueLedger(eng).rows[0]
+  const first = parseValueLedger(eng, { decisions: false }).rows[0]
   const headers = first ? first.cells.map(c => c[0]) : null
   return new Set(raw.split('\n').filter(l => l.includes(mark)).map(l => ledgerLineKey(headers, l)).filter(Boolean))
 }
@@ -1694,7 +1719,7 @@ function cmdScan() {
   // reaches .fde/ leaves ship/close green with no eval - so say the next move.
   if (ai.length) {
     out.push('  → the ship gate reads the record, not this scan. Put it there:')
-    out.push(`    fde log decision "AI in scope: ${path.basename(ai[0].file)} calls a model - eval receipt required before ship"`)
+    out.push(`    fde log decision "AI in scope: ${shellSafeWord(path.basename(ai[0].file))} calls a model - eval receipt required before ship"`)
   }
 
   // secrets (redacted)
@@ -2113,16 +2138,18 @@ function cmdLog(args) {
       }
       if (closing.length) {
         parts.push(`${closing.length} ${phase} check(s) still fail (fde doctor shows the same after the move):\n` +
-          closing.map(i => { const t = maskDisplay(i), c = clipLine(t, 400); return `  - ${c}${c.length < t.length ? '...' : ''}` }).join('\n'))
+          closing.map(i => { const t = maskDisplay(i), c = clipLine(t, 800); return `  - ${c}${c.length < t.length ? '...' : ''}` }).join('\n'))
       }
       console.error(`refused: ${parts.join('\n')}\nResolve them, or pass --force if moving on is intentional.`)
       process.exit(1)
     }
     if (blocking.length) console.error(`warning: moving to ${phase} with ${blocking.length} CRITICAL assumption(s) still OPEN (--force)`)
     if (closing.length) console.error(`warning: moving to ${phase} with ${closing.length} ${phase} check(s) still failing (--force)`)
-    // The method enforces drills at close: ship warns on a failed kill switch.
+    // The method enforces drills at close: ship warns on a failed kill switch
+    // or rollback drill.
     if (phase === 'ship') {
-      const ksFail = closeRecordChecks(eng).ksFailLine
+      const { ksFailLine: ksFail, rbFailLine: rbFail } = closeRecordChecks(eng)
+      if (rbFail && rbFail !== ksFail) console.error(`warning: the latest rollback drill failed ("${clipLine(masking.mask(rbFail.replace(/^[-*+]\s+/, '')), 80)}") - ship goes ahead; close will require a passed rollback drill: fde log drill rollback --by "<name>" --result PASS`)
       for (const line of openNoShipDecisions(eng)) console.error(`warning: decision NO-SHIP on record ("${clipLine(masking.mask(line.replace(/^[-*+]\s+/, '')), 120)}"); resolve it or record a later decision`)
       if (ksFail) console.error(`warning: the latest kill switch drill failed ("${clipLine(masking.mask(ksFail.replace(/^[-*+]\s+/, '')), 80)}") - ship goes ahead; close will require a passed kill switch drill: fde log drill kill-switch --by "<name>" --result PASS`)
     }
@@ -2188,7 +2215,7 @@ function cmdLog(args) {
   }
   // A dated bullet is a note; the ship gate reads the ledger. Say what this did
   // NOT do, once, so promised→measured→accepted does not quietly stay unassembled.
-  if (type === 'delivery' && !parseValueLedger(eng).rows.length) {
+  if (type === 'delivery' && !parseValueLedger(eng, { decisions: false }).rows.length) {
     console.log('  note: no value ledger row yet - "accepted by" is what a sponsor argues with. Add the row in delivery.md ## Value ledger (promised | measured | accepted by).')
   }
   if (type === 'contact' && !signal) {
@@ -2286,7 +2313,7 @@ function logAccept(eng, rest, onDate) {
     console.error(`refused: the who value is not a person name - acceptance needs the named customer-side person, not a team or role.\n${usage}`)
     process.exit(1)
   }
-  const { rows } = parseValueLedger(eng)
+  const { rows } = parseValueLedger(eng, { decisions: false })
   const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
   const latest = [...rows].reverse().find(r => key(r.slice) === key(slice))
   if (!latest) {
@@ -2335,9 +2362,12 @@ function logAccept(eng, rest, onDate) {
   const set = [[/^date$/i, rowDate], [/accepted by/i, `${who} ${date}`], [/^acceptance status$/i, 'accepted'], [/evidence/i, evidence]]
   const byHeader = latest.cells.map(([h, v]) => [h, (set.find(([rx]) => rx.test(h)) || [null, v])[1]])
   appendValueLedgerRow(eng, [latest.slice, latest.bucket, latest.promised, latest.measured, `${who} ${date}`, evidence, latest.rollback], { date: rowDate, byHeader })
-  const now = [...parseValueLedger(eng).rows].reverse().find(r => key(r.slice) === key(slice))
+  const now = [...parseValueLedger(eng, { decisions: false }).rows].reverse().find(r => key(r.slice) === key(slice))
   const hash = memoryHead(eng)
   console.log(`logged → delivery.md (value ledger): ${masking.mask(latest.slice)} accepted by ${masking.mask(who)} ${date}${hash ? ` @${hash}` : ''}`)
+  // An acceptance by someone other than the named signer: say so.
+  const signerOnRecord = ((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').replace(/\[source:[^\]]*\]/gi, '').trim()
+  if (signerOnRecord && !signerPlaceholder(signerOnRecord) && signerNameKey(who) !== signerNameKey(signerOnRecord)) console.log(`  note: accepted by ${masking.mask(who)}; signer on record is ${masking.mask(signerOnRecord)}`)
   if (!measuredAt) console.log('  note: measurement date unknown; acceptance date not checked - log the measurement with fde log delivery --date, or a date in Measured or Evidence')
   // No measurement date to check against: a year typo would pass, so warn
   // when the acceptance is far older than the day the row was logged.
@@ -2498,24 +2528,57 @@ function signalEntryShown(h) {
 // with no later decision from that person about shipping. The ship gate warns
 // on them; it does not refuse.
 function openNoShipDecisions(eng) {
-  const signer = signerNameKey(((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || ''))
-  const names = signer ? [signer, signer.split(' ')[0]] : []
+  const success = readClean(eng, 'success.md')
+  const signer = signerNameKey(((success.match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || ''))
+  // The people who can say NO-SHIP: the acceptance signer and the release
+  // owner (release authority in success.md or stakeholders.md).
+  const people = [signer, ...releaseOwnerNames(eng)].filter(Boolean)
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const bySigner = l => !names.length || names.some(n => new RegExp(`\\b${esc(n)}\\b`, 'i').test(l))
+  const names = p => [p, p.split(' ')[0]]
+  const named = l => people.filter(p => names(p).some(n => new RegExp(`\\b${esc(n)}\\b`, 'i').test(l)))
   const entries = readClean(eng, 'decisions.md').split('\n').filter(l => LOG_ENTRY_RE.test(l))
   const body = l => l.replace(/^\s*[-*+]\s+\[[^\]]*\]\s*(?:\[@[^\]]*\]\s*)*/, '')
   const dateOf = l => (l.match(/^\s*[-*+]\s+\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || ''
   const noShip = l => /^(?:NO[\s-]?SHIP\b|no\s+ship\s+until\b|do\s+not\s+ship\b|don'?t\s+ship\b)/i.test(body(l))
+  // Only an explicit SHIP, go or lift clears a NO-SHIP: "ship date moves"
+  // does not.
+  const clears = l => {
+    const b = body(l).replace(/\[source:[^\]]*\]/gi, '')
+    return /\blift(?:s|ed|ing)?\b/i.test(b) || /(?<!NO[\s-]?)\bSHIP\b/.test(b) || /\bGO\b/.test(b) ||
+      /\b(?:cleared|approved|ok|okay|good)\s+to\s+(?:ship|go(?:\s+live)?)\b/i.test(b) || /\bgo[\s-]+ahead\b|\bgo\s+decision\b|\bdecision\s*:\s*go\b/i.test(b)
+  }
   const out = []
   entries.forEach((l, i) => {
-    if (!noShip(l) || !bySigner(l)) return
-    // A later decision about shipping from the same person resolves it: below
-    // in the file, or dated after it. An undated one never outranks a date.
-    const later = entries.some((x, j) => x !== l && bySigner(x) && /\bship\b|no[\s-]?ship/i.test(x) && !noShip(x) &&
+    if (!noShip(l)) return
+    const who = named(l)
+    if (people.length && !who.length) return
+    // A later decision from the same person that clears it resolves it:
+    // below in the file, or dated after it. An undated one never outranks a date.
+    const later = entries.some((x, j) => x !== l && (!people.length || named(x).some(p => who.includes(p))) && !noShip(x) && clears(x) &&
       (dateOf(l) && dateOf(x) ? dateOf(x) > dateOf(l) || (dateOf(x) === dateOf(l) && j > i) : dateOf(l) ? false : j > i))
     if (!later) out.push(l.trim())
   })
   return out
+}
+// Release owners: "**Release authority:** Name ..." (or Release owner) in
+// success.md, and people rows or decision-rights rows in stakeholders.md that
+// give a person release authority. Lower-cased names.
+function releaseOwnerNames(eng) {
+  const out = []
+  const lead = s => (String(s || '').replace(/\[source:[^\]]*\]/gi, '').match(/^\s*([A-Z][\w'-]+(?:\s+[A-Z][\w'-]+){0,3})/) || [])[1] || ''
+  for (const m of readClean(eng, 'success.md').matchAll(/^\*\*Release (?:authority|owner|approver):\*\*[^\S\n]*(.*)$/gim)) out.push(lead(m[1]))
+  const stake = readClean(eng, 'stakeholders.md')
+  for (const m of stake.matchAll(/^\*\*Release (?:authority|owner|approver):\*\*[^\S\n]*(.*)$/gim)) out.push(lead(m[1]))
+  for (const t of parseMdTables(stripTemplateNoise(stake))) {
+    const who = colIndex(t.headers, /^(?:who|name)$/i)
+    const dec = colIndex(t.headers, RIGHTS_DECISION)
+    if (who === -1) continue
+    for (const row of t.rows) {
+      const releaseRow = dec !== -1 ? /\b(?:release|go-?live|go\/no-?go)\b/i.test(row[dec] || '') : row.some(c => /\brelease (?:authority|owner)\b|\bapproves (?:production )?releases\b/i.test(c || ''))
+      if (releaseRow) out.push(lead(row[who]))
+    }
+  }
+  return [...new Set(out.filter(n => n && looksLikePersonName(n)).map(n => n.toLowerCase()))]
 }
 
 // assumptions.md rule: a CRITICAL assumption still OPEN blocks plan.
@@ -2671,7 +2734,11 @@ function looksLikePersonName(s) {
   return /^[A-Z][\w.'-]+(?:\s+[A-Z][\w.'-]+){0,2}$/.test(t)
 }
 
+// A detected name never keeps a trailing period ("rests with Noor Abbasi.").
 function signerFromLine(text) {
+  return signerFromLineRaw(text).replace(/\.+$/, '').trim()
+}
+function signerFromLineRaw(text) {
   const t = String(text || '').replace(/^[-*+]\s+/, '').trim()
   if (!t || /\?|\b(?:not|nobody|unclear|maybe|might|whether|could|should|if|unless|pending|unconfirmed)\b/i.test(t)) return ''
   // A component/budget/release approver is not the engagement's acceptance
@@ -2953,7 +3020,7 @@ function proposedSigner(body) {
 // slice, bucket and text.
 const ledgerRowKey = cs => cs.map(c => String(c || '').replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim().toLowerCase()).join('|')
 function recordedLedgerKeys(eng) {
-  return new Set(parseValueLedger(eng).rows.map(r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])))
+  return new Set(parseValueLedger(eng, { decisions: false }).rows.map(r => ledgerRowKey([r.date, r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback])))
 }
 // How an incoming delivery row meets the current row for its slice and
 // bucket. Notes with no date of their own (no --date, no date line) cannot say
@@ -2962,7 +3029,7 @@ function recordedLedgerKeys(eng) {
 // current row pending or unmeasured is named in the preview.
 function deliveryRowPlan(eng, cells, { ownDate, date, rows }) {
   const key = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
-  const ledgerRows = rows || parseValueLedger(eng).rows
+  const ledgerRows = rows || parseValueLedger(eng, { decisions: false }).rows
   const same = ledgerRows.filter(r => key(r.slice) === key(cells[0]) && key(r.bucket) === key(cells[1]))
   const current = same[same.length - 1] || null
   const isoOf = r => (String((r && r.date) || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]
@@ -3005,7 +3072,7 @@ function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false }
   // A ledger row already on record is skipped on apply, so the review says so.
   const ownDate = Boolean(meetingDate || meetingDateFromNotes(text).date)
   const rowDate = meetingDate || meetingDateFromNotes(text).date || new Date().toISOString().slice(0, 10)
-  const ledgerNow = eng ? parseValueLedger(eng).rows : []
+  const ledgerNow = eng ? parseValueLedger(eng, { decisions: false }).rows : []
   const undatedKeys = eng && ownDate ? undatedHistoryKeys(eng) : new Set()
   const ledgerKeys = eng && !allowReplay ? recordedLedgerKeys(eng) : new Set()
   const skipped = []
@@ -3084,7 +3151,7 @@ function printDebriefReview(text, eng, { meetingDate = '', allowReplay = false }
     for (const item of skipped.slice(0, 5)) console.log(`    - ${item}`)
     if (skipped.length > 5) console.log(`    - ${skipped.length - 5} more`)
   }
-  const recorded = eng ? parseValueLedger(eng).rows : []
+  const recorded = eng ? parseValueLedger(eng, { decisions: false }).rows : []
   const measured = recorded.some(row => row.state !== 'unmeasured')
   const evidenced = recorded.some(row => !row.evidenceMissing)
   const accepted = recorded.some(row => row.state === 'accepted')
@@ -3564,6 +3631,8 @@ function meetingDateFromNotes(text) {
     if (!dl) continue
     const amb = ambiguousDate(dl[1])
     if (amb) return { date: '', strip: '', ambiguous: amb }
+    const num = numericDate(dl[1])
+    if (num && !dl[1].replace(/\b\d{1,2}[/.]\d{1,2}[/.]\d{4}\b/, '').trim()) return ok(num) ? { date: num, strip: t } : { date: '', strip: '' }
     const line = !dl[1].replace(ANY_DATE_RE, '').trim() ? parseAnyDate(dl[1]) : ''
     if (line) return ok(line) ? { date: line, strip: t } : { date: '', strip: '' }
   }
@@ -3577,11 +3646,24 @@ function meetingDateFromNotes(text) {
   if (!first || ROUTED.test(first)) return { date: '', strip: '' }
   const found = [...new Set((first.match(ANY_DATE_RE) || []).map(parseAnyDate).filter(Boolean))]
   if (found.length === 1 && ok(found[0])) return { date: found[0], strip: '' }
+  const numeric = !found.length && numericDate(first)
+  if (numeric) return ok(numeric) ? { date: numeric, strip: '' } : { date: '', strip: '' }
   const amb = !found.length && ambiguousDate(first)
   return amb ? { date: '', strip: '', ambiguous: amb } : { date: '', strip: '' }
 }
 // A numeric date such as 02/11/2026 reads as 2 Nov or 11 Feb: never guessed.
+// One with a part above 12 (19.11.2026, 11/19/2026) has one reading only.
+function numericDate(text) {
+  const m = String(text || '').match(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/)
+  if (!m) return ''
+  const a = Number(m[1]), b = Number(m[2])
+  const iso = (d, mo) => { const s = `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return isIsoDate(s) ? s : '' }
+  if (a > 12 && b <= 12) return iso(a, b)
+  if (b > 12 && a <= 12) return iso(b, a)
+  return ''
+}
 function ambiguousDate(text) {
+  if (numericDate(text)) return ''
   const m = String(text || '').match(/\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b/)
   return m ? m[0] : ''
 }
@@ -3891,6 +3973,18 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       const entry = dry ? `- [${entryDate || 'undated'}]${type === 'contact' && sigInline ? ` [signal:${sigInline.toLowerCase()}]` : ''} ${body}` : datedEntry(eng, entryDate, body, type === 'contact' && sigInline ? sigInline.toLowerCase() : '')
       if (dry) console.log(`→ ${LOG_FILES[type]}  ${previewLine(entry)}`)
       else appendLogEntry(eng, type, entry, { skipCommit: true })
+      // A dated withdrawal of acceptance of a slice: the ledger readers count
+      // it as a withdrawal row; propose the row itself too.
+      if (type === 'decision' && date && eng) {
+        const ledger = parseValueLedger(eng, { decisions: false }).rows
+        const w = decisionWithdrawals(eng, ledger, [`- [${date}] ${body}`])[0]
+        if (w) {
+          const base = [...ledger].reverse().find(r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase() === w.slice)
+          // The suggested command holds placeholders only: no text from the
+          // notes or the record goes into it, so it can never carry shell syntax.
+          console.log(`\u2192 delivery.md ## Value ledger  propose: "${previewLine(base.slice, 40)}" withdrawn (decision ${date}) - close and status read it as a withdrawal; record the row: fde log delivery "<slice>|<bucket>|<promised>|<measured>|withdrawn|[source: <who, date>]|<rollback>" --date ${date}`)
+        }
+      }
       counts[type]++
     } else {
       if (findSecretHit(line) && !force) {
@@ -4396,7 +4490,9 @@ function cmdHandoff(args, label = 'Handoff') {
   const ledgerAll = markSupersededRows(parseValueLedger(eng).rows)
   const ledger = ledgerAll.filter(r => !r.superseded)
   const superseded = ledgerAll.filter(r => r.superseded)
-  const rowText = r => `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; accepted by ${r.accepted || '(missing)'}; evidence ${r.evidence || '(missing)'}`
+  const rowText = r => r.withdrawnByDecision
+    ? `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; withdrawn (decision ${r.withdrawnByDecision})`
+    : `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; accepted by ${r.accepted || '(missing)'}; evidence ${r.evidence || '(missing)'}`
   const decisions = datedDecisions(readClean(eng, 'decisions.md'))
   const selected = decisions.slice(-8)
   const records = selected.filter(d => hasSource(d.text))
@@ -4825,7 +4921,7 @@ function closeRecordChecks(eng) {
   const delivery = readClean(eng, 'delivery.md')
   // The same row validator log delivery, debrief, ingest and accept use.
   const loggedKeys = inexplicitRowKeys(eng)
-  const ledgerRows = parseValueLedger(eng).rows
+  const ledgerRows = parseValueLedger(eng, { decisions: false }).rows
   const badRows = ledgerRows.map(r => ({ r, issue: ledgerRowIssue([r.slice, r.bucket, r.promised, r.measured, r.accepted, r.evidence, r.rollback], { measuredAt: rowMeasuredAt(ledgerRows, r, loggedKeys) }) })).filter(x => x.issue)
   for (const { r, issue } of badRows.slice(0, 3)) issues.push(`value ledger row "${clipLine(masking.mask(r.slice || ''), 40)}" in delivery.md: ${issue} - fix the row before close`)
   const receipts = sectionBodies(delivery, 'Ship receipts')
@@ -4852,7 +4948,7 @@ function closeRecordChecks(eng) {
   // rollback (a section or a procedure) or the engagement reached ship.
   let rollbackPassed = false, rollbackNamed = false
   // The latest kill switch drill line when it failed: ship warns on it.
-  let ksFailLine = ''
+  let ksFailLine = '', rbFailLine = ''
   if (!runbook.trim()) hints.push('no runbook.md or runbook section in handoff.md - record the kill switch and rollback drill as verified, failed or untested')
   else {
     // A drill line claims a status (drill, tested, rehearsed, pending, an empty
@@ -4900,7 +4996,7 @@ function closeRecordChecks(eng) {
     const endReport = () => {
       if (report) {
         // Quote the Result line of a failed report, not its heading.
-        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.resultLine || report.heading }
+        const ev = { pos: report.pos, date: dateOf(report.heading), pass: Boolean(report.dated && report.pass), line: report.resultLine || report.heading, key: report.resultLine || report.heading }
         if (rollbackSubject(report.heading)) rbEvents.push(ev)
         if (killSwitch(report.heading)) ksEvents.push(ev)
       }
@@ -4967,13 +5063,29 @@ function closeRecordChecks(eng) {
     endReport()
     // A pass and a fail on the same day, in any file, is unclear: the fail wins.
     // The latest dated event decides by date, wherever it sits. An undated
-    // FAIL has no date to compare: it blocks until a dated PASS follows it in
-    // the same file. Across files the order is unclear, so it still blocks.
+    // FAIL has no date to compare. A dated PASS clears it when it follows it
+    // in the same file, or, in any file, when the memory history shows the
+    // PASS was recorded after the FAIL and is dated on or after the day the
+    // FAIL was recorded (fde log drill --date <today> does this). Otherwise
+    // the order is unclear, so it still blocks.
+    const added = new Map()
+    const addedAt = e => {
+      const file = fileOf(e.pos), text = String(e.key || e.line || '').replace(/^[-*+]\s+/, '').trim()
+      const k = `${file}\u0000${text}`
+      // The commit that wrote the current copy of the line itself (for a
+      // report, its Result line, not its heading); null when unsure.
+      if (!added.has(k)) added.set(k, introducedIn(eng, file, text))
+      return added.get(k)
+    }
+    const recordedAfter = (d, u) => {
+      const a = addedAt(u), b = a && addedAt(d)
+      return Boolean(a && b && a.hash !== b.hash && gitIsAncestor(eng, a.hash, b.hash) && d.date >= a.day)
+    }
     const latestOf = events => {
       const dated = events.filter(e => e.date).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.pass !== b.pass ? (a.pass ? -1 : 1) : a.pos - b.pos)
       const undated = events.filter(e => !e.date).sort((a, b) => a.pos - b.pos)
       const top = dated[dated.length - 1] || null
-      const open = undated.filter(u => u.pass || !dated.some(d => d.pass && d.pos > u.pos && fileOf(d.pos) === fileOf(u.pos)))
+      const open = undated.filter(u => u.pass || !dated.some(d => d.pass && ((d.pos > u.pos && fileOf(d.pos) === fileOf(u.pos)) || recordedAfter(d, u))))
       const below = open.filter(e => !e.pass || !top || e.pos > top.pos)
       return below.length ? below[below.length - 1] : top
     }
@@ -4988,6 +5100,7 @@ function closeRecordChecks(eng) {
     rollbackPassed = passedDrill
     rollbackNamed = Boolean(plainRollback.length || rbEvents.length || /^#{1,6}\s.*\b(?:rollback|roll back|revert\w*)\b/im.test(runbook))
     ksFailLine = latestKs && !latestKs.pass ? latestKs.line : ''
+    rbFailLine = latestRb && !latestRb.pass ? latestRb.line : ''
     if (untested.length) {
       const named = untested.slice(0, 3).map(u => `"${clipLine(masking.mask(u.replace(/^[-*+]\s+/, '')), 70)}"`).join('; ')
       // Name the drill that is missing and the command that records it.
@@ -4995,7 +5108,12 @@ function closeRecordChecks(eng) {
       const ksMissing = !ksPassed && (Boolean(latestKs) || ksNeeds.length > 0)
       const missing = [rbMissing && 'no passed rollback drill on record', ksMissing && 'no passed kill switch drill on record'].filter(Boolean)
       const writers = [rbMissing && 'fde log drill rollback --by "<name>" --result PASS', ksMissing && 'fde log drill kill-switch --by "<name>" --result PASS'].filter(Boolean)
-      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) (${named}${untested.length > 3 ? '; ...' : ''}): ${missing.join('; ') || 'no passed drill on record'} - rehearse it with the receiving team, then run ${writers.join(' and ') || 'fde log drill rollback|kill-switch --by "<name>" --result PASS'} (or write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS); a kill switch needs its own line`)
+      // An undated FAIL: name it and the writer call that clears it.
+      const today = new Date().toISOString().slice(0, 10)
+      const undatedFailHint = [[latestRb, 'rollback'], [latestKs, 'kill-switch']]
+        .filter(([e], i) => e && !e.pass && !e.date && FAILED_RE.test(e.line) && (i === 0 || e !== latestRb))
+        .map(([e, kind]) => `; the FAIL "${clipLine(masking.mask(String(e.line).replace(/^[-*+]\s+/, '')), 70)}" has no date - fde log drill ${kind} --by "<name>" --result PASS --date ${today} clears it`).join('')
+      issues.push(`${runbookWhere} ${untested.length} kill switch or rollback drill line(s) (${named}${untested.length > 3 ? '; ...' : ''}): ${missing.join('; ') || 'no passed drill on record'}${undatedFailHint} - rehearse it with the receiving team, then run ${writers.join(' and ') || 'fde log drill rollback|kill-switch --by "<name>" --result PASS'} (or write ${DRILL_FORMS}, or a rollback.md drill report with a date and Result: PASS); a kill switch needs its own line`)
       if (subjectless.length) issues.push(`${runbookWhere} a rehearsed line that names no drill ("${clipLine(masking.mask(subjectless[0].replace(/^[-*+]\s+/, '')), 60)}") - it covers nothing; name the drill on it: "Rollback: rehearsed by ..." or "Kill switch: rehearsed by ..."`)
     }
   }
@@ -5004,7 +5122,7 @@ function closeRecordChecks(eng) {
   if (!rollbackPassed && !issues.some(i => /kill switch or rollback drill line/.test(i)) && (rollbackNamed || shipPhaseLogged(eng))) {
     issues.push(`${rollbackNamed ? `${runbookWhere} a rollback section` : 'a ship phase was logged'} but no passed rollback drill on record - rehearse the rollback with the receiving team, then run fde log drill rollback --by "<name>" --result PASS (or write \`Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS\`, or a rollback.md drill report with a date and Result: PASS)`)
   }
-  return { issues, hints, ksFailLine }
+  return { issues, hints, ksFailLine, rbFailLine }
 }
 
 // The drill records in delivery.md: sections headed drill, rollback, roll
@@ -5427,7 +5545,7 @@ function hasValueBucket(eng) {
 // Shared classification keeps CLI, dashboard, and vault acceptance consistent.
 const { PENDING_CELL_RE, valueState, evidenceSource, reconcileValueRows } = require('./lib/value-ledger')
 
-function parseValueLedger(eng) {
+function parseValueLedger(eng, { decisions = true } = {}) {
   // Last section with actual rows, not merely the last non-empty one: a template
   // copy appended below filled work is a header and a legend - text, but no
   // value - and it would otherwise shadow a real accepted row above it.
@@ -5460,7 +5578,71 @@ function parseValueLedger(eng) {
     const state = valueState({ measured, accepted, acceptanceStatus, evidence })
     rows.push({ slice, promised, measured, accepted, acceptanceStatus, evidence, evidenceMissing: !evidenceSource(evidence), state, bucket: cell(row, idx.bucket), date: cell(row, idx.date), rollback: cell(row, idx.rollback), cells: table.headers.map((h, i) => [h, cell(row, i)]) })
   }
+  if (decisions) {
+    // A withdrawal decision goes after the table rows, unless the memory
+    // history proves a same-day row of its slice (a re-acceptance) was written
+    // after it: then it goes before that row, so the later event stays last.
+    const raw = String(readEng(eng, 'delivery.md') || '').split('\n')
+    const headers = rows.length ? rows[0].cells.map(c => c[0]) : null
+    const rowKey = r => ledgerLineKey(headers, `| ${(r.cells || []).map(c => c[1]).join(' | ')} |`)
+    const commitOf = r => {
+      const lines = raw.filter(l => ledgerLineKey(headers, l) === rowKey(r))
+      return lines.length === 1 ? introducedIn(eng, 'delivery.md', lines[0].trim()) : null
+    }
+    const sliceKey = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    for (const v of decisionWithdrawalRows(eng, rows)) {
+      const vc = introducedIn(eng, 'decisions.md', v.withdrawalRaw)
+      const at = vc ? rows.findIndex(r => !r.withdrawnByDecision && sliceKey(r.slice) === sliceKey(v.slice) && (String(r.date).match(/\d{4}-\d{2}-\d{2}/) || [''])[0] === v.date &&
+        (c => c && c.hash !== vc.hash && gitIsAncestor(eng, vc.hash, c.hash))(commitOf(r))) : -1
+      if (at === -1) rows.push(v)
+      else rows.splice(at, 0, v)
+    }
+  }
   return { rows: reconcileValueRows(sortLedgerRowsByDate(rows), readClean(eng, 'success.md')), columnMissing: idx.accepted === -1 }
+}
+// A dated decision in which the signer (or the person who accepted the slice)
+// withdraws acceptance of a named slice reads as a withdrawal row of that
+// slice: "decision: Philippa Grisedale withdraws acceptance of Reorder alerts".
+// The readers (close, status, defend) see it; the writers read the table only.
+const WITHDRAW_DECISION_RE = /\b(?:withdraws?|withdrew|withdrawn|retracts?|retracted|revokes?|revoked|pulls?|pulled)\b[^.;\n]{0,40}\b(?:acceptance|approval|sign-?off)\b|\b(?:acceptance|approval|sign-?off)\b[^.;\n]{0,40}\b(?:withdrawn|retracted|revoked)\b/i
+function decisionWithdrawals(eng, rows, lines = null) {
+  const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const slices = [...new Set(rows.map(r => key(r.slice)).filter(s => s.length >= 3))]
+  if (!slices.length) return []
+  const signer = signerNameKey(((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || ''))
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const out = []
+  for (const l of lines || readClean(eng, 'decisions.md').split('\n')) {
+    const m = l.match(/^\s*[-*+]\s+\[(\d{4}-\d{2}-\d{2})\]\s*(.*)$/)
+    if (!m) continue
+    const text = m[2].replace(/\[@[^\]]*\]\s*/g, '')
+    const plain = text.replace(/\[source:[^\]]*\]/gi, ' ')
+    if (!WITHDRAW_DECISION_RE.test(plain) || /\b(?:not|never)\s+(?:been\s+)?(?:withdraw\w*|retract\w*|revok\w*)\b/i.test(plain)) continue
+    const slice = slices.filter(s => new RegExp(`(?:^|[^\\w])${esc(s)}(?:$|[^\\w])`, 'i').test(plain)).sort((a, b) => b.length - a.length)[0]
+    if (!slice) continue
+    // By whom: the signer on record, or a person who accepted this slice.
+    const people = [signer, ...rows.filter(r => key(r.slice) === slice).map(r => signerNameKey(require('./lib/value-ledger').acceptanceName(r.accepted).replace(/,?\s*\d{4}-\d{2}-\d{2}.*$/, '')))].filter(Boolean)
+    // The withdrawing subject must be one of them, written right before the
+    // withdraw verb ("Philippa Grisedale withdraws acceptance ..."). A name
+    // elsewhere in the line or in a source tag is a mention, not the actor.
+    const VERB = '(?:has\\s+|now\\s+|formally\\s+)?(?:withdraws?|withdrew|retracts?|retracted|revokes?|revoked|pulls?|pulled)\\b[^.;\\n]{0,40}\\b(?:acceptance|approval|sign-?off)\\b'
+    const actor = people.some(p => [p, p.split(' ')[0]].some(n => new RegExp(`(?:^|[^\\w\\s]\\s*|\\b(?:and|but|so|then|that|today|now)\\s+)${esc(n)}\\s+${VERB}`, 'i').test(plain.trim())))
+    if (!people.length || !actor) continue
+    out.push({ date: m[1], slice, line: clipLine(text, 160), raw: l.trim() })
+  }
+  return out
+}
+function decisionWithdrawalRows(eng, rows) {
+  const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  return decisionWithdrawals(eng, rows).map(w => {
+    const base = [...rows].reverse().find(r => key(r.slice) === w.slice)
+    const evidence = `decision ${w.date}`
+    return {
+      ...base, date: w.date, accepted: 'withdrawn', evidence, evidenceMissing: true, state: 'claimed', withdrawnByDecision: w.date, withdrawalRaw: w.raw,
+      acceptanceStatus: base.acceptanceStatus === undefined ? undefined : 'withdrawn',
+      cells: base.cells.map(([h, v]) => [h, /^date$/i.test(h) ? w.date : /accepted by/i.test(h) ? 'withdrawn' : /evidence/i.test(h) ? evidence : /^acceptance status$/i.test(h) ? 'withdrawn' : v]),
+    }
+  })
 }
 // Every reader takes the last row for a slice as its current state, so the
 // rows go in row-date order: an older-dated row appended later (a replay of
@@ -5551,6 +5733,7 @@ function formatValueLedgerLine(r) {
   const head = body ? `${name}: ${body}` : name
   // A superseded row keeps its review flag: a withdrawal conflict still matters.
   if (r.superseded) return `${head} · superseded by a later row${r.acceptanceIssue ? `; ${r.acceptanceIssue}` : ''}`
+  if (r.withdrawnByDecision) return `${head} \u00b7 withdrawn (decision ${r.withdrawnByDecision})`
   if (r.state === 'accepted') return `${head} · accepted by ${r.accepted}`
   const issue = r.acceptanceIssue ? `; ${r.acceptanceIssue}` : ''
   if (r.state === 'claimed') return `${head} · claimed, not yet accepted${issue}`
@@ -5644,9 +5827,13 @@ function aiScopeReason(eng) {
   const trust = readClean(eng, 'trust-profile.md')
   // The ## AI policy section that earn-trust writes is the FDE's own permission to use
   // AI tools (Status, Source, Next need). Those lines alone do not put AI in the product.
-  const aiSec = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
-    .split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
+  const aiSecAll = stripTemplateNoise(sectionBody(trust, 'AI policy', { lastNonEmpty: true }) || '')
+  const aiSec = aiSecAll.split('\n').filter(line => !/^\s*(?:status|source|next need)\s*:/i.test(line)).join('\n')
   if (aiSec.trim().length > 20) return { file: 'trust-profile.md', line: `## AI policy: ${aiSec.trim().split('\n').find(l => l.trim()) || ''}` }
+  // A Status line that names a model in the product ("permitted-with-review -
+  // a vision model reads label photos") puts AI in scope too.
+  const policyHit = aiSecAll.split('\n').find(l => AI_PRODUCT_RE.test(l))
+  if (policyHit) return { file: 'trust-profile.md', line: `## AI policy: ${policyHit.trim()}` }
   // An eval verdict (SHIP or NO-SHIP) means a model was evaluated for this work.
   if (latestEvalVerdict(eng)) return { file: 'evals.md', line: 'an eval verdict is on record' }
   // Not **AI code policy:** - that field is about the FDE's own agent writing
@@ -5674,8 +5861,20 @@ function aiScopeReason(eng) {
   const at = test => files.map(file => lineIn(file, test)).find(Boolean)
   if (AI_WORD_RE.test(stripLegendLines(blob))) return at(l => AI_WORD_RE.test(l)) || { file: 'the record', line: '' }
   if (AI_TERM_RE.test(blob)) return at(l => AI_TERM_RE.test(l)) || { file: 'the record', line: '' }
+  if (AI_PRODUCT_RE.test(blob)) return at(l => AI_PRODUCT_RE.test(l)) || { file: 'the record', line: '' }
   return null
 }
+// The common ways a record names a model in the product: a vision, speech,
+// language or ML model; OCR; a classifier; an LLM; embeddings; "the model
+// reads / scores / predicts ..."; an LLM or AI agent. A data, pricing,
+// operating or business model is not AI.
+const NOT_AI_MODEL = '(?<!\\b(?:data|pricing|operating|business|cost|financial|threat|domain|delivery|engagement|staffing|revenue|service|support|charging|subscription|commercial|governance|maturity|mental|role|security|access|object|process|semantic|logical|physical|relational|entity)[\\s-])'
+const AI_PRODUCT_RE = new RegExp([
+  '\\b(?:vision|speech|voice|image|language|ml|machine[- ]learning|computer[- ]vision|classification|scoring|prediction|predictive|generative|foundation|transcription|ocr|nlp|detection|recognition)\\s+models?\\b',
+  '\\bocr\\b', '\\bspeech[- ]to[- ]text\\b', '\\bclassifiers?\\b', '\\bllms?\\b', '\\bembeddings?\\b',
+  `${NOT_AI_MODEL}\\bmodels?\\s+(?:reads|scores|predicts|classifies|extracts|drafts|suggests|ranks|flags|detects|transcribes|labels|tags|routes|answers|summari[sz]es|recognises|recognizes|generates)\\b`,
+  '\\b(?:llm|ai|autonomous|coding|agentic)\\s+agents?\\b', '\\bagentic\\b',
+].join('|'), 'i')
 
 // The repo says AI even when the record does not. Read-only, capped, local: the
 // point is to refuse to run a silent green ship over an unevaluated model.
