@@ -6435,7 +6435,7 @@ function graphInputs(eng) {
     terms: tableRecords(pick(/^term$/i), { term: /^term$/i, where: /team|system/i, meaning: /meaning/i, evidence: /evidence/i }),
     conflicts: tableRecords(pick(/^conflict$/i), { conflict: /^conflict$/i, sources: /sources/i, decider: /decides/i, next: /next/i, status: /status/i }),
   }
-  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['decisionRights', 'the decision-rights table'],['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
+  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['decisionRights', 'the decision-rights table'],['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'the risk owner table in risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
     input[key] = cap(input[key], label)
   }
   input.truncated = [...new Set(truncated)]

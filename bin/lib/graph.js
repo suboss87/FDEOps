@@ -475,8 +475,8 @@ function toText(graph, title = '') {
       }
     }
   }
-  if (graph.coverage && !graph.coverage.complete) out.splice(2, 0, '', `WARNING: ${coverageNote(graph.coverage)} Split or archive those tables, or read the source file.`)
-  if ((graph.truncated || []).length) out.push('', `Not read: rows beyond ${graph.truncated.join(', ')}. Split or archive those tables.`)
+  if (graph.coverage && !graph.coverage.complete) out.splice(2, 0, '', `WARNING: ${coverageNote(graph.coverage)} Archive resolved rows (keep one table per file), or read the source file.`)
+  if ((graph.truncated || []).length) out.push('', `Not read: rows beyond ${graph.truncated.join(', ')}. Archive resolved rows; the graph reads only the first table in each file.`)
   if (graph.gaps.length) {
     out.push('', `GAPS (${graph.gaps.length})`)
     graph.gaps.forEach((g, i) => out.push(`  ${i + 1}. ${g.text}`))

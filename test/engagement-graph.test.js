@@ -336,3 +336,13 @@ test('the fieldbook map and MCP export carry the coverage warning', t => {
   assert.equal(payload.coverage.complete, false)
   assert.equal(payload.tooLarge, true, 'a 501-row graph exceeds the MCP response size, so this checks the oversize branch')
 })
+
+test('coverage advice never tells the user to split a table, and names the risk owner table', t => {
+  const { run } = sandbox(t, { 'assumptions.md': assumptionRows(501, 'EligibilityHold critical') })
+  const text = run('graph').stdout
+  assert.doesNotMatch(text, /Split/)
+  assert.match(text, /keep one table per file/)
+  const risks = '# Risks\n\n| Risk | Owner | Status |\n|---|---|---|\n' + Array.from({ length: 501 }, (_, i) => `| Hazard ${i + 1} | Ops | closed |`).join('\n') + '\n'
+  const cov = JSON.parse(sandbox(t, { 'risks.md': risks }).run('graph', '--json').stdout).coverage
+  assert.ok(cov.cappedTables.includes('the risk owner table in risks.md'), JSON.stringify(cov))
+})
