@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.10.7 - 2026-12-18
+
+- `log person` with no readable date in the Last evidence cell writes an `[undated]` signal. An undated signal never outranks a dated one, and a dated re-run in the same colour becomes current. The "older than the current signal" hint names the current entry and its source.
+- An undated failed drill blocks close until a dated PASS follows it in the same file, in the original order.
+- `log phase ship` warns about a signer's NO-SHIP decision on record.
+- `log accept` warns when the acceptance date is more than 60 days before the row was logged and there is no measurement date.
+- `log risk` takes `--date`. More signer forms are found for acceptance and the pilot result. A release approver stays release authority. The phase usage says build = ship.
+
 ## 5.10.6 - 2026-12-17
 
 - Debrief and ingest never write today's date on an entry. An entry gets a date only from `--date` or from a date the notes state: on its own line, in a heading, in a `date:` line or in the first line. Otherwise it is written as `[undated]` or kept as history. A numeric date such as 02/11/2026 is ambiguous, and the CLI asks for `--date`.
