@@ -2472,8 +2472,11 @@ function logPerson(eng, text, onDate = null) {
       lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     }
     files.push(SIGNAL_LEDGER)
-  } else if (/^(green|amber|red)$/.test(want.signal) && want.signal !== before) {
-    const entry = datedEntry(eng, signalDate, `${stored}: signal ${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`, want.signal)
+  } else if (/^(green|amber|red)$/.test(want.signal) && (want.signal !== before || (signalDate && onRecord && !onRecord.date))) {
+    // A dated entry for a person whose current signal is undated is written
+    // even in the same colour: the date is the news.
+    const change = want.signal === before ? `${want.signal} (fde log person; dated)` : `${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`
+    const entry = datedEntry(eng, signalDate, `${stored}: signal ${change}`, want.signal)
     withFileLock(p, () => atomicWriteFile(p, appendUnderSection(readEng(eng, 'stakeholders.md'), 'Signal history', entry)))
     lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     files.push(SIGNAL_LEDGER)
@@ -2704,11 +2707,12 @@ function signerFromLine(text) {
     if (!signOffOn && !/^(?:(?:on\s+)?(?:the\s+)?(?:acceptance tests?|(?:customer |delivered )?outcome))?[.!]?$/i.test(after)) return ''
     return who.trim()
   }
-  // "X will approve the release / go-live / the pilot result", "it is X's
-  // call", "the decision rests with X", "X owns the go/no-go". A scope after
-  // them that is not the work itself ("on rollout to the other depots") stays
-  // context.
-  const OBJ = '(?:the\\s+|our\\s+|this\\s+)?(?:release|go-?live|launch|rollout|roll-out|pilot(?:\\s+results?)?|outcomes?|results?|acceptance|project|engagement)'
+  // "X will approve the acceptance / the pilot result / the outcome", "it is
+  // X's call", "the decision rests with X", "X owns the go/no-go". Approval
+  // of a release, go-live or launch is release authority, not acceptance
+  // (who-decides.md keeps them apart): it stays context. Any other scope
+  // after them ("on rollout to the other depots") stays context too.
+  const OBJ = '(?:the\\s+|our\\s+|this\\s+)?(?:acceptance|pilot\\s+(?:results?|outcomes?)|outcomes?|results?)'
   const NAME = '([A-Z][\\w.-]+(?:\\s+[A-Z][\\w.-]+){0,3})'
   const clean = t.replace(/\[source:[^\]]*\]/gi, '').trim()
   const scoped = new RegExp(`^(?:\\s+(?:on|for)\\s+${OBJ})?\\s*[.!]?$`, 'i')
@@ -5007,20 +5011,33 @@ function closeRecordChecks(eng) {
 // back, revert or kill switch (a drill report), and log entries anywhere
 // (dated or "[undated]") that state a drill result. The value ledger's Rollback column is a plan,
 // not a drill, and is not read.
+// The sections and the entries keep their order in delivery.md: an undated
+// FAIL is cleared only by a PASS below it, so a PASS above it must stay above.
+// Each run of entries gets its own heading, so no entry reads as part of a
+// drill report.
 function deliveryDrillRecords(delivery) {
-  const sections = handoffRunbookSections(delivery, /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill\w*|recover\w*)\b/i)
-  const entries = []
-  let inSection = false, level = 0
+  const SECTION_RE = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill\w*|recover\w*)\b/i
+  const blocks = []
+  let cur = null, level = 0, entries = null
+  let inSection = false, entryLevel = 0
   for (const l of stripTemplateNoise(delivery || '').split('\n')) {
     const h = l.trim().match(/^(#{1,6})\s+(.*)$/)
-    if (h && (!inSection || h[1].length <= level)) { inSection = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i.test(h[2]); level = h[1].length; continue }
+    // Sections: the same choice handoffRunbookSections makes.
+    if (h && (!cur || h[1].length <= level)) {
+      cur = SECTION_RE.test(h[2]) ? [l] : null
+      level = h[1].length
+      if (cur) { blocks.push(cur); entries = null }
+    } else if (cur) cur.push(l)
+    if (h && (!inSection || h[1].length <= entryLevel)) { inSection = /\b(?:kill[- ]?switch|rollback|roll back|revert\w*|drill)\b/i.test(h[2]); entryLevel = h[1].length; continue }
     // Dated and "[undated]" entries both count: an undated FAIL is still a FAIL.
     if (inSection || !LOG_ENTRY_RE.test(l)) continue
     // A log entry: drop the trailing source or claim tags, keep the line.
     const t = l.replace(/(?:\s*\[(?:source|claim|unsourced)[^\]]*\])+\s*$/i, '')
-    if (/\b(?:kill[- ]?switch|rollback|roll back|revert\w*)\b/i.test(t) && (/\brehears|\bdrill/i.test(t))) entries.push(t)
+    if (!(/\b(?:kill[- ]?switch|rollback|roll back|revert\w*)\b/i.test(t) && (/\brehears|\bdrill/i.test(t)))) continue
+    if (!entries) { entries = ['## Delivery log drill entries']; blocks.push(entries) }
+    entries.push(t)
   }
-  return [sections, entries.length ? `## Delivery log drill entries\n${entries.join('\n')}` : ''].filter(Boolean).join('\n\n')
+  return blocks.map(b => b.join('\n')).join('\n\n')
 }
 
 // Sections of handoff.md headed runbook, kill switch, rollback or drill, each

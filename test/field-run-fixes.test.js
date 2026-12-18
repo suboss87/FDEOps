@@ -3264,8 +3264,8 @@ test('log risk takes --date', t => {
 
 test('debrief --smart finds will approve, X\'s call, rests with and owns the go/no-go; a sub-item stays context', t => {
   for (const [line, who] of [
-    ['Noor Abbasi will approve the go-live.', 'Noor Abbasi'],
     ['Noor Abbasi will approve the pilot result.', 'Noor Abbasi'],
+    ['Noor Abbasi will approve the acceptance.', 'Noor Abbasi'],
     ['It is Ruairi Blackwood\'s call.', 'Ruairi Blackwood'],
     ['The decision rests with Delphine Arkwright.', 'Delphine Arkwright'],
     ['Tadhg Ellery owns the go/no-go.', 'Tadhg Ellery'],
@@ -3275,12 +3275,50 @@ test('debrief --smart finds will approve, X\'s call, rests with and owns the go/
     fs.writeFileSync(notes, `${line}\n`)
     assert.match(f.run(['debrief', '--smart', notes]).stdout, new RegExp(`signs off:\\*\\* ${who}`), line)
   }
-  for (const line of ['The decision rests with Joel Marsh on rollout to the other depots.', 'Joel Marsh will approve the budget.', 'It is Joel Marsh\'s call on the night rota.']) {
+  // Release, go-live and launch approval is release authority: context.
+  for (const line of ['The decision rests with Joel Marsh on rollout to the other depots.', 'Joel Marsh will approve the budget.', 'It is Joel Marsh\'s call on the night rota.', 'Joel Marsh will approve the release.', 'Joel Marsh will approve the go-live.', 'It is Joel Marsh\'s call on the launch.']) {
     const f = fixture(t)
     const notes = path.join(f.cwd, 'notes.md')
     fs.writeFileSync(notes, `${line}\n`)
     assert.doesNotMatch(f.run(['debrief', '--smart', notes]).stdout, /signs off:\*\* Joel Marsh/, line)
   }
+})
+
+// ---------- PR 266 review ----------
+
+test('a delivery PASS above an undated FAIL report never clears it', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.eng, 'delivery.md'), '# Delivery log\n\n- [2026-12-08] Rollback: rehearsed by Lowri Tate on 2026-12-08: PASS\n\n## Rollback drill\nChange: v2\nResult: FAIL\n')
+  fs.writeFileSync(path.join(f.eng, 'runbook.md'), '# Runbook\n\n## Drill log\n\n- Rollback: rehearsed by Lowri Tate on 2026-12-10: PASS\n- Kill switch: rehearsed by Lowri Tate on 2026-12-10: PASS\n')
+  assert.match(f.run(['log', 'phase', 'close']).stderr, /no passed rollback drill on record/)
+  // A dated PASS below the report in the same file clears it.
+  fs.appendFileSync(path.join(f.eng, 'delivery.md'), '\n## Delivery notes\n\n- [2026-12-11] Rollback: rehearsed by Lowri Tate on 2026-12-11: PASS\n')
+  assert.doesNotMatch(f.run(['log', 'phase', 'close']).stderr, /rollback drill/)
+})
+
+test('a release approver is context; the acceptance owner is the signer', t => {
+  const f = fixture(t)
+  const notes = path.join(f.cwd, 'notes.md')
+  fs.writeFileSync(notes, 'Noor Abbasi will approve the release.\nMara Lin signs off on the pilot result.\n')
+  const out = f.run(['debrief', '--smart', notes])
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stdout, /signs off:\*\* Mara Lin/)
+  assert.doesNotMatch(out.stdout, /signs off:\*\* Noor Abbasi/)
+  assert.equal(f.run(['debrief', '--apply']).status, 0)
+  const signer = f.read('success.md').match(/^\*\*Stakeholder who signs off:\*\*(.*)$/m)[1]
+  assert.match(signer, /Mara Lin/)
+  assert.doesNotMatch(signer, /Noor Abbasi/)
+})
+
+test('log person --date dates an undated signal of the same colour, once', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Ops lead|green|hallway chat|']).status, 0)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Ops lead|green|hallway chat|', '--date', '2026-12-15']).status, 0)
+  assert.equal(f.run(['log', 'person', 'Pia Rook|Ops lead|green|hallway chat|', '--date', '2026-12-15']).status, 0)
+  const md = f.read('stakeholders.md')
+  assert.equal(md.split('\n').filter(l => /^- \[2026-12-15\][^\n]*\[signal:green\] Pia Rook/.test(l)).length, 1, md)
+  assert.equal(f.run(['log', 'contact', 'Pia Rook worried about the rota [source: shift chat 2026-12-10]', '--signal', 'red', '--date', '2026-12-10']).status, 0)
+  assert.match(f.run(['prep']).stdout, /Pia Rook[^\n]*green|green[^\n]*Pia Rook/)
 })
 
 test('the log phase usage names build', t => {
