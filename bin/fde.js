@@ -6416,8 +6416,8 @@ function graphInputs(eng) {
   const opTable = tablesInSection(terrain, 'Operating map')[0]
   const assumptionTable = parseMdTable(stripTemplateNoise(readClean(eng, 'assumptions.md')))
   // Bounded work: a table past MAX_ROWS is read up to the cap and reported.
-  const truncated = []
-  const cap = (list, label) => { if (list.length > graphLib.MAX_ROWS) { truncated.push(`${graphLib.MAX_ROWS} in ${label}`); return list.slice(0, graphLib.MAX_ROWS) } return list }
+  const truncated = [], cappedTables = []
+  const cap = (list, label) => { if (list.length > graphLib.MAX_ROWS) { truncated.push(`${graphLib.MAX_ROWS} in ${label}`); cappedTables.push(label); return list.slice(0, graphLib.MAX_ROWS) } return list }
   const input = {
     sourceReference,
     sourceReferences,
@@ -6435,10 +6435,11 @@ function graphInputs(eng) {
     terms: tableRecords(pick(/^term$/i), { term: /^term$/i, where: /team|system/i, meaning: /meaning/i, evidence: /evidence/i }),
     conflicts: tableRecords(pick(/^conflict$/i), { conflict: /^conflict$/i, sources: /sources/i, decider: /decides/i, next: /next/i, status: /status/i }),
   }
-  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['decisionRights', 'the decision-rights table'],['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
+  for (const [key, label] of [['stakeholders', 'stakeholders.md'], ['decisions', 'decisions.md'], ['decisionRights', 'the decision-rights table'],['valueRows', 'the value ledger'], ['risks', 'risks.md'], ['riskOwners', 'the risk owner table in risks.md'], ['assumptions', 'assumptions.md'], ['exceptions', 'the operating map'], ['entities', 'the domain map'], ['terms', 'the terms table'], ['conflicts', 'the conflicts table']]) {
     input[key] = cap(input[key], label)
   }
   input.truncated = [...new Set(truncated)]
+  input.cappedTables = [...new Set(cappedTables)]
   return input
 }
 // Labels are masked before they are cut, so a cut never splits an identifier
@@ -6463,7 +6464,14 @@ function cmdGraph(args = []) {
     if (![1, 2].includes(hops)) { console.error('--hops must be 1 or 2'); process.exit(2) }
     const hits = graphLib.search(graph, query, { limit: 5 })
     if (!hits.length) {
-      console.log(`NOT IN THE RECORD - no node matches "${query}". Ask the customer or record it; do not guess.`)
+      // A miss only covers the rows the graph read. Say so before any negative.
+      if (args.includes('--json')) {
+        console.log(JSON.stringify({ engagement: engagementSlugFromPath(eng), derivedFrom: '.fde/', readOnly: true, query, matches: 0, nodes: [], edges: [], gaps: [], coverage: graph.coverage }, null, 2))
+      } else if (graph.coverage.complete) {
+        console.log(`NOT IN THE RECORD - no node matches "${query}". Ask the customer or record it; do not guess.`)
+      } else {
+        console.log(`No match for "${query}" in the rows checked. ${graphLib.coverageNote(graph.coverage)} Read the source file before you say it is not in the record.`)
+      }
       return
     }
     const ids = new Set(), links = new Set()
@@ -6474,12 +6482,13 @@ function cmdGraph(args = []) {
     graph = { ...graph, nodes: graph.nodes.filter(n => ids.has(n.id)), edges: [...links], gaps: graph.gaps.filter(g => g.ids.some(id => ids.has(id))) }
   }
   if (args.includes('--json')) {
-    const { multiSystem, unsourcedRows, truncated, ...out } = graph
-    console.log(JSON.stringify({ engagement: engagementSlugFromPath(eng), derivedFrom: '.fde/', readOnly: true, summary: graphLib.summary(graph), ...out }, null, 2))
+    const { multiSystem, unsourcedRows, truncated, coverage, ...out } = graph
+    console.log(JSON.stringify({ engagement: engagementSlugFromPath(eng), derivedFrom: '.fde/', readOnly: true, summary: graphLib.summary(graph), coverage, ...out }, null, 2))
   } else if (args.includes('--mermaid')) {
     console.log(graphLib.toMermaid(graph))
   } else if (args.includes('--gaps')) {
-    if (!graph.gaps.length) console.log('No graph gaps found (judgment still yours).')
+    if (!graph.coverage.complete) console.log(`${graphLib.coverageNote(graph.coverage)} Gaps below cover only the rows checked.`)
+    if (!graph.gaps.length) console.log(graph.coverage.complete ? 'No graph gaps found (judgment still yours).' : 'No graph gaps in the rows checked (judgment still yours).')
     graph.gaps.forEach((g, i) => console.log(`${i + 1}. ${g.text}`))
     if (graph.truncated.length) console.log(`Not read: rows beyond ${graph.truncated.join(', ')}.`)
   } else {

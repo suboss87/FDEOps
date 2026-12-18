@@ -270,3 +270,79 @@ test('a person who decides a conflict and appears in the terms table is one item
   const means = g.edges.filter(e => e.rel === 'means' && e.to === denise[0].id)
   assert.equal(means.length, 1)
 })
+
+// Coverage: a capped table must never read as a complete record.
+function assumptionRows(n, last) {
+  const rows = []
+  for (let i = 1; i <= n; i++) rows.push(`| ${i} | ${i === n && last ? last : `Premise number ${i}`} | FACT | LOW | check | OPEN | |`)
+  return '# Assumptions\n\n| # | Assumption | Kind | Blast radius | How we test | Status | Evidence |\n|---|---|---|---|---|---|---|\n' + rows.join('\n') + '\n'
+}
+
+for (const n of [0, 499, 500, 501]) {
+  test(`graph coverage with ${n} assumption rows`, t => {
+    const { run, eng } = sandbox(t, { 'assumptions.md': assumptionRows(n, 'EligibilityHold critical') })
+    const before = treeHash(eng)
+    const json = JSON.parse(run('graph', '--json').stdout)
+    const capped = n > graphLib.MAX_ROWS
+    assert.deepEqual(json.coverage, { version: 1, scope: 'structuredRows', rowLimit: graphLib.MAX_ROWS, cappedTables: capped ? ['assumptions.md'] : [], complete: !capped })
+    assert.equal(json.summary.byType.assumption || 0, Math.min(n, graphLib.MAX_ROWS))
+    const text = run('graph').stdout
+    assert.equal(/WARNING: Incomplete/.test(text), capped)
+    const gaps = run('graph', '--gaps').stdout
+    if (capped) assert.match(gaps.split('\n')[0], /^Incomplete: only the first 500 rows of assumptions\.md/)
+    else assert.doesNotMatch(gaps, /Incomplete/)
+    assert.equal(treeHash(eng), before, 'graph must not change the record')
+  })
+}
+
+test('500 and 501 rows give different JSON', t => {
+  const a = JSON.parse(sandbox(t, { 'assumptions.md': assumptionRows(500, 'EligibilityHold critical') }).run('graph', '--json').stdout)
+  const b = JSON.parse(sandbox(t, { 'assumptions.md': assumptionRows(501, 'EligibilityHold critical') }).run('graph', '--json').stdout)
+  assert.notDeepEqual(a.coverage, b.coverage)
+})
+
+test('a miss in a capped table is not reported as absent from the record', t => {
+  const { run } = sandbox(t, { 'assumptions.md': assumptionRows(501, 'EligibilityHold critical') })
+  const text = run('graph', '--about', 'EligibilityHold')
+  assert.equal(text.status, 0)
+  assert.doesNotMatch(text.stdout, /NOT IN THE RECORD/)
+  assert.match(text.stdout, /No match for "EligibilityHold" in the rows checked\. Incomplete/)
+  const json = run('graph', '--json', '--about', 'EligibilityHold')
+  const parsed = JSON.parse(json.stdout)
+  assert.equal(parsed.matches, 0)
+  assert.equal(parsed.coverage.complete, false)
+})
+
+test('a filtered hit and a complete miss keep their existing output', t => {
+  const { run } = sandbox(t)
+  assert.match(run('graph', '--about', 'zzqx').stdout, /^NOT IN THE RECORD/)
+  const miss = JSON.parse(run('graph', '--json', '--about', 'zzqx').stdout)
+  assert.equal(miss.matches, 0)
+  assert.equal(miss.coverage.complete, true)
+  const hit = JSON.parse(run('graph', '--json', '--about', 'Vendor').stdout)
+  assert.ok(hit.nodes.length > 0)
+  assert.equal(hit.coverage.complete, true)
+})
+
+test('the fieldbook map and MCP export carry the coverage warning', t => {
+  const { run, dir, env } = sandbox(t, { 'assumptions.md': assumptionRows(501, 'EligibilityHold critical') })
+  const html = path.join(dir, 'report', 'fb.html')
+  assert.equal(run('dashboard', '--current', '--out', html).status, 0)
+  assert.match(fs.readFileSync(html, 'utf8'), /Incomplete map: only the first 500 rows of assumptions\.md/)
+  const req = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'graph_export', arguments: { format: 'json' } } }
+  const mcp = spawnSync(process.execPath, [server], { cwd: dir, env, encoding: 'utf8', input: JSON.stringify(req) + '\n', timeout: 15000 })
+  assert.equal(mcp.status, 0, mcp.stderr)
+  const payload = JSON.parse(JSON.parse(mcp.stdout.trim().split('\n').pop()).result.content[0].text)
+  assert.equal(payload.coverage.complete, false)
+  assert.equal(payload.tooLarge, true, 'a 501-row graph exceeds the MCP response size, so this checks the oversize branch')
+})
+
+test('coverage advice never tells the user to split a table, and names the risk owner table', t => {
+  const { run } = sandbox(t, { 'assumptions.md': assumptionRows(501, 'EligibilityHold critical') })
+  const text = run('graph').stdout
+  assert.doesNotMatch(text, /Split/)
+  assert.match(text, /keep one table per file/)
+  const risks = '# Risks\n\n| Risk | Owner | Status |\n|---|---|---|\n' + Array.from({ length: 501 }, (_, i) => `| Hazard ${i + 1} | Ops | closed |`).join('\n') + '\n'
+  const cov = JSON.parse(sandbox(t, { 'risks.md': risks }).run('graph', '--json').stdout).coverage
+  assert.ok(cov.cappedTables.includes('the risk owner table in risks.md'), JSON.stringify(cov))
+})
