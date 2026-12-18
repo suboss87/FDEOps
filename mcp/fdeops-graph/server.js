@@ -223,7 +223,7 @@ function toolError(payload) {
 function bounded(text) {
   const value = String(text || '')
   if (Buffer.byteLength(value) <= MAX_TEXT) return value
-  return Buffer.from(value).subarray(0, MAX_TEXT).toString('utf8').replace(/\uFFFD$/, '') + '\n[truncated - ask graph_lookup for a narrower topic]'
+  return Buffer.from(value).subarray(0, MAX_TEXT).toString('utf8').replace(/\uFFFD$/, '') + '\n[response shortened for transport; this is not the end of the record - ask graph_lookup for a narrower topic]'
 }
 
 function run(args, extraEnv) {
@@ -263,7 +263,7 @@ function handleToolCall(name, args) {
       // Never return a cut document: give a valid summary and point to lookup.
       if (format === 'mermaid') return toolError('The diagram is larger than this tool returns. Use graph_lookup for one topic, or run fde graph --mermaid locally.')
       const graph = JSON.parse(text)
-      return toolResult(JSON.stringify({ engagement: graph.engagement, readOnly: true, tooLarge: true, summary: graph.summary, gaps: graph.gaps, note: 'Full graph is larger than this tool returns. Use graph_lookup for one topic or graph_why for one item.' }, null, 2))
+      return toolResult(JSON.stringify({ engagement: graph.engagement, readOnly: true, tooLarge: true, summary: graph.summary, coverage: graph.coverage, gaps: graph.gaps, note: 'Full graph is larger than this tool returns. Use graph_lookup for one topic or graph_why for one item.' }, null, 2))
     }
     case 'graph_why': {
       const id = cleanText(args.id, 'id', 200)

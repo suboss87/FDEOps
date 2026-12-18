@@ -353,6 +353,7 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
     unsourcedRows: unsourcedRows.map(r => ({ id: rename.get(r.id), label: short(mask(clean(r.label)), 80) })),
     multiSystem: [...systemsByEntity].filter(([, s]) => s.size > 1).map(([id, s]) => ({ id: rename.get(id), systems: [...s].map(x => rename.get(x)).sort() })),
     truncated: input.truncated || [],
+    coverage: coverageOf(input),
   }
   graph.gaps = graphGaps(graph)
   return graph
@@ -428,6 +429,19 @@ function graphGaps(graph) {
   return gaps
 }
 
+// Coverage of the structured rows the graph read. Item ids belong to one
+// snapshot: an id such as assumption-2 can name a different row after the
+// record changes, so never treat a reused id as proof of identity.
+function coverageOf(input) {
+  const cappedTables = input.cappedTables || []
+  return { version: 1, scope: 'structuredRows', rowLimit: MAX_ROWS, cappedTables, complete: cappedTables.length === 0 }
+}
+
+function coverageNote(coverage) {
+  if (!coverage || coverage.complete) return ''
+  return `Incomplete: only the first ${coverage.rowLimit} rows of ${coverage.cappedTables.join(', ')} were read; later rows were skipped.`
+}
+
 function summary(graph) {
   const count = {}
   for (const n of graph.nodes) count[n.type] = (count[n.type] || 0) + 1
@@ -461,6 +475,7 @@ function toText(graph, title = '') {
       }
     }
   }
+  if (graph.coverage && !graph.coverage.complete) out.splice(2, 0, '', `WARNING: ${coverageNote(graph.coverage)} Split or archive those tables, or read the source file.`)
   if ((graph.truncated || []).length) out.push('', `Not read: rows beyond ${graph.truncated.join(', ')}. Split or archive those tables.`)
   if (graph.gaps.length) {
     out.push('', `GAPS (${graph.gaps.length})`)
@@ -530,4 +545,4 @@ function neighbors(graph, id, hops = 1) {
 }
 
 const MAX_ROWS = 500
-module.exports = { MAX_ROWS, TYPES, buildGraph, graphGaps, summary, toText, toMermaid, mermaidLabel, search, neighbors, words, looksLikePerson, personPart }
+module.exports = { MAX_ROWS, TYPES, buildGraph, coverageOf, coverageNote, graphGaps, summary, toText, toMermaid, mermaidLabel, search, neighbors, words, looksLikePerson, personPart }

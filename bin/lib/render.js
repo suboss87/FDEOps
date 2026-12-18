@@ -551,6 +551,7 @@ ${gaps.map(g => `<li class="fb-gap"><span class="fb-gap-badge">Gap</span><span c
   return `<section class="fb-block fb-map" data-map aria-label="Engagement map">
 <div class="fb-sec-row"><h2 class="fb-sec">Engagement map</h2><span class="fb-count">${graph.nodes.length} items · ${(graph.edges || []).length} links${gaps.length ? ` · <span class="t-amber">${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}</span>` : ''}</span><button type="button" class="fb-map-expand" aria-pressed="false" title="Show the whole map in the window">Expand</button></div>
 <p class="fb-map-lede">How the people, work, customer terms and systems in this record connect. Select an item to see each link and where it comes from. The map shows what the record says, not what is true.</p>
+${graph.coverage && !graph.coverage.complete ? `<p class="fb-map-coverage t-amber" role="note">Incomplete map: only the first ${Number(graph.coverage.rowLimit)} rows of ${escapeHtml(graph.coverage.cappedTables.join(', '))} were read; later rows are not shown. A missing item may still be in the record.</p>` : ''}
 ${gapCards}
 <div class="fb-map-bar">
 <div class="fb-map-filters" role="group" aria-label="Highlight a group"><button type="button" class="fb-map-chip" data-filter="all" aria-pressed="true">All</button>${MAP_COLUMNS.map(c => `<button type="button" class="fb-map-chip" data-filter="${c.key}" aria-pressed="false">${escapeHtml(c.title)} <span>${counts[c.key]}</span></button>`).join('')}</div>
