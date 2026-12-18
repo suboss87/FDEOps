@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.10.9 - 2026-12-18
+
+- The graph says when it read only part of a table. Graph output carries a `coverage` field (`rowLimit`, `cappedTables`, `complete`). A lookup that misses in a capped table says "No match in the rows checked" instead of NOT IN THE RECORD, and `--json --about` returns valid JSON on a miss. Text output and `--gaps` start with the limit. The MCP export and the fieldbook map show the same warning. Output for a complete read does not change.
+
 ## 5.10.8 - 2026-12-18
 
 - AI scope detection reads vision, speech, OCR, classifier, LLM, embedding and "model reads/scores/predicts" forms, and the AI policy status in earn-trust. "Data model", "pricing model" and "operating model" do not trigger it. "AI in scope: no" still turns it off.
