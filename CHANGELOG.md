@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.10.8 - 2026-12-18
+
+- AI scope detection reads vision, speech, OCR, classifier, LLM, embedding and "model reads/scores/predicts" forms, and the AI policy status in earn-trust. "Data model", "pricing model" and "operating model" do not trigger it. "AI in scope: no" still turns it off.
+- Ship warns when the latest rollback drill failed, and when the release owner has a NO-SHIP decision on record. Only an explicit SHIP, go or lift from that person clears it.
+- A dated decision in which the signer or acceptor withdraws acceptance of a slice blocks close. Status and defend show it as withdrawn. Debrief proposes the ledger row. A same-day re-acceptance after the withdrawal wins.
+- A later dated PASS from `fde log drill` clears an undated FAIL, and the refusal names that writer. A FAIL is dated from the commit that added the FAIL line.
+- Suggested commands print placeholders, never text from notes or file names.
+- Day-first dates with a part above 12 are read. Signer names drop a trailing period. An acceptance by someone other than the signer is noted.
+
 ## 5.10.7 - 2026-12-18
 
 - `log person` with no readable date in the Last evidence cell writes an `[undated]` signal. An undated signal never outranks a dated one, and a dated re-run in the same colour becomes current. The "older than the current signal" hint names the current entry and its source.
