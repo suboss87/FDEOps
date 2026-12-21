@@ -9,6 +9,10 @@
 ![Focus: Forward deployed engineering](https://img.shields.io/badge/focus-forward%20deployed%20engineering-0f766e?style=flat-square)
 [![ChatGPT plugin](https://img.shields.io/badge/ChatGPT-plugin%20directory-10a37f?style=flat-square)](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d)
 
+<a href="https://www.fdeops.io/#film"><img src="media/fdeops-film.jpg" width="100%" alt="Play the 107-second FDEOps film: one fictional forward deployed engineering engagement at a bank, from kickoff to handoff"></a>
+
+**[Watch the film (107 s)](https://www.fdeops.io/#film)**: one fictional engagement at a bank. The agent flags a scope change, runs evals before go-live, keeps the sponsor's sign-off on record, and hands off with every decision and its source.
+
 <a name="why-use-it"></a>
 
 Your AI coding agent will build what the customer asked for. These skills make it check what the customer needs, who accepts the result, and against which number.
