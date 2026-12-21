@@ -10,6 +10,8 @@ Apply [task context](task-context.md). This task needs existing records; do not 
 
 Use the available evidence to compare customer impact, safety or security incidents, contractual deadlines, blocked work and agreed commitments. A trust signal is a prompt to examine its source, not a fixed countdown or an automatic priority over an incident. A delayed reply does not establish lost trust.
 
+`fde status --all` ranks clients inside each trust band: an overdue next action first, then a next action due within 7 days, then open risks that stayed open 14 or more days, then high open risks. The rank is a prompt to look, not a decision. An open risk 14 or more days old is an escalation candidate: take it to its owner or the sponsor, or retire it with a reason. Do not leave it open without a new date or owner.
+
 Keep portfolio summaries brief and authorised. Inspect deeper context only for the customer being worked on, through a sanitized `fde resume` packet and targeted `fde recall`. If there is not enough capacity for the competing commitments, name the conflict and the decision-maker who can change priorities. Do not silently deprioritise another customer.
 
 ## Leave the current engagement recoverable

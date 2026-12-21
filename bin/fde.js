@@ -52,6 +52,7 @@ const ENGAGEMENTS_ROOT = ((process.env.FDEOPS_ENGAGEMENTS_ROOT || '').trim().rep
   || path.join(HOME, 'fde-engagements')
 const REGISTRY = path.join(ENGAGEMENTS_ROOT, '.registry')
 const masking = require('./lib/masking').createMasking(ENGAGEMENTS_ROOT)
+const riskAge = require('./lib/risk-age')
 const setup = require('./lib/setup')
 const setupStore = setup.createSetup(ENGAGEMENTS_ROOT)
 let preferences = setup.DEFAULTS
@@ -6372,7 +6373,21 @@ function firstActionLine(eng) {
 function printTriageBlock(eng) {
   console.log(resumeTriage(eng))
   console.log(firstActionLine(eng))
+  for (const line of agingRiskLines(eng)) console.log(line)
   for (const line of hygieneTriageLines(eng)) console.log(line)
+}
+
+// Open risks dated 14+ days ago and never retired: escalation candidates.
+// Omitted when none. readClean, so a <private> risk never reaches the session.
+function agingRiskLines(eng) {
+  const aging = riskAge.agingRisks(readClean(eng, 'risks.md'))
+  if (!aging.length) return []
+  const top = aging[0]
+  const who = top.owner ? ` [owner: ${masking.mask(top.owner)}]` : ' [owner not set]'
+  return [
+    `  aging: ${aging.length} open risk(s) ${riskAge.AGING_DAYS}+ days old - oldest ${top.ageDays}d${who}: ${clipLine(maskDisplay(top.text), 80)}`,
+    '    → escalate it to its owner (or the sponsor if none), or retire it: fde log risk --retire "<text>" --reason "<why>"',
+  ]
 }
 
 // What a session must not have to ask for: who signs, what was promised, what was
@@ -6882,7 +6897,7 @@ function cmdStatus(args) {
       if (!fs.existsSync(eng)) continue
       const s = computeSignals(eng)
       const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng, { compact: true }) })
+      rows.push({ name: d, phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng, { compact: true }), aging: riskAge.agingRisks(readClean(eng, 'risks.md')).length, highRisks: extractRisks(eng).filter(r => r.severity === 'high').length, dueIn: s.nextDue ? riskAge.daysBetween(new Date().toISOString().slice(0, 10), s.nextDue) : null })
     }
   } else {
     const eng = resolveEngagement()
@@ -6892,12 +6907,16 @@ function cmdStatus(args) {
     }
     const s = computeSignals(eng)
     const note = clipLine(maskDisplay([s.memoryWarn, (s.dirtyFiles && s.dirtyFiles.length) ? `dirty:${s.dirtyFiles.length}` : '', s.reason || s.topRisk].filter(Boolean).join(' · ')), 70)
-    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng) })
+    rows.push({ name: engagementSlugFromPath(eng), phase: s.phase, trust: s.trust, signalAge: s.signalAge, stale: s.stale, updated: s.updated, reason: note, memoryWarn: s.memoryWarn, dirtyFiles: s.dirtyFiles, nextOverdue: s.nextOverdue, nextDue: s.nextDue, alsoNextOverdue: s.alsoNextOverdue, valueLines: valueLedgerStatusLines(eng), aging: riskAge.agingRisks(readClean(eng, 'risks.md')).length, highRisks: extractRisks(eng).filter(r => r.severity === 'high').length, dueIn: s.nextDue ? riskAge.daysBetween(new Date().toISOString().slice(0, 10), s.nextDue) : null })
   }
   if (!rows.length) { console.log('no engagements yet'); return }
   // `new` sorts last: nothing to act on yet, unlike a green somebody confirmed.
   const order = { RED: 0, amber: 1, green: 2, new: 3 }
-  rows.sort((a, b) => order[a.trust] - order[b.trust])
+  // Inside one trust band, the client that needs attention first comes first:
+  // an overdue next action, then a next action due within 7 days, then open
+  // risks that stayed open 14+ days, then high open risks. Ties keep name order.
+  const urgency = r => (r.nextOverdue ? 1000 : 0) + (r.dueIn != null && r.dueIn >= 0 && r.dueIn <= 7 ? 100 : 0) + Math.min(r.aging, 9) * 10 + Math.min(r.highRisks, 9)
+  rows.sort((a, b) => (order[a.trust] - order[b.trust]) || (urgency(b) - urgency(a)) || a.name.localeCompare(b.name))
   console.log((all ? 'FDE PORTFOLIO' : 'FDE STATUS') + ' - value first, then trust\n')
   for (const r of rows) {
     for (const line of r.valueLines) console.log(line)
@@ -6908,6 +6927,8 @@ function cmdStatus(args) {
     console.log(`  [${label.padEnd(6)}] ${r.name.padEnd(24)} phase:${(r.phase === '?' ? 'unset' : r.phase).padEnd(10)} updated:${r.updated.padEnd(8)} ${sig}${r.reason}`)
     if (r.memoryWarn) console.log(`           memory: ${r.memoryWarn}`)
     if (r.nextOverdue) console.log(`           next action overdue (due ${r.nextDue}) - do it or set a new date in context.md`)
+    else if (r.dueIn != null && r.dueIn >= 0 && r.dueIn <= 7) console.log(`           next action due in ${r.dueIn}d (${r.nextDue})`)
+    if (r.aging) console.log(`           aging: ${r.aging} open risk(s) ${riskAge.AGING_DAYS}+ days old - escalate or retire`)
     if (r.alsoNextOverdue && r.alsoNextOverdue.length) console.log(`           also raised as next: ${r.alsoNextOverdue.length} overdue (due ${r.alsoNextOverdue.join(', ')}) - do it or drop it in context.md`)
     if (r.dirtyFiles && r.dirtyFiles.length) {
       console.log(`           ⚠ dirty (uncommitted manual edits): ${r.dirtyFiles.slice(0, 5).join(', ')}`)

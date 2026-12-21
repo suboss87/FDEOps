@@ -5,6 +5,8 @@
 - Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The FDE confirms the headline before the evidence work, and board memos agree the storyline the same way.
 - Numbers the sponsor will repeat carry a source grade: A (confirmed by a second source or the acceptance owner), B (measured and cited), C (secondhand, small sample or conflicting) or E (estimate with its basis). The grade sits beside promised, measured and accepted; it does not replace them.
 - New `fde lint [file]` checks the headline of the newest Status and Exec narrative blocks in `delivery.md`, or a draft file: every number needs a source or an estimate basis, and a headline has at most 25 words. Dates, weeks, quarters and years are not counted as claims. `<private>` text is removed before the check and output is masked. Local only; exit code 1 when a headline fails.
+- `fde triage` flags open risks that stayed open 14 or more days. It names the oldest one and its owner from the risk table (or "owner not set"; the `[@handle]` on a logged line is who wrote it, not the owner), and says to escalate it or retire it with a reason. Only dated risk lines count; undated table rows have no known age. `<private>` risks never show.
+- `fde status --all` ranks clients inside each trust band: an overdue next action first, then a next action due within 7 days, then aging risks, then high open risks. A row shows "next action due in Nd" and the aging risk count.
 
 ## 5.10.9 - 2026-12-18
 
