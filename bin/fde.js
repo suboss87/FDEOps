@@ -6383,10 +6383,10 @@ function agingRiskLines(eng) {
   const aging = riskAge.agingRisks(readClean(eng, 'risks.md'))
   if (!aging.length) return []
   const top = aging[0]
-  const who = top.owner ? ` [@${masking.mask(top.owner)}]` : ''
+  const who = top.owner ? ` [owner: ${masking.mask(top.owner)}]` : ' [owner not set]'
   return [
     `  aging: ${aging.length} open risk(s) ${riskAge.AGING_DAYS}+ days old - oldest ${top.ageDays}d${who}: ${clipLine(maskDisplay(top.text), 80)}`,
-    '    → escalate it to its owner or the sponsor, or retire it: fde log risk --retire "<text>" --reason "<why>"',
+    '    → escalate it to its owner (or the sponsor if none), or retire it: fde log risk --retire "<text>" --reason "<why>"',
   ]
 }
 

@@ -37,7 +37,7 @@ test('only dated open risks 14+ days old are aging, oldest first', () => {
     '- [2026-09-01] Retired long ago',
   ].join('\n')
   const r = agingRisks(md, { today: '2026-12-21' })
-  assert.deepEqual(r.map(x => [x.ageDays, x.owner]), [[50, 'Marco'], [31, '']])
+  assert.deepEqual(r.map(x => [x.ageDays, x.loggedBy, x.owner]), [[50, 'Marco', ''], [31, '', '']])
   assert.match(r[0].text, /Compliance review/)
 })
 
@@ -47,7 +47,8 @@ test('fde triage names the oldest aging risk and its owner', () => {
   fs.appendFileSync(risksFile(sb, 'agingco'), `\n- [${daysAgo(30)}] [@Marco] Risk committee review stalled\n- [${daysAgo(2)}] Fresh risk\n`)
   const t = run(sb, 'ws-a', ['triage'])
   assert.equal(t.status, 0, t.out)
-  assert.match(t.out, /aging: 1 open risk\(s\) 14\+ days old - oldest 30d \[@Marco\]: Risk committee review stalled/)
+  assert.match(t.out, /aging: 1 open risk\(s\) 14\+ days old - oldest 30d \[owner not set\]: Risk committee review stalled/)
+  assert.doesNotMatch(t.out, /owner: Marco/)
   assert.doesNotMatch(t.out, /Fresh risk.*aging/)
 })
 
@@ -88,4 +89,25 @@ test('fde status --all puts a next action due this week first', () => {
   const s = run(sb, 'ws-a', ['status', '--all'])
   assert.ok(s.out.indexOf(' zulu') < s.out.indexOf(' alpha'), s.out)
   assert.match(s.out, new RegExp(`next action due in 3d \\(${soon}\\)`))
+})
+
+test('owner comes from the register table, not from who logged the risk', () => {
+  const md = [
+    '| Risk | Status | Owner | Mitigation |',
+    '|------|--------|-------|------------|',
+    '| Vendor contract unsigned | open | Priya | chase legal |',
+    '',
+    '- [2026-11-01] [@casey] Vendor contract unsigned',
+  ].join('\n')
+  const r = agingRisks(md, { today: '2026-12-21' })
+  assert.equal(r[0].owner, 'Priya')
+  assert.equal(r[0].loggedBy, 'casey')
+})
+
+test('a backfilled older entry keeps the earliest date', () => {
+  const md = '- [2026-12-18] Data residency blocks US plan\n- [2026-11-10] Data residency blocks US plan\n'
+  const r = agingRisks(md, { today: '2026-12-21' })
+  assert.equal(r.length, 1)
+  assert.equal(r[0].date, '2026-11-10')
+  assert.equal(r[0].ageDays, 41)
 })
