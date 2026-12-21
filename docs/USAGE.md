@@ -200,7 +200,7 @@ npx fdeops dashboard                # optional local HTML view of the fieldbook
 | Connect Granola / Notion / a new MCP / what can you pull | Guided `mcp.json` + [mcp/recipes/](../mcp/recipes/); save/reload in host; test stage only |
 | Prep me for the sponsor meeting | `fde prep "…"` |
 | When did we agree to drop that? | `fde receipts …` |
-| Draft the sponsor update | `fde status` (+ judgment in chat) |
+| Draft the sponsor update | `fde status` (+ judgment in chat), then `fde lint` on the headline |
 | Log that the sponsor went quiet | `fde log contact "…" --signal amber` |
 | Wrap the session / share the thinking / before the PR | Session digest into `.fde/` (TL;DR, decisions & why) - not transcript sync |
 
@@ -222,6 +222,7 @@ fde prep "sponsor sync"           # walk-in brief from existing memory
 fde log decision "…"
 fde log contact "…" --signal amber
 fde receipts "descope"            # dated lines (ON RECORD)
+fde lint [draft.md]               # newest update headline: numbers sourced, max 25 words
 fde dashboard --all               # every client, sorted by trust
 fde status [--all]                # value ledger, then trust
 fde vault [--redacted] [--out D]  # derived Obsidian vault of the whole portfolio (disposable)

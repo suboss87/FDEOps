@@ -25,6 +25,10 @@ SUPPORT 3: What's next (the ask)
   → Evidence from decisions.md + risks.md
 ```
 
+**Agree the storyline before the evidence work.** Draft the governing thought and the three support headlines first, with `?` for numbers you do not have. Each one is a full sentence of at most 25 words that states the implication for the board, not a list of figures. The FDE confirms the storyline, and pre-wires it with the sponsor when the FDE judges it useful, before you assemble evidence. Changing a sentence is cheap now and expensive after the deck is built.
+
+**Grade the one number and every support figure** by source, as in `readout.md`: A confirmed by a second independent source or the acceptance owner, B measured and cited, C secondhand or a small sample, E an estimate with its basis. A board-level claim rests on A or B, or says plainly that it does not.
+
 **2. Four narrative lengths.** The same story, scaled for the context:
 
 | Length | When | Format |
@@ -88,6 +92,7 @@ The number should appear in the first 30 seconds and be the thing they repeat to
 ## Artifact
 
 **`delivery.md`** - append under `## Exec narrative - <date>`:
+- `**Governing thought:** <one sentence, at most 25 words, every number cited and graded>` (for bound work, `fde lint` checks it)
 - The four narrative lengths (30s, 2min, 10min, 60min)
 - The SCQA frame
 - The hard-question sheet
@@ -102,6 +107,7 @@ Dry-run the 2-minute version with the FDE. Confirm: the one number lands in the 
 ## Principles
 
 - Conclusion first, evidence second. The exec decides in the first 30 seconds.
+- Agree the storyline before the evidence work. Every headline number has a source and a grade.
 - Value in their units. Never present work; present outcomes.
 - One number per narrative. The room remembers one thing - make it the right thing.
 - Pre-wire every hostile question. Surprise in an exec meeting is a trust withdrawal.

@@ -32,6 +32,17 @@ A sponsor update separating promises, results and acceptance. Run this when the 
 
 **Qualify the evidence before drafting.** For each result, identify baseline source, measurement environment, observation window/sample, and the scope of acceptance.
 
+**Headline first, then the evidence.** Before you write the body, draft one headline of at most 25 words that tells the sponsor what the result means for their decision.
+
+**Grade every number the sponsor will repeat.** The grade describes the source, not the delivery state; promised → measured → accepted stays as it is.
+
+- **A** - measured where it counts and confirmed by a second independent source or by the named acceptance owner.
+- **B** - measured, with a cited source, not yet confirmed.
+- **C** - reported secondhand, a staging or small sample, or sources that disagree.
+- **E** - your estimate, with its basis written next to it.
+
+Write the grade with the citation, for example `12 min (B, delivery.md)`.
+
 **Always draft in SCQA.** One page maximum.
 
 Write the sponsor page in the sponsor's words.
@@ -54,6 +65,7 @@ Append the draft to `delivery.md` under `## Status - <date>` using the SCQA head
 
 ```markdown
 ## Status - YYYY-MM-DD
+**Headline:** <at most 25 words: what the result means for the sponsor's decision; every number cited and graded>
 **S:** ...
 **C:** ...
 **Q:** ...
@@ -65,14 +77,9 @@ Append the draft to `delivery.md` under `## Status - <date>` using the SCQA head
 **Hostile Qs:** 1) … 2) … 3) …
 ```
 
-## Checkpoint
-
-Before presenting a consequential draft, check whether its intended reader can identify what changed, what remains unproven, and the decision being requested without extra explanation. Use the draft alone for this check; repair the unclear passage rather than adding another summary. A simulated reader can flag confusion but cannot confirm stakeholder understanding or acceptance. Keep the existing FDE review/send boundary.
-
-Walk the FDE through the Complication and the Ask - confirm the framing matches what the sponsor can hear right now (check `stakeholders.md` signal first: a red-signal sponsor gets a different opening than a green one).
-
 ## Principles
 
+- The headline gives the meaning; the body proves it. Every headline number has a source and a grade.
 - SCQA every time. Situation → Complication → Ask → Answer.
 - No surprises: anything the sponsor would be angry to learn later goes in Complication.
 - Value from the ledger, not from ticket theater.
@@ -91,6 +98,6 @@ Walk the FDE through the Complication and the Ask - confirm the framing matches 
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/readout.md) for their detail.
 
-Read [the full method](references/readout.md) for: Worked example.
+Read [the full method](references/readout.md) for: Checkpoint; Worked example.
 
 Supporting references, included in this skill; load one only when the task needs it: [board-memo](references/board-memo.md), [business-case](references/business-case.md).

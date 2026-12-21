@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The FDE confirms the headline before the evidence work, and board memos agree the storyline the same way.
+- Numbers the sponsor will repeat carry a source grade: A (confirmed by a second source or the acceptance owner), B (measured and cited), C (secondhand, small sample or conflicting) or E (estimate with its basis). The grade sits beside promised, measured and accepted; it does not replace them.
+- New `fde lint [file]` checks the headline of the newest Status and Exec narrative blocks in `delivery.md`, or a draft file: every number needs a source or an estimate basis, and a headline has at most 25 words. Dates, weeks, quarters and years are not counted as claims. `<private>` text is removed before the check and output is masked. Local only; exit code 1 when a headline fails.
+
 ## 5.10.9 - 2026-12-18
 
 - The graph says when it read only part of a table. Graph output carries a `coverage` field (`rowLimit`, `cappedTables`, `complete`). A lookup that misses in a capped table says "No match in the rows checked" instead of NOT IN THE RECORD, and `--json --about` returns valid JSON on a miss. Text output and `--gaps` start with the limit. The MCP export and the fieldbook map show the same warning. Output for a complete read does not change.

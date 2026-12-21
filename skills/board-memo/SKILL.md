@@ -30,6 +30,10 @@ Technical FDEs lose renewals by presenting work instead of outcomes. The exec do
 
 **1. The Pyramid Principle.** One governing thought, supported by three arguments, each backed by evidence.
 
+**Agree the storyline before the evidence work.** Draft the governing thought and the three support headlines first, with `?` for numbers you do not have.
+
+**Grade the one number and every support figure** by source, as in `readout.md`: A confirmed by a second independent source or the acceptance owner, B measured and cited, C secondhand or a small sample, E an estimate with its basis.
+
 **2. Four narrative lengths.** The same story, scaled for the context (see the full method).
 
 Write all four.
@@ -54,6 +58,7 @@ The number should appear in the first 30 seconds and be the thing they repeat to
 ## Artifact
 
 **`delivery.md`** - append under `## Exec narrative - <date>`:
+- `**Governing thought:** <one sentence, at most 25 words, every number cited and graded>` (for bound work, `fde lint` checks it)
 - The four narrative lengths (30s, 2min, 10min, 60min)
 - The SCQA frame
 - The hard-question sheet
@@ -68,6 +73,7 @@ Dry-run the 2-minute version with the FDE. Confirm: the one number lands in the 
 ## Principles
 
 - Conclusion first, evidence second. The exec decides in the first 30 seconds.
+- Agree the storyline before the evidence work. Every headline number has a source and a grade.
 - Value in their units. Never present work; present outcomes.
 - One number per narrative. The room remembers one thing - make it the right thing.
 - Pre-wire every hostile question. Surprise in an exec meeting is a trust withdrawal.
@@ -85,4 +91,4 @@ Dry-run the 2-minute version with the FDE. Confirm: the one number lands in the 
 
 Sections shown as core steps here: Method (you do this work). Read [the full method](references/board-memo.md) for their detail.
 
-Supporting references, included in this skill; load one only when the task needs it: [business-case](references/business-case.md).
+Supporting references, included in this skill; load one only when the task needs it: [business-case](references/business-case.md), [readout](references/readout.md).
