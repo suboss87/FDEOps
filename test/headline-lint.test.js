@@ -71,3 +71,28 @@ test('fde lint reads delivery.md of the bound engagement', () => {
   assert.equal(none.status, 0, none.out)
   assert.match(none.out, /no headline/i)
 })
+
+test('a citation covers only the figures before it, not later ones', () => {
+  const doc = '## Status - 2026-12-18\n**Headline:** Saves 40 hours a month (estimate: 2 analysts x 20 hours) and cuts errors by 30%\n'
+  const issues = lintHeadlines(doc).headlines[0].issues.join(' ')
+  assert.match(issues, /"30%" has no source/)
+  assert.doesNotMatch(issues, /"40"/)
+  const one = '## Status - 2026-12-18\n**Headline:** Detection fell from 4 hours to 12 min (B, delivery.md)\n'
+  assert.deepEqual(lintHeadlines(one).headlines[0].issues, [])
+})
+
+test('amounts that look like years still need a source', () => {
+  for (const h of ['Saves $2000 a month', 'Saved 2025 hours this quarter']) {
+    const r = lintHeadlines(`## Status - 2026-12-18\n**Headline:** ${h}\n`)
+    assert.ok(r.fails > 0, h)
+  }
+  const year = lintHeadlines('## Status - 2026-12-18\n**Headline:** Live by Q3 2027 and on plan since 2026\n')
+  assert.deepEqual(year.headlines[0].issues, [])
+})
+
+test('written dates are not measurements', () => {
+  for (const d of ['18 December 2026', 'December 18, 2026', '2026/12/18', '12/18/2026', 'Dec 18']) {
+    const r = lintHeadlines(`## Status - 2026-12-18\n**Headline:** The pilot went live on ${d} for the finance team\n`)
+    assert.deepEqual(r.headlines[0].issues, [], d)
+  }
+})
