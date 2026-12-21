@@ -24,6 +24,7 @@
  *   fde ingest …            stage → propose → apply pull sink (.inbox/; never auto-writes .fde/)
  *   fde owner [set …]       who keeps this engagement record
  *   fde receipts <term>     "what did we agree?" - search memory with dates
+ *   fde lint [file]         check readout/exec headlines: sources on numbers, <=25 words
  *   fde capture             session-end snapshot → context.md (hooks use this)
  *   fde preserve            pre-compaction context snapshot (hook-internal; hooks use this)
  *   fde status [--all]      value ledger first, then trust (pass --all for portfolio)
@@ -4394,6 +4395,35 @@ function cmdIngest(args) {
   console.log('(does not write .fde/ - confirm via propose → apply)')
 }
 
+function cmdLint(args) {
+  const { lintHeadlines, MAX_WORDS } = require('./lib/headline-lint')
+  const file = args.find(a => !a.startsWith('-'))
+  let doc, where
+  if (file) {
+    if (!fs.existsSync(file)) { console.error(`no such file: ${file}`); process.exit(2) }
+    doc = stripPrivate(fs.readFileSync(file, 'utf8'))
+    where = path.basename(file)
+  } else {
+    const eng = resolveEngagement()
+    if (!eng) { console.error('no engagement - bind a client first, or pass a draft file: fde lint <file>'); process.exit(2) }
+    doc = readClean(eng, 'delivery.md')
+    where = 'delivery.md'
+    console.log(`FDE LINT - ${engagementSlugFromPath(eng)}`)
+  }
+  const { headlines, fails } = lintHeadlines(doc)
+  if (!headlines.length) {
+    console.log(`no headline found in the newest Status or Exec narrative block of ${where}. Add a **Headline:** or **Governing thought:** line.`)
+    return
+  }
+  for (const h of headlines) {
+    console.log(`${h.issues.length ? 'FAIL' : 'PASS'}  ${where}:${h.line}  ${masking.mask(h.section)} · ${h.label}`)
+    console.log(`      ${masking.mask(context.clipMaskedUtf8(h.text, 240))}`)
+    for (const i of h.issues) console.log(`      - ${masking.mask(i)}`)
+  }
+  console.log(`${headlines.length} headline(s) · ${fails} issue(s) · max ${MAX_WORDS} words; the agent still judges whether each headline gives the meaning, not the numbers`)
+  if (fails) process.exitCode = 1
+}
+
 function cmdReceipts(args) {
   const term = args.join(' ').trim()
   if (!term) { console.error('usage: fde receipts <search term>'); process.exit(2) }
@@ -7377,6 +7407,7 @@ function printUsage() {
   fde recall <topic>       bounded, redacted source excerpts (--max-bytes 4096..65536)
   fde receipts <term>      source-backed records versus claims
   fde defend              sponsor readout: accepted assertions, claims, sources, gaps
+  fde lint [file]          headline check for the newest Status / Exec narrative in delivery.md (or a draft file): every number sourced, max 25 words
   fde handoff [--out file] portable redacted packet; stdout by default, new file only
   fde status [--all|--current] value ledger, then trust (scope follows setup)
   fde dashboard [--all|--current] [--open] [--out <path>] fieldbook (scope follows setup)
@@ -7438,6 +7469,7 @@ switch (cmd) {
   case 'garden': cmdGarden(args); break
   case 'owner': cmdOwner(args); break
   case 'receipts': cmdReceipts(args); break
+  case 'lint': cmdLint(args); break
   case 'handoff': cmdHandoff(args); break
   case 'defend': cmdHandoff(args, 'Sponsor readout'); break
   case 'capture': cmdCapture(); break

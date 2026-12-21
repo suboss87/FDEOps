@@ -12,6 +12,16 @@
 
 **Qualify the evidence before drafting.** For each result, identify baseline source, measurement environment, observation window/sample, and the scope of acceptance. Report an informal baseline as reported and a staging sample as staging; neither establishes realized savings. “Looks good” without what was accepted is not outcome acceptance. Attribute an engineer's note as such; do not turn it into a direct customer receipt. If evidence conflicts, include the conflict and the next verification action rather than choosing the flattering version.
 
+**Headline first, then the evidence.** Before you write the body, draft one headline of at most 25 words that tells the sponsor what the result means for their decision. A list of measurements is not a headline: "Detection is 12 minutes" reports; "Failures now reach the right person before customers notice, but a one-name rota puts that at risk" tells the sponsor what to think and do. Write `?` for any number you do not have yet. Show the headline to the FDE and gather evidence after the FDE confirms the direction. If the evidence then disagrees, change the headline, never the evidence.
+
+**Grade every number the sponsor will repeat.** The grade describes the source, not the delivery state; promised → measured → accepted stays as it is.
+- **A** - measured where it counts and confirmed by a second independent source or by the named acceptance owner.
+- **B** - measured, with a cited source, not yet confirmed.
+- **C** - reported secondhand, a staging or small sample, or sources that disagree.
+- **E** - your estimate, with its basis written next to it.
+
+Write the grade with the citation, for example `12 min (B, delivery.md)`. A headline that rests on a C or E number says so in plain words. For bound work, run `fde lint` on the draft: it fails a headline over 25 words or a headline number with no source. It cannot judge meaning; you still check that the headline gives the implication.
+
 **Always draft in SCQA.** One page maximum. No other shape.
 
 | Block | What to write | Source |
@@ -40,6 +50,7 @@ Append the draft to `delivery.md` under `## Status - <date>` using the SCQA head
 
 ```markdown
 ## Status - YYYY-MM-DD
+**Headline:** <at most 25 words: what the result means for the sponsor's decision; every number cited and graded>
 **S:** ...
 **C:** ...
 **Q:** ...
@@ -61,6 +72,8 @@ Walk the FDE through the Complication and the Ask - confirm the framing matches 
 
 Acme, week 3, Priya's Friday update.
 
+**Headline:** Failures now reach the on-call engineer within minutes, but a one-name rota still puts that at risk (B, delivery.md).
+
 **S:** failure routing is live; detection is 12 min against the 4h baseline in `success.md`. **C** leads with the bad news, not the win: the second incident was acked 40 minutes late because the rota has one name on it, and that name was on leave. **Q:** one ask - a second name on the rota by Wednesday. **A:** three bullets, top of the Now lane.
 
 Value ledger line: `promised 4h → 15min / measured 12min over 2 incidents / accepted by - (Marco confirmed operationally, finance not yet)` → written as `claimed, unaccepted`, which is what makes the Ask honest rather than a victory lap.
@@ -69,6 +82,7 @@ Hostile Q prep, from memory not imagination: "why did we pay for alerting we alr
 
 ## Principles
 
+- The headline gives the meaning; the body proves it. Every headline number has a source and a grade.
 - SCQA every time. Situation → Complication → Ask → Answer.
 - No surprises: anything the sponsor would be angry to learn later goes in Complication.
 - Value from the ledger, not from ticket theater.

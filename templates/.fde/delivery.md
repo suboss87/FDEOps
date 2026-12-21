@@ -24,6 +24,6 @@
 
 ## Status updates
 
-<!-- Append ## Status - YYYY-MM-DD drafts from @fde status (SCQA). -->
+<!-- Append ## Status - YYYY-MM-DD drafts from @fde status (Headline, then SCQA). -->
 
 ## Running value
