@@ -30,6 +30,8 @@ Apply [task context](references/task-context.md).
 
 Use the available evidence to compare customer impact, safety or security incidents, contractual deadlines, blocked work and agreed commitments. A trust signal is a prompt to examine its source, not a fixed countdown or an automatic priority over an incident. A delayed reply does not establish lost trust.
 
+`fde status --all` ranks clients inside each trust band: an overdue next action first, then a next action due within 7 days, then open risks that stayed open 14 or more days, then high open risks. The rank is a prompt to look, not a decision. An open risk 14 or more days old is an escalation candidate: take it to its owner or the sponsor, or retire it with a reason. Do not leave it open without a new date or owner.
+
 Keep portfolio summaries brief and authorised. Inspect deeper context only for the customer being worked on, through a sanitized `fde resume` packet and targeted `fde recall`. If there is not enough capacity for the competing commitments, name the conflict and the decision-maker who can change priorities. Do not silently deprioritise another customer.
 
 ## Leave the current engagement recoverable
@@ -48,11 +50,11 @@ Follow the record's confirmation and CLI write rules. An unconfirmed checkpoint 
 
 Changing the binding does not erase earlier conversation context. Use a fresh agent session when the customer's isolation policy requires it or prior sensitive context should not remain available. Do not claim that closing tabs removes information already supplied to a model.
 
-## Communicate within the agreed boundaries
+## Communicate within the agreed boundaries (core steps)
 
-Use each customer's agreed audience, channel and cadence. Prepare an update when a commitment changes or a material risk needs a decision; send it only within existing communication authority. Explain the effect on that customer's work without disclosing another customer's identity, incident or confidential priorities.
+Use each customer's agreed audience, channel and cadence.
 
-Reusing a field lesson across customers requires permission as well as removal of identifying and confidential information. Masking alone does not authorise reuse.
+Reusing a field lesson across customers requires permission as well as removal of identifying and confidential information.
 
 ## Principles
 
@@ -72,7 +74,7 @@ Reusing a field lesson across customers requires permission as well as removal o
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/switch-clients.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Communicate within the agreed boundaries. Read [the full method](references/switch-clients.md) for their detail.
 
 Read [the full method](references/switch-clients.md) for: Worked example; Completion.
 

@@ -207,7 +207,8 @@ npx fdeops dashboard                # optional local HTML view of the fieldbook
 **Full command list** (power users / scripts):
 
 ```bash
-fde triage                        # short status (also injected by session hooks)
+fde triage                        # short status (also injected by session hooks); flags open risks 14+ days old
+fde status --all                  # portfolio, ranked: overdue or near next action, then aging and high risks
 fde debrief notes.md              # if notes already use decision: / risk: / … prefixes
 fde debrief --smart notes.md      # agent reconciles the proposal; review once; confirm → --apply
 fde ingest stage [--source NAME] [--title TEXT] [file|-]  # raw pull → .inbox/
