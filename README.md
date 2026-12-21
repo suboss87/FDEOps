@@ -9,7 +9,7 @@
 ![Focus: Forward deployed engineering](https://img.shields.io/badge/focus-forward%20deployed%20engineering-0f766e?style=flat-square)
 [![ChatGPT plugin](https://img.shields.io/badge/ChatGPT-plugin%20directory-10a37f?style=flat-square)](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d)
 
-<a href="https://github.com/suboss87/fdeops/blob/Main/media/fdeops-film.mp4"><img src="media/fdeops-film.jpg" width="100%" alt="Play the FDEOps film: one fictional forward deployed engineering engagement at a bank, from kickoff to handoff"></a>
+<a href="https://www.fdeops.io/fdeops-film.mp4"><img src="media/fdeops-film.jpg" width="100%" alt="Play the FDEOps film: one fictional forward deployed engineering engagement at a bank, from kickoff to handoff"></a>
 
 <a name="why-use-it"></a>
 
