@@ -54,7 +54,7 @@ What matters is speed and honesty:
 
 ## Artifact
 
-**`trust-profile.md`** - updated sections:
+**Proposed trust-profile sections** (return the text; the FDE saves it to `trust-profile.md`):
 ```markdown
 ## Access and working agreement
 Current: <permitted task, system/environment and limits>

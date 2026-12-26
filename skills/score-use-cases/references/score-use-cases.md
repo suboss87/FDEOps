@@ -20,7 +20,7 @@ Take the top candidate to your own account owner before you propose it to the cu
 
 Before ranking work for the proposed step, identify hard feasibility, access, data-permission and policy constraints. Keep blocked or unverified candidates visible with the affected step, owner or authority gap, and evidence needed to reconsider. A high score cannot make dependent work eligible. An authorized design or evidence check may proceed while implementation is blocked; a sponsor's preference does not grant missing API or data permission.
 
-**1b. Check the go gate before scoring.** A candidate must have a named person who feels the pain today, a first result inside 60 to 90 days, a metric with a baseline or an owner who can measure one, data that is reachable now or after a named grant, and a customer owner who will accept and operate it. A candidate that fails one is listed as blocked with the owner who can clear it; it is not ranked:
+**1b. Check the go gate before scoring.** A candidate must have a named person who feels the pain today, a first result inside 60 to 90 days, a metric with a baseline or an owner who can measure one, data that is reachable now or after a named grant, and a customer owner who will accept and operate it. A candidate that fails one is listed as blocked with the owner who can clear it; it is not ranked. A condition the notes do not answer is `unknown`, not failed: rank the candidate provisionally and name who can answer it:
 
 | Condition | Pass |
 |-----------|------|
@@ -40,7 +40,7 @@ Before ranking work for the proposed step, identify hard feasibility, access, da
 | **Data readiness** | Data doesn't exist or is deeply unclean | Data exists but needs work; volume uncertain | Available, clean, sufficient volume today |
 | **Stakeholder alignment** | No sponsor; political resistance | One sponsor but competing priorities | Active sponsor with budget and decision authority |
 
-**3. Compare the ratings.** Sort by business value first, then urgency, then feasibility, and state in one line why each candidate sits above the next. Do not multiply or divide the ratings: they are ranks, and a one-point change in feasibility could then outweigh a two-point gap in value. Rate data readiness 5 when the work needs no new data.
+**3. Compare the ratings.** Sort by business value first, then urgency, then feasibility, and state in one line why each candidate sits above the next. A candidate rated 1 or `unknown` on data readiness or stakeholder alignment cannot take first place until its named owner clears that point; show the order with and without it. Do not multiply or divide the ratings: they are ranks, and a one-point change in feasibility could then outweigh a two-point gap in value. Rate data readiness 5 when the work needs no new data.
 
 **4. Rank and present.** Compare eligible candidates; show up to three useful options and list blocked work separately. If an uncertain input could reverse the order, show the plausible alternative rankings and the smallest permitted check that distinguishes them, with its owner or an explicit ownership gap. Do not hide uncertainty in a precise-looking score or delay independent authorized work while waiting. The following scores illustrate a recommendation, not a commitment:
 

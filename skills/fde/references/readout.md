@@ -20,7 +20,7 @@
 - **C** - reported secondhand, a staging or small sample, or sources that disagree.
 - **E** - your estimate, with its basis written next to it.
 
-Write the grade with the citation, for example `12 min (B, delivery.md)`. A headline that rests on a C or E number says so in plain words. For bound work, run `fde lint` on the draft: it fails a headline over 25 words or a headline number with no source. It cannot judge meaning; you still check that the headline gives the implication.
+In the record, write the grade with the citation, for example `12 min (B, delivery.md)`. On the page you send, name the same source in the sponsor's words: `12 min (B, weekly metrics)`. A headline that rests on a C or E number says so in plain words. For bound work, run `fde lint` on the record copy: it fails a headline over 25 words or a headline number with no source. It cannot judge meaning; you still check that the headline gives the implication.
 
 **Always draft in SCQA.** One page maximum. No other shape.
 

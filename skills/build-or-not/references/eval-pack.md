@@ -23,6 +23,8 @@ Use [task context](task-context.md). Supplied permitted context and an evaluatio
 
    X is a percent (90%), a fraction (18/20 or 0.9) or a count (18). `fde log phase ship` and `close` read only these two lines: they pass when critical fails is 0 and passed/total meets X. A missing or different line refuses the move; other text in the receipt can add a blocker but never passes one.
 
+   When the agreed pass rule is not a count (a mean score, a missed-action rate), Golden counts the cases that meet the agreed per-case bar. Write each other agreed measure and its limit on its own line; if one misses its limit, the verdict is NO-SHIP.
+
    Prefer `fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]` to writing the receipt by hand: it appends a dated run block in this format, refuses SHIP when the numbers fail the bar or critical fails are above 0, refuses a bare whole-number threshold (write 90% or 18/20) and a zero threshold, which is not a bar, numbers same-day runs in the heading so a same-day rerun counts as the newer run, and `fde log --undo` removes it.
 
    Give each run its own heading with the run date. The latest dated run decides. Write only `SHIP` or `NO-SHIP`; a conditional verdict, a missing line, a future date or a conflicting record refuses the release. State `AI in scope: yes` or `AI in scope: no` in `success.md`, never both. If the gate refuses, read the line it names and correct that entry.
