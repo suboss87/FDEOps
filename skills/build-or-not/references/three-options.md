@@ -1,6 +1,6 @@
 # three-options - Generate options
 
-**Context:** apply [task context and evidence](task-context.md) before using the named records below.
+**Context:** apply [task context and evidence](task-context.md) before you use the records this method names.
 
 **Enter when:** a significant technical or strategic decision needs to be made, the FDE is asked "what should we do?", the team is stuck between approaches, or a fork in the engagement requires the sponsor's input.
 

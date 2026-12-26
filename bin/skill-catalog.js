@@ -46,7 +46,7 @@ module.exports = [
     "group": "Discover",
     "invocation": "human",
     "result": "A workflow diagnosis with baseline and evidence gaps.",
-    "description": "Find the real problem behind the customer's request. Use when the brief feels wrong or unclear, the asked-for solution may miss the problem, or a change exposed an unmapped workflow, shadow process or unready data. Use before choosing a solution.",
+    "description": "Find the real problem behind the customer's request. Use when the first brief check leaves the cause unclear, the asked-for solution may miss the problem, or a change exposed an unmapped workflow, shadow process or unready data. Use before choosing a solution.",
     "inputMode": "context"
   },
   {
@@ -64,7 +64,7 @@ module.exports = [
     "group": "Discover",
     "invocation": "human",
     "result": "A ranked use-case shortlist with evidence and trade-offs.",
-    "description": "Rank competing use cases by value, feasibility and evidence. Use when the customer says \"we want to do everything\", several problems compete for one team, or you must recommend which problem to solve first.",
+    "description": "Rank competing use cases by value, feasibility and evidence. Use when the customer says \"we want to do everything\", someone asks what to do after an accepted result, or nobody has chosen which problem the engagement will solve. Not for ordering work already agreed (prioritize).",
     "inputMode": "context"
   },
   {
@@ -73,7 +73,7 @@ module.exports = [
     "group": "Discover",
     "invocation": "human",
     "result": "A build, delay, redirect or backlog verdict for one AI idea.",
-    "description": "Desk-check whether one workflow is worth an AI agent. Use when someone asks \"can we put an agent on this?\", a POC request names AI before the problem, or you suspect plain code or one model call would do.",
+    "description": "Desk-check whether one workflow is worth an AI agent. Use when someone asks \"can we put an agent on this?\", a POC request names AI before the problem, or you suspect plain code or one model call would do. Not for build-versus-buy or other approach choices (options).",
     "inputMode": "context"
   },
   {
@@ -82,7 +82,7 @@ module.exports = [
     "group": "Discover",
     "invocation": "human",
     "result": "A bounded experiment with evidence and a decision.",
-    "description": "Run a bounded proof of concept that answers one killer question. Use when a direction needs validating before real build time, someone asks for a spike or prototype, or you must pick between use cases. Not a full rollout.",
+    "description": "Run a bounded proof of concept that answers one killer question. Use when a direction needs validating before real build time, or someone asks for a spike or prototype. Not a full rollout.",
     "inputMode": "context"
   },
   {
@@ -127,7 +127,7 @@ module.exports = [
     "group": "Plan",
     "invocation": "human",
     "result": "Three immediate priorities and explicit deferrals.",
-    "description": "Pick at most three priorities now and defer the rest. Use when twenty things are \"urgent\", the roadmap has more items than weeks, or competing teams want different things first.",
+    "description": "Pick at most three priorities now and defer the rest. Use when agreed or requested work exceeds capacity, twenty things are \"urgent\", the roadmap has more items than weeks, or competing teams want different things first.",
     "inputMode": "context"
   },
   {
@@ -136,7 +136,7 @@ module.exports = [
     "group": "Plan",
     "invocation": "human",
     "result": "A critique of weak claims, failure modes and corrective actions.",
-    "description": "Stress-test a plan, brief or claim before a high-stakes moment. Use when you say \"red-team this\", \"poke holes\" or \"what am I missing\", or before a sponsor meeting, handoff or go-live.",
+    "description": "Stress-test a plan, brief or claim before a high-stakes moment. Use when you say \"red-team this\", \"poke holes\" or \"what am I missing\", or before a sponsor meeting, handoff or go-live. Not for adversarial tests of an AI system (evaluate) or the impact of a code change (what-breaks).",
     "inputMode": "context"
   },
   {
@@ -172,7 +172,7 @@ module.exports = [
     "group": "Build and verify",
     "invocation": "human",
     "result": "Actionable findings tied to the intended outcome.",
-    "description": "Review a diff against what was agreed and its operational risk. Use when a pull request needs review, you ask \"is it safe?\" or \"does it match what we agreed?\", or the diff grew beyond its scope.",
+    "description": "Review a diff against what was agreed and its operational risk. Use when a diff or pull request needs a verdict from reading the code, you ask \"is it safe?\" or \"does it match what we agreed?\", or the diff grew beyond its scope.",
     "inputMode": "context"
   },
   {
@@ -199,7 +199,7 @@ module.exports = [
     "group": "Build and verify",
     "invocation": "agent",
     "result": "A blast-radius assessment and mitigation plan.",
-    "description": "Map the blast radius of a change before you touch it. Use when you ask \"what could go wrong?\", the change touches shared infrastructure such as auth, database or messaging, or the module is unfamiliar or high-churn.",
+    "description": "Map the blast radius of a change before you touch it. Use when you ask what a code, data or infrastructure change could break, the change touches shared infrastructure such as auth, database or messaging, or the module is unfamiliar or high-churn.",
     "inputMode": "context"
   },
   {
@@ -226,7 +226,7 @@ module.exports = [
     "group": "Report",
     "invocation": "human",
     "result": "A sponsor update separating promises, results and acceptance.",
-    "description": "Write a sponsor update that separates promised, measured and accepted. Use when the weekly update is due, an exec asks \"where are we?\", or you need to send the sponsor something.",
+    "description": "Write a sponsor update that separates promised, measured and accepted. Use when the weekly update is due, the sponsor asks \"where are we?\", or you need to send the sponsor something.",
     "inputMode": "context"
   },
   {
@@ -253,7 +253,7 @@ module.exports = [
     "group": "Report",
     "invocation": "human",
     "result": "An executive memo separating evidence, risk and decisions.",
-    "description": "Brief the board or executives on outcomes, risks and investment decisions. Use when the sponsor's boss needs a summary, a board update mentions the engagement, or you must justify continued investment.",
+    "description": "Brief the board or executives on outcomes, risks and investment decisions. Use when the reader sits above the sponsor, such as the sponsor's boss, a steering committee or the board. Not for the weekly update (readout) or a funding case (business-case).",
     "inputMode": "context"
   },
   {
@@ -289,7 +289,7 @@ module.exports = [
     "group": "Operate",
     "invocation": "human",
     "result": "An operating runbook with recovery steps and ownership.",
-    "description": "Write an operating runbook from the delivered system and verified procedures. Use when the engagement is ending, the customer team must operate without you, or a successor needs to diagnose and recover the system.",
+    "description": "Write an operating runbook from the delivered system and verified procedures. Use when operators need written steps to run, diagnose or restart a system, or a successor needs to diagnose and recover the system.",
     "inputMode": "context"
   },
   {
@@ -307,7 +307,7 @@ module.exports = [
     "group": "Operate",
     "invocation": "human",
     "result": "A reusable field lesson with evidence and privacy boundaries.",
-    "description": "Turn a field lesson into a reusable pattern without customer details. Use when a technique worked and will apply again, you do the same thing on a second engagement, or closing surfaced a pattern worth keeping. Separate a hypothesis from a validated pattern.",
+    "description": "Turn a field lesson into a reusable pattern without customer details. Use when a technique worked and will apply again, you do the same thing on a second engagement, or closing surfaced a pattern worth keeping. Separate a hypothesis from a validated pattern. Not for user feedback or review comments.",
     "inputMode": "context"
   },
   {

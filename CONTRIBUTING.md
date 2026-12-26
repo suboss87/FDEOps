@@ -61,7 +61,7 @@ The maintainer reviews and squash-merges releases. Do not add automatic AI-tool 
 
 ## Releasing (maintainer)
 
-The release workflow publishes to npm when a version tag is pushed, or when manually dispatched. Publishing is a separate maintainer action after review and passing checks.
+The release workflow publishes to npm when a version tag is pushed, or when manually dispatched. Publishing is a separate maintainer action after review and passing checks. When you change the version, also change the pinned `npx --yes fdeops@<version>` command in `skills/fde/SKILL.md` and `skills/fde/references/task-context.md`, then run `npm run generate:skills`; `node bin/check.js` refuses a stale pin.
 
 1. Update `package.json`, `plugin.json`, `.claude-plugin/plugin.json`, `mcp/fdeops-ingest/package.json` and `mcp/fdeops-graph/package.json` together, with `CHANGELOG.md`.
 2. Run `npm run check` and review the release diff.

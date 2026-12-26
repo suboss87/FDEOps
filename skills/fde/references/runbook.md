@@ -42,7 +42,8 @@ Signal: <existing alert or check>
 Meaning: <known interpretation>
 Response: <authorized action and when to escalate>
 
-For an AI path, add a short operating loop: who checks a sample of live outputs and how often; what normal output looks like, so drift is visible; which signal restores full human review; how to switch the AI path off with the supported fallback; and that each production failure becomes a regression case before its fix ships: add its input and the expected result to the case set that runs at every release. Mark any part of the loop that nobody owns as an open readiness gap.
+## AI operating loop (only for an AI path)
+Review / cost / change / failure / limits: <rule, cadence and owner for each>
 
 ## Open readiness gaps
 Missing evidence, owner to confirm, and proposed next check.
@@ -50,7 +51,15 @@ Missing evidence, owner to confirm, and proposed next check.
 
 Do not pad the document with an arbitrary number of failures, contacts or commands. A stated retry problem without a known cause should remain an investigation item, not become a fabricated repair procedure. A suggested owner is not an accepted operating responsibility.
 
-For AI components, include relevant model and configuration versions, evaluation checks, failure limits and the supported way to pause actions. Do not assume retraining or autonomous operation is required.
+## Operate an AI path
+
+Write these five rules into the guide, each with an owner; a rule that nobody owns is an open readiness gap:
+
+- **Review:** name who reads every flagged, overridden or escalated case plus a random sample, and how often. The flags alone miss errors that nobody noticed. Describe normal output so drift is visible.
+- **Cost:** record cost per correct case and the value that triggers a review. Count all model spend, failed runs included, and divide it by the cases that met the acceptance check.
+- **Change:** run the release case set (golden cases plus every past failure) before any model, prompt, tool or source change goes live, including the provider's changes. Record the pinned model version, its retirement date or `unknown`, and who watches for the notice.
+- **Failure:** add each production failure, with its expected result, to the release case set before its fix ships. First trace it to its data, retrieval, prompt, tool or model step.
+- **Limits:** name the signal that restores full human review, and the signal that switches the AI path off and starts the supported fallback.
 
 ## Verify when requested
 

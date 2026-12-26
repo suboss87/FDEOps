@@ -4,8 +4,6 @@
 
 **Read first:** `reality.md`, `success.md`, `stakeholders.md`, `context.md`. Load `business-case.md` if individual initiative cases exist.
 
-Every enterprise engagement generates more work than any timeline can hold. Triage is the discipline of saying "not now" to real work with real sponsors - and making it stick. Without it, the FDE drowns in parallel efforts and ships nothing well.
-
 ## Method (you do this work)
 
 **1. Collect the full list.** From the customer's roadmap, from discovery, from stakeholder requests, from `decisions.md` scope receipts. No filtering yet - everything goes on the board:
@@ -29,9 +27,9 @@ Notice: every stakeholder's initiative is P0 or P1. That's the problem this skil
 | **Dependency** | How many other initiatives are blocked waiting for this? | 0 (standalone) → 5 (critical path for 3+ others) |
 | **Cost of delay** | What happens each week this doesn't ship? | 1 (nothing) → 5 (measurable loss or regulatory exposure) |
 
-**Triage score = Impact + Dependency + Cost of delay** (simple sum, 2-15 range).
+**Triage score = Impact + Dependency + Cost of delay** (simple sum, 2-15 range). The score starts the discussion; capacity, permissions and dependencies decide the lane.
 
-**3. Sort into three lanes:**
+**3. Sort into three lanes:** Now (11-15, at most three), Next (7-10, at most five) and Later (2-6); an item with cost of delay 5 is a Now candidate at any score.
 
 | Lane | Score | Action |
 |------|-------|--------|

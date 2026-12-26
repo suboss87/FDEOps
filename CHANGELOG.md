@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The FDE confirms the headline before the evidence work, and board memos agree the storyline the same way.
+- Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The headline comes back with the draft, and board memos agree the storyline with the sponsor before anyone more senior sees them.
 - Numbers the sponsor will repeat carry a source grade: A (confirmed by a second source or the acceptance owner), B (measured and cited), C (secondhand, small sample or conflicting) or E (estimate with its basis). The grade sits beside promised, measured and accepted; it does not replace them.
 - New `fde lint [file]` checks the headline of the newest Status and Exec narrative blocks in `delivery.md`, or a draft file: every number needs a source or an estimate basis, and a headline has at most 25 words. Dates, weeks, quarters and years are not counted as claims. `<private>` text is removed before the check and output is masked. Local only; exit code 1 when a headline fails.
 - `fde triage` flags open risks that stayed open 14 or more days. It names the oldest one and its owner from the risk table (or "owner not set"; the `[@handle]` on a logged line is who wrote it, not the owner), and says to escalate it or retire it with a reason. Only dated risk lines count; undated table rows have no known age. `<private>` risks never show.
@@ -20,6 +20,15 @@
 - `fde handoff` lists decision rights, people and the latest drill lines. Open risks show their owner and opening date in `handoff` and `resume`.
 - With a high risk open, the "do first" line names that risk. The handoff marks a person who left the work.
 - A risk that starts with `HIGH:` counts as high. `receipts` and `recall` skip the copies that the pre-compaction snapshot keeps in `context.md`.
+- Skills no longer download the CLI without asking. They use an installed `fde` first; otherwise the agent shows the exact pinned command, `npx --yes fdeops@<version>`, and asks once per session. If you decline, it continues with drafts. The checks refuse an unpinned command or a stale version.
+- Task skills show their gates, artifact shapes and checkpoints whole. Generation stops if a required section does not fit, and a test catches text that points to a step or table the file does not hold.
+- `runbook` has five rules to operate an AI path after go-live: review sample, cost per correct case, change, failure and limits, each with an owner.
+- `earn-trust` opens every required customer review in the first week, with one written package and a dated open list. `build` gives each AI action a limit, an undo status and an approver.
+- `who-decides` maps your own company too: no roadmap date, price or exception without its approver. `ship` confirms that something counts use before a release that changes how people work. `score-use-cases` answers "what next?" from the record after a result is accepted.
+- `score-use-cases` compares ratings in order (value, urgency, feasibility) and no longer computes one score.
+- `handoff` has one close gate, which includes one real change that a customer engineer makes alone while you watch.
+- Skills read a bound engagement through `fde resume` and `fde recall`, not from raw record files.
+- Industry overlays: only the contracting officer changes a government contract; CVV, PIN and full track data are never stored after authorisation; the privacy officer confirms de-identification.
 
 ## 5.10.9 - 2026-12-18
 

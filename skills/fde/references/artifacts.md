@@ -4,8 +4,6 @@
 
 **Read first:** the `.fde/` memory files that contain the source data for the artifact. Every document generated here is built from the engagement record - never from memory, never invented.
 
-FDEs produce code. They also produce documents. The sponsor's boss doesn't read PRs - they read decks. The compliance team doesn't read commits - they read evidence packs. The board doesn't read sprint retrospectives - they read executive summaries. This overlay converts `.fde/` memory into professional client-facing artifacts.
-
 ## The rule: source from memory, never fabricate
 
 Every claim in a generated document must trace to a `.fde/` artifact:
@@ -59,10 +57,7 @@ The FDE generates the content structured for slides. The client's design team (o
 ## Decision rights (RACI)
 | Decision type | Responsible | Accountable | Consulted | Informed |
 |--------------|------------|-------------|-----------|----------|
-| Architecture choices | FDE | Tech lead | Security, Ops | Sponsor |
-| Scope changes | Product owner | Sponsor | FDE, Tech lead | Team |
-| Production deploys | FDE + Ops | Tech lead | Security | Sponsor |
-| Budget/timeline changes | Sponsor | Exec sponsor | FDE, Finance | Team |
+| [decision] | [name or unknown] | [name, with source, or unknown] | [names] | [names] |
 
 ## Escalation path
 Level 1: [named person] - operational decisions, <2 day impact
@@ -118,7 +113,7 @@ Date: [date] | Assessor: [FDE name] | Classification: [confidentiality]
 
 ```markdown
 # ADR-[number]: [Decision title]
-Date: [date] | Status: Accepted | Deciders: [names]
+Date: [date] | Status: Proposed, or Accepted by [name, date, source] | Deciders: [names]
 
 ## Context
 [From reality.md - the problem or requirement driving this decision]
@@ -188,7 +183,7 @@ Period: [date range] | Prepared for: [sponsor name]
 ## ROI calculation
 Investment: [total cost]
 Return: [total quantified value]
-ROI: [return / investment] - payback period: [months]
+ROI: [(cash return - investment) / investment, or not established] - payback period: [months]; show released capacity separately
 
 ## Qualitative outcomes
 [From delivery.md: capabilities built, risks reduced, team upskilled]
@@ -259,7 +254,7 @@ Rules for diagrams:
 
 ## Generation rules
 
-1. **Always cite the source file.** Every section header should note which `.fde/` file it draws from.
+1. **Trace every claim.** Keep the record file names in the FDE's notes; the client copy cites the meeting, document or measurement.
 2. **Dates and numbers from the record.** Never round, estimate, or approximate without flagging it: "[estimated]".
 3. **Classification.** Mark documents with their sensitivity: Internal, Confidential, Restricted. Default to Confidential for client-facing artifacts.
 4. **Version control.** Generated artifacts go to `.fde/artifacts/` with date-stamped filenames. Previous versions stay - don't overwrite.

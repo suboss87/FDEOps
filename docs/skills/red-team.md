@@ -1,6 +1,6 @@
 # red-team
 
-Attacks your plan or position the way a skeptical senior would, one challenge at a time, before the meeting does.
+Attacks your plan or position the way a skeptical senior would, with the top three challenges ranked, before the meeting does.
 
 ## Reach for it when
 

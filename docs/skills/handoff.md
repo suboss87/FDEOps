@@ -19,7 +19,7 @@ I roll off Acme in two weeks. Draft the handoff for Platform: what they run, wha
 
 - A draft that leads with what is transferred, what the receiving team has shown it can do, what is untested, and the next action with its owner.
 - Claims labelled on record, proposed or customer accepted.
-- For a close: a retrospective, a value and receipts gate, a staged exit (run alongside, shadow, exit) and an exit access table.
+- For a close: a retrospective, a close gate (value, operation, one real change made alone by a customer engineer, evidence and access), a staged exit (run alongside, shadow, exit) and an exit access table.
 
 In a bound engagement these land in `handoff.md`, `patterns.md` and a dated retrospective.
 

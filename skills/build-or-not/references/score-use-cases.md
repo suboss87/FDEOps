@@ -1,6 +1,6 @@
 # score-use-cases - Score use cases
 
-**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, or the FDE needs to recommend which problem to solve first.
+**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, someone asks what to do after an accepted result, or the FDE needs to recommend which problem to solve first.
 
 **Read first:** `reality.md`, `brief.md`, `terrain.md`, `context.md`. If `business-case.md` or `prototype-log.md` exist from poc, load those - they carry forward.
 
@@ -10,9 +10,17 @@ The most dangerous moment in a multi-use-case engagement is when the technically
 
 **1. List every candidate.** From the brief, from discovery conversations, from the FDE's own observations. Include the ones the customer hasn't said aloud but the codebase implies - a high-churn module with no tests is a candidate even if nobody named it.
 
+**When the question is what to do after this result, build the list from the record first.** Collect the next-phase and separate-engagement items in `decisions.md`, the plan's kill list, and problems the work exposed, each with its source.
+
+If the current result is not accepted yet, getting that acceptance is the next step; do not rank new work ahead of it.
+
+For each follow-on candidate, name what it reuses from the current delivery: access, integration, eval cases or operating team. Count reuse only in the Feasibility score, and check that the existing permission covers the new use.
+
+Take the top candidate to your own account owner before you propose it to the customer, and build its case with [business-case](business-case.md).
+
 Before ranking work for the proposed step, identify hard feasibility, access, data-permission and policy constraints. Keep blocked or unverified candidates visible with the affected step, owner or authority gap, and evidence needed to reconsider. A high score cannot make dependent work eligible. An authorized design or evidence check may proceed while implementation is blocked; a sponsor's preference does not grant missing API or data permission.
 
-**1b. Check the go gate before scoring.** Five conditions. A candidate that fails one is listed as blocked with the owner who can clear it; it is not ranked:
+**1b. Check the go gate before scoring.** A candidate must have a named person who feels the pain today, a first result inside 60 to 90 days, a metric with a baseline or an owner who can measure one, data that is reachable now or after a named grant, and a customer owner who will accept and operate it. A candidate that fails one is listed as blocked with the owner who can clear it; it is not ranked:
 
 | Condition | Pass |
 |-----------|------|
@@ -22,7 +30,7 @@ Before ranking work for the proposed step, identify hard feasibility, access, da
 | Data readiness | Green: reachable now. Amber: reachable after a named grant. Red: not available |
 | Named owner | A customer-side person accepts the result and operates it afterwards |
 
-**2. Score on five dimensions.** Each 1-5, with the scoring rubric below. Reuse discovery's evidence and rationale, rechecking whether the candidates are eligible for the same next step. Do not invent dimension scores from a thin brief - write `unknown`, return a conditional recommendation and ask only what changes the decision.
+**2. Score on five dimensions.** Rate business value, urgency, feasibility, data readiness and stakeholder alignment from 1 (worst) to 5 (best), using the rubric in the full method. Reuse discovery's evidence and rationale, rechecking whether the candidates are eligible for the same next step. Do not invent dimension scores from a thin brief - write `unknown`, return a conditional recommendation and ask only what changes the decision.
 
 | Dimension | 1 | 3 | 5 |
 |-----------|---|---|---|
@@ -32,25 +40,16 @@ Before ranking work for the proposed step, identify hard feasibility, access, da
 | **Data readiness** | Data doesn't exist or is deeply unclean | Data exists but needs work; volume uncertain | Available, clean, sufficient volume today |
 | **Stakeholder alignment** | No sponsor; political resistance | One sponsor but competing priorities | Active sponsor with budget and decision authority |
 
-**3. Calculate the score.**
-
-```
-Score = (Business value × Urgency × Stakeholder alignment) / (6 - Feasibility) × Data readiness
-```
-
-Why this formula:
-- **Multiplied numerator** - a lower rating reduces the score relative to otherwise identical ratings. Because every scale starts at 1, the formula does not establish that urgency, sponsorship or permission is present; eligibility must be checked separately.
-- **Feasibility inverted** - harder problems get a higher denominator, pulling the score down. A feasibility of 5 (easy) gives denominator 1; feasibility of 1 (hard) gives denominator 5.
-- **Data readiness as multiplier** - for data-dependent use cases (ML, analytics). For pure engineering work, set to 3 (neutral) unless data quality is genuinely a factor.
+**3. Compare the ratings.** Sort by business value first, then urgency, then feasibility, and state in one line why each candidate sits above the next. Do not multiply or divide the ratings: they are ranks, and a one-point change in feasibility could then outweigh a two-point gap in value. Rate data readiness 5 when the work needs no new data.
 
 **4. Rank and present.** Compare eligible candidates; show up to three useful options and list blocked work separately. If an uncertain input could reverse the order, show the plausible alternative rankings and the smallest permitted check that distinguishes them, with its owner or an explicit ownership gap. Do not hide uncertainty in a precise-looking score or delay independent authorized work while waiting. The following scores illustrate a recommendation, not a commitment:
 
 ```markdown
-| Rank | Use case | Value | Urgency | Feasibility | Data | Alignment | Score | Recommend |
-|------|----------|-------|---------|-------------|------|-----------|-------|-----------|
-| 1 | Fix payment reconciliation | 5 | 5 | 4 | 3 | 5 | 187.5 | Start here |
-| 2 | Dashboard redesign | 3 | 2 | 5 | 3 | 3 | 54.0 | Quick win if capacity |
-| 3 | ML fraud detection | 5 | 3 | 2 | 2 | 4 | 30.0 | Phase 2 after data prep |
+| Rank | Use case | Value | Urgency | Feasibility | Data | Alignment | Why here |
+|------|----------|-------|---------|-------------|------|-----------|----------|
+| 1 | Fix payment reconciliation | 5 | 5 | 4 | 3 | 5 | Highest value and urgency; active sponsor |
+| 2 | ML fraud detection | 5 | 3 | 2 | 2 | 4 | High value; data preparation comes first |
+| 3 | Dashboard redesign | 3 | 2 | 5 | 5 | 3 | Easy, but low value |
 ```
 
 **5. Defend the recommendation, not the model.** The model is a reasoning tool, not a decision. When presenting:
@@ -78,5 +77,4 @@ Walk the FDE through the eligible options, relevant blockers and any uncertainty
 - Scores expose assumptions; evidence and eligible scope govern the recommendation.
 - A numerical advantage cannot override a hard constraint or unknown permission.
 - The technically interesting problem that scores low gets deferred, not pursued.
-- Present the model; let the human decide. If overridden, log the trade-off.
 - A use case with no active sponsor is a research project, not an engagement deliverable.

@@ -2,11 +2,11 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "a768b00f402c5fa7092d82120454abbefbe0e333fe67bf61ce8e8c92e05f5c55",
+    "SKILL.md": "23daf8acda2723ac2a6b1f48c8e479b7a5b6fe46689a303ad5fc1658b18116da",
     "agents/openai.yaml": "7eed15e7cb50ba726c666313381bb4e108b36f2285dcfdff5a248c6dbcb98b8b",
-    "references/board-memo.md": "7d8a067e41298b131cdfb54ddc8da88ec954bdd2424c36bd11752fc1a12688d1",
-    "references/business-case.md": "dd7d3a0f31fe6c6c578e8a4041773e3ef3fe45ea769c0920476e90cde43128c7",
-    "references/readout.md": "fa1231e813168703be463b095ef9c9b29f427d57b1a9eb2dda261c929358c797",
-    "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd"
+    "references/board-memo.md": "bf8f4844369e5e39796e503b8e9b11fd4de5ec9a7570d8f2be6c404f77a8ce16",
+    "references/business-case.md": "e0b3bc4e09589d5edb4eefe9544f86fee17385de57fc5735ce552f015b387026",
+    "references/readout.md": "66e069b7195fc695e85e4c869b8922ea29d6856a5d7383ddc9f0beff0576a30b",
+    "references/task-context.md": "1742153441bdac38c802873d4c780dd94987c54b973e42c0f0de798753c91e32"
   }
 }

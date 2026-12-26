@@ -19,7 +19,7 @@ Every engagement is built on assumptions. Most are invisible until they're wrong
 | **The data claim** | "We have good data for this" | Defined how? Validated when? By whom? Sample checked? |
 | **The "just"** | "We just need to add a feature" | On what system? With what dependencies? What breaks? |
 
-**2. Kind first, then blast radius.** For each row, classify:
+**2. Kind first, then blast radius.** Classify each row as FACT (a dated receipt or measurement), CONVENTION (how they have always done it) or UNKNOWN (no evidence either way):
 
 | Kind | Meaning |
 |------|---------|

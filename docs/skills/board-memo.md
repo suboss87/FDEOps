@@ -1,6 +1,6 @@
 # board-memo
 
-Drafts an executive summary of the engagement, conclusion first, in four lengths.
+Drafts an executive summary of the engagement, conclusion first, in the length the occasion needs.
 
 ## Reach for it when
 
@@ -17,7 +17,7 @@ Acme quarterly review on 12 June. Priya has 10 minutes to ask for phase 2 fundin
 ## What you get
 
 - One conclusion with three supports: what was done, what it changed and what is next.
-- Four versions: 30 seconds, 2 minutes, 10 minutes and 60 minutes.
+- The length the occasion needs (2, 10 or 60 minutes), plus a 30-second version.
 - Five hard questions with one-line answers.
 - The one number for the first 30 seconds.
 

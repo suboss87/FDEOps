@@ -4,16 +4,14 @@
 
 **Read first:** `delivery.md`, `success.md`, `reality.md`, `risks.md`, `stakeholders.md`, `context.md`. The narrative is built from the engagement record, not from memory.
 
-Technical FDEs lose renewals by presenting work instead of outcomes. The exec doesn't want to know what was built - they want to know what it changed. A good exec narrative takes 60 seconds to deliver and survives hostile questions.
-
 ## Method (you do this work)
 
 **1. The Pyramid Principle.** One governing thought, supported by three arguments, each backed by evidence. The exec hears the conclusion first, not the journey:
 
 ```
 GOVERNING THOUGHT: (one sentence - the conclusion)
-"The payment processing overhaul cut manual reconciliation from
-3 FTEs to 0.5 FTE and eliminated the $2M annual audit risk."
+"Reconciliation now takes 20 staff hours a week, down from 120 (B, delivery.md).
+Finance has not yet confirmed a cash saving."
 
 SUPPORT 1: What was done (one paragraph)
   → Evidence from delivery.md
@@ -25,7 +23,7 @@ SUPPORT 3: What's next (the ask)
   → Evidence from decisions.md + risks.md
 ```
 
-**Agree the storyline before the evidence work.** Draft the governing thought and the three support headlines first, with `?` for numbers you do not have. Each one is a full sentence of at most 25 words that states the implication for the board, not a list of figures. The FDE confirms the storyline, and pre-wires it with the sponsor when the FDE judges it useful, before you assemble evidence. Changing a sentence is cheap now and expensive after the deck is built.
+**Agree the storyline before the evidence work.** Draft the governing thought and three support headlines first, with `?` for missing numbers, and have the sponsor see them before anyone above the sponsor does. Each one is a full sentence of at most 25 words that states the implication for the board, not a list of figures. The FDE confirms the storyline and takes it to the sponsor. If the FDE wants to go around the sponsor, name that risk and let the FDE decide. Changing a sentence is cheap now and expensive after the deck is built.
 
 **Grade the one number and every support figure** by source, as in `readout.md`: A confirmed by a second independent source or the acceptance owner, B measured and cited, C secondhand or a small sample, E an estimate with its basis. A board-level claim rests on A or B, or says plainly that it does not.
 
@@ -38,7 +36,7 @@ SUPPORT 3: What's next (the ask)
 | **10 minutes** | Quarterly review, steering committee | Full pyramid + hard questions answered + visual |
 | **60 minutes** | Board presentation, transformation review | Full pyramid + demos + deep-dive appendix |
 
-Write all four. The FDE will need different lengths at different moments - having them pre-written means they're never caught improvising.
+Write the length the occasion needs, plus the 30-second version. Offer the others.
 
 **3. The opening frame - SCQA.** Structure the first 30 seconds:
 
@@ -93,7 +91,7 @@ The number should appear in the first 30 seconds and be the thing they repeat to
 
 **`delivery.md`** - append under `## Exec narrative - <date>`:
 - `**Governing thought:** <one sentence, at most 25 words, every number cited and graded>` (for bound work, `fde lint` checks it)
-- The four narrative lengths (30s, 2min, 10min, 60min)
+- The requested length and the 30-second version
 - The SCQA frame
 - The hard-question sheet
 - The one number
@@ -111,4 +109,4 @@ Dry-run the 2-minute version with the FDE. Confirm: the one number lands in the 
 - Value in their units. Never present work; present outcomes.
 - One number per narrative. The room remembers one thing - make it the right thing.
 - Pre-wire every hostile question. Surprise in an exec meeting is a trust withdrawal.
-- Write all four lengths. The FDE will need them at different moments.
+- Write the length the occasion needs, plus the 30-second version.

@@ -14,12 +14,12 @@ Coordinate customer work from the first brief through implementation, verificati
 Read `references/task-context.md` for authority, data boundaries, CLI availability and evidence rules. An explicitly selected task runs directly without another coordinator entry.
 
 - **Standalone request:** use supplied permitted context and the selected method. Do not initialize `.fde/`, preferences or records just to draft, analyze or change code. Ordinary code edits in an unbound repository do not automatically trigger `@fde`.
-- **Ongoing engagement:** use the supplied customer binding. If none exists, use the supplied name or ask once, then run `fde resume --init <client-name>`. Two possible customers require a binding decision before reads or writes. Before retrieving or updating the record, read `references/record-work.md` once for this task: privacy-safe session entry, record commands, the memory contract and session digest.
+- **Ongoing engagement:** use the supplied customer binding. If none exists, run `fde status --all` and look for the customer under a similar name. Bind an existing record with its exact name. If a similar name exists, ask once whether it is the same customer. If none does, run `fde resume --init <client-name>` with the name the user gave; ask for the name only when it is missing. Two possible customers require a binding decision before reads or writes. Before retrieving or updating the record, read `references/record-work.md` once for this task: privacy-safe session entry, record commands, the memory contract and session digest.
 - **Ready to build:** use the existing outcome, constraints and verification path. Discover or plan only for a material gap or a real sequencing decision; do not run every stage or create records to demonstrate activity. Audit inherited claims that affect the task on a takeover.
 
 Confirm consequential record changes under task-context rules. A saved claim is not customer acceptance.
 
-**Human surface vs agent plumbing.** The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Follow the permitted fallback in task context, including `npx --yes fdeops` when downloads are authorized.
+**Human surface vs agent plumbing.** The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Use `fde` on PATH or the disk-installed copy first. If neither exists, show the FDE the exact command `npx --yes fdeops@5.10.9` and ask once per session before the first download. If they decline or the network policy forbids it, continue without the CLI and return drafts.
 
 ## Engineering and delivery
 
@@ -53,7 +53,7 @@ The groups below are a navigation map, not required stages. Select the requested
 |----------|-------|-----------|
 | Diagnose, don't know the real problem, brief feels wrong, shadow processes, frame discovery, understand the problem space, data not ready, data estate, catalog the data, parts of the problem, decompose | discover | `references/discover.md` |
 | The brief feels too neat, assumptions untested, "we just need…", test assumptions, inherited convention, why do we always | test-assumptions | `references/test-assumptions.md` |
-| Multiple use cases competing, "we want to do everything", score use cases | score-use-cases | `references/score-use-cases.md` |
+| Multiple use cases competing, "we want to do everything", score use cases, "what's next after this result?" | score-use-cases | `references/score-use-cases.md` |
 | "Can we put an agent on this?", should this be AI, is it worth automating, agent or plain code, go or no-go on an AI idea | build-or-not | `references/build-or-not.md` |
 | Need to validate a direction, prototype, demo to de-risk, **POC**, spike, killer assumption, validate the solution, build prototype | poc | `references/poc.md` |
 

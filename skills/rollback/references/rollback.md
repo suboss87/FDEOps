@@ -2,7 +2,7 @@
 
 **Enter when:** a deploy is planned for the next 48 hours, the FDE says "we can always revert," a previous rollback failed or took too long, or the engagement involves regulated/critical systems.
 
-**Read first:** `delivery.md` (the deployment record), `terrain.md`, `trust-profile.md` (for change-approval requirements), `context.md`.
+**Read first:** `delivery.md` (the deployment record), `terrain.md`, `context.md`, and the client policy that `fde resume` prints (for change-approval requirements).
 
 "We can always revert" is the most dangerous sentence in deployment. A rollback plan that hasn't been tested is a wish, not a plan. The drill proves the escape route works before you need it at 2am.
 
@@ -28,15 +28,15 @@
 
 For each irreversible component: **what's the compensating action?** Not "undo" but "what do we do to recover the same effect?"
 
-**3. Run the drill.** On staging or a test environment - never on production:
+**3. Run the drill.** On staging or a test environment, never on production: deploy the change, write new records through it, run the documented rollback exactly as written against a timer, then check that the old version reads those new records and that users can still finish the critical path.
 
 ```
 DRILL PROTOCOL:
-1. Deploy the change (confirm it works)
+1. Deploy the change (confirm it works), then create and update records through the new version
 2. Start a timer
 3. Execute the documented rollback procedure - exactly as written, no shortcuts
 4. Measure: time to complete, services affected, data state after
-5. Verify: can users still do the critical path?
+5. Verify: can the old version read the records from step 1, and can users still do the critical path?
 6. Record: what worked, what was unclear, what failed
 ```
 
@@ -66,7 +66,7 @@ Actions before production deploy:
 
 `fde log phase close` counts the report as a passed drill only with a date that is not in the future and `Result: PASS` exactly. A one-line record passes only in the form `Rollback: rehearsed by <name> on <YYYY-MM-DD>: PASS` (or `Kill switch: ...` for the kill switch). The date may also read 15 Dec 2026 or Dec 15, 2026, and a note in parentheses may follow PASS (`PASS (with a manual cache clear)`) unless it reports a failure. Any other wording counts as untested. A line that only points to the drill log, such as "Roll back: redeploy the previous tag (drill below)" or "(see drill log)", is a procedure line, not a drill event: only a line that states a rehearsal or a result is one. The latest dated drill event decides, wherever it sits in the file. Prefer `fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]`: it writes that line to the runbook, and `fde log --undo` removes it.
 
-**5. The "acceptable rollback time" conversation.** With the FDE and the team:
+**5. The "acceptable rollback time" conversation.** Ask the FDE and the team how long the system can stay degraded before it is a business problem:
 
 > "If this deploy fails in production, how long can the system be in a degraded state before it's a business problem?"
 

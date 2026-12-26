@@ -4,13 +4,13 @@ description: Diagnose trust. Process gap, or they stopped trusting you.
 
 Load `@fde` (`skills/fde/SKILL.md`) and follow its **Entry (every session)** once. Situation: **they went quiet**.
 
-If `fde resume` shows NO ENGAGEMENT: ask "What should we call this client?" once, then **you** run `fde resume --init`. Never tell the human to type the CLI.
+If `fde resume` shows NO ENGAGEMENT: follow the **Ongoing engagement** rule in that Entry: check for an existing record under a similar name before **you** create one. Never tell the human to type the CLI.
 
 Say: "Is this a process gap, or a trust problem?"
 
 Use the current entry packet for recent signal history and open threads; recall specific evidence when needed.
 
-Log the contact with `fde log contact "<who and what happened>" --signal amber|red|green` (fallback: `npx --yes fdeops log contact "…" --signal …`). Pick the signal from what they said - do not guess.
+Log the contact with `fde log contact "<who and what happened>" --signal amber|red|green` (if `fde` is missing, follow CLI availability in `skills/fde/references/task-context.md`). Pick the signal from what they said - do not guess.
 
 If this is a trust fire (ghosting, blocked access, sponsor disengaged): read `references/rescue.md` and follow it. If it is a process gap, name the missing step and the smallest unblock.
 
