@@ -7,6 +7,12 @@
 - New `fde lint [file]` checks the headline of the newest Status and Exec narrative blocks in `delivery.md`, or a draft file: every number needs a source or an estimate basis, and a headline has at most 25 words. Dates, weeks, quarters and years are not counted as claims. `<private>` text is removed before the check and output is masked. Local only; exit code 1 when a headline fails.
 - `fde triage` flags open risks that stayed open 14 or more days. It names the oldest one and its owner from the risk table (or "owner not set"; the `[@handle]` on a logged line is who wrote it, not the owner), and says to escalate it or retire it with a reason. Only dated risk lines count; undated table rows have no known age. `<private>` risks never show.
 - `fde status --all` ranks clients inside each trust band: an overdue next action first, then a next action due within 7 days, then aging risks, then high open risks. A row shows "next action due in Nd" and the aging risk count.
+- `fde log person` takes the signal `left` for a person who no longer works on this. Their last signal stops setting the trust of the client; the history stays.
+- An open risk in the table keeps its age after `fde tidy` removes the duplicate dated line. A sealed risk is not counted as aging. `fde resume` and the session-start hook show the aging line too.
+- A next action that waited behind another one becomes current again when later-dated notes name it. Before, debrief skipped it as a replay.
+- A withdrawal by decision shows the values that were current on its date, not a later measurement. Rows replaced by a later acceptance no longer carry a conflict note.
+- `fde handoff` lists decision rights, people and the latest drill lines. Open risks show their owner and opening date in `handoff` and `resume`.
+- A risk that starts with `HIGH:` counts as high. `receipts` and `recall` skip the copies that the pre-compaction snapshot keeps in `context.md`.
 
 ## 5.10.9 - 2026-12-18
 

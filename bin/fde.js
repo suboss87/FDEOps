@@ -932,7 +932,7 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, LOG_FILES[type])
   const snaps = debriefTransactionActive ? null : snapshotFiles(eng, [LOG_FILES[type], SIGNAL_LEDGER])
-  if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) {
+  if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(entry)) {
     withFileLock(p, () => {
       atomicWriteFile(p, appendUnderSection(readEng(eng, LOG_FILES[type]), 'Signal history', entry))
     })
@@ -1472,10 +1472,10 @@ function parseSignalHistoryEntries(eng) {
     // An "[undated]" signal has date '': it never outranks a dated one.
     const dm = l.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2}|undated)\]\s*(.*)$/i)
     if (!dm) return
-    const sm = dm[2].match(/\[signal:(red|amber|green)\]/i)
+    const sm = dm[2].match(/\[signal:(red|amber|green|left)\]/i)
     if (!sm) return
     const text = dm[2]
-      .replace(/\[signal:(red|amber|green)\]/i, '')
+      .replace(/\[signal:(red|amber|green|left)\]/i, '')
       .replace(/\[@[^\]]+\]/g, '')
       .trim()
     history.push({ date: /^undated$/i.test(dm[1]) ? '' : dm[1], signal: sm[1].toLowerCase(), text })
@@ -1519,6 +1519,7 @@ function extractStakeholders(eng) {
       const s = stance.toLowerCase()
       signal = /champion|steady|\bgreen\b/.test(s) ? 'green'
         : /resistant|hostile|blocker|\bred\b/.test(s) ? 'red'
+        : s.trim() === 'left' ? 'left'
         : 'amber'
     }
     byKey.set(nameKey, { name, role, note, signal, source: 'table' })
@@ -1555,13 +1556,14 @@ function extractRisks(eng) {
   const md = stripTemplateNoise(readClean(eng, 'risks.md'))
   const body = md.split(/^#{1,6}\s+Retired\b/im)[0] || md
   const HIGH = /critical|blocker|exposure|breach|urgent|at risk|at stake|\brace\b|rollback|no test/i
+  const STATED_HIGH = /^[[(*]*high(?:\s+risk)?[\])*]*\s*:/i
   const out = []
   const seen = new Set()
   const push = (text) => {
     const t = String(text || '').trim()
     if (!t || /^(?:\[[xX]\]\s|(?:closed|resolved|retired)\s*:)/i.test(t) || seen.has(t.toLowerCase())) return
     seen.add(t.toLowerCase())
-    out.push({ text: t, severity: HIGH.test(t) ? 'high' : 'med' })
+    out.push({ text: t, severity: HIGH.test(t) || STATED_HIGH.test(t) ? 'high' : 'med' })
   }
   const table = parseMdTable(body)
   if (table) {
@@ -1586,6 +1588,16 @@ function extractRisks(eng) {
     }
   }
   return out
+}
+
+// Open risks as a reader needs them: the text, who owns it, since when.
+function openRiskLines(eng) {
+  const facts = riskAge.riskFacts(readClean(eng, 'risks.md'))
+  return extractRisks(eng).map(r => {
+    const { owner, since } = facts(r.text)
+    const tail = [owner && `owner: ${owner}`, since && `open since ${since}`].filter(Boolean).join('; ')
+    return r.text + (tail ? ` (${tail})` : '')
+  })
 }
 
 // Best-effort scan for "before -> after" metric callouts in delivery/decisions
@@ -1626,8 +1638,8 @@ function extractLog(eng) {
   const FLAT = /^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(.+)$/
   const entries = []
   const push = (date, text, kind) => {
-    const sig = (text.match(/\[signal:(red|amber|green)\]/i) || [])[1] || ''
-    text = text.replace(/\[signal:(red|amber|green)\]\s*/i, '').trim()
+    const sig = (text.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || ''
+    text = text.replace(/\[signal:(red|amber|green|left)\]\s*/i, '').trim()
     if (date && text) entries.push({ date, text, kind, sig: sig.toLowerCase() })
   }
 
@@ -1879,7 +1891,7 @@ function cmdResume(args) {
     console.log(`NO ENGAGEMENT for this workspace.\nexisting: ${list}\nAsk the human the client name (one question), then run: fde resume --init <client-name>\nDo not tell them to type that command.`)
     process.exit(2)
   }
-  const intro = [resumeTriage(eng), firstActionLine(eng), pendingSummary(readClean(eng, 'context.md')), ...hygieneTriageLines(eng), ...recordDigest(eng)].join('\n')
+  const intro = [resumeTriage(eng), firstActionLine(eng), pendingSummary(readClean(eng, 'context.md')), ...agingRiskLines(eng), ...hygieneTriageLines(eng), ...recordDigest(eng)].join('\n')
   const ctx = readClean(eng, 'context.md')
   const savedWork = context.implementationCheckpoint(ctx)
   const checkpoint = stripTemplateNoise(savedWork.checkpoint).trim()
@@ -1898,7 +1910,7 @@ function cmdResume(args) {
     checkpoint ? `SAVED IMPLEMENTATION CHECKPOINT - context.md\nRecheck the referenced task record and working tree before acting; this is not fresh verification.\n${checkpoint}` : '',
     intro,
     success ? `CURRENT GOALS & ACCEPTANCE - success.md\n${success}` : '',
-    risks ? `OPEN RISKS - risks.md\n${extractRisks(eng).map(r => r.text).join('\n') || '(none recorded)'}` : '',
+    risks ? `OPEN RISKS - risks.md\n${openRiskLines(eng).join('\n') || '(none recorded)'}` : '',
     `VALUE LEDGER - delivery.md\n${markSupersededRows(parseValueLedger(eng).rows).map(r => formatValueLedgerLine(r) + '; source: ' + (r.evidence || '(missing)')).join('\n') || '(none recorded)'}`,
     `WORKING CONTEXT - context.md\n${ctx ? resumeView(savedWork.remaining) : '(no context.md yet)'}`,
   ], maxBytes, `ENGAGEMENT: ${eng}`))
@@ -2387,12 +2399,12 @@ function logAccept(eng, rest, onDate) {
 const PEOPLE_HEADER = '| Who | Role | Signal | Last evidence | Notes |'
 const PEOPLE_RULE = '|-----|------|--------|---------------|-------|'
 function logPerson(eng, text, onDate = null) {
-  const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown)'
+  const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown, or left when the person no longer works on this)'
   const cells = String(text || '').split('|').map(c => stripControlChars(c).replace(/\s+/g, ' ').trim())
   const [who, role = '', signal = '', evidence = '', notes = ''] = cells
   if (cells.length < 3) { console.error(`${usage}\nneed at least Who|Role|Signal, separated by |`); process.exit(1) }
   if (!who || cells.length > 5) { console.error(usage); process.exit(1) }
-  if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
+  if (!/^(green|amber|red|unknown|left)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red, unknown or left`); process.exit(1) }
   const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
   // The signal is dated from its evidence: the date in the Last evidence cell,
   // else --date. With neither, the signal is "[undated]", never today: an
@@ -2403,7 +2415,7 @@ function logPerson(eng, text, onDate = null) {
   // The latest signal on record for this person, by date. A newer one stays current.
   const personKey = signalFullKey(who)
   const firstKey = signalSubjectKey(who)
-  const onRecord = /^(green|amber|red)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
+  const onRecord = /^(green|amber|red|left)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
     .filter(h => signalFullKey(h.text) === personKey || (personKey === firstKey && signalSubjectKey(h.text) === firstKey))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
   // No date of its own (no --date, no date in Last evidence) over a dated
@@ -2504,7 +2516,7 @@ function logPerson(eng, text, onDate = null) {
       lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     }
     files.push(SIGNAL_LEDGER)
-  } else if (/^(green|amber|red)$/.test(want.signal) && (want.signal !== before || (signalDate && onRecord && !onRecord.date))) {
+  } else if (/^(green|amber|red|left)$/.test(want.signal) && (want.signal !== before || (signalDate && onRecord && !onRecord.date))) {
     // A dated entry for a person whose current signal is undated is written
     // even in the same colour: the date is the news.
     const change = want.signal === before ? `${want.signal} (fde log person; dated)` : `${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`
@@ -2518,7 +2530,7 @@ function logPerson(eng, text, onDate = null) {
   console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
   if (undatedOverDated) console.log(`  ${UNDATED_SIGNAL_NOTE} (${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)})`)
   else if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)}`)
-  else if (!signalDate && /^(green|amber|red)$/.test(want.signal) && want.signal !== before) console.log('  undated signal: pass --date to date it')
+  else if (!signalDate && /^(green|amber|red|left)$/.test(want.signal) && want.signal !== before) console.log('  undated signal: pass --date to date it')
 }
 // A signal history entry as the hints quote it: its text and source, masked.
 function signalEntryShown(h) {
@@ -3811,8 +3823,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // saved date stays.
         if (normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
         // An earlier next action from the record history is a replay: setting it
-        // would move the current next action back.
-        if (!allowReplay && normalizeStatement(body) !== currentNext) {
+        // would move the current next action back. Notes dated after the notes
+        // that set the current one are news, even in the same words: a task that
+        // waited behind another one is the next action again.
+        const nextDate = currentNextDate(eng)
+        if (!allowReplay && normalizeStatement(body) !== currentNext && !(date && nextDate && date > nextDate)) {
           if (!knownStatements.has('context.md#next')) knownStatements.set('context.md#next', earlierNextActions(eng))
           if (knownStatements.get('context.md#next').has(normalizeStatement(body))) {
             repeatedCtx++
@@ -3823,7 +3838,6 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // Same date rule as the ledger: notes dated before the notes that set
         // the current next action, or with no date of their own, keep theirs
         // as history in context.md.
-        const nextDate = currentNextDate(eng)
         if (nextDate && normalizeStatement(body) !== currentNext && (undatedInputPolicy('next', { date, currentDate: nextDate }) === 'history' || date < nextDate)) {
           console.log(date
             ? `next action dated ${date} is older than the current next action (${nextDate}); kept as history`
@@ -4435,7 +4449,7 @@ function cmdReceipts(args) {
   const dirty = new Set(memoryDirtyManual(eng))
   const records = [], claims = []
   for (const file of [...recordFiles, ...workingFiles]) {
-    const document = readClean(eng, file)
+    const document = context.blankPreservedCopies(readClean(eng, file))
     const scaffold = new Set((templatesDir() ? readClean(templatesDir(), file) : '').split('\n').map(line => line.trim()))
     const decisionSources = new Map()
     if (file === 'decisions.md') for (const entry of datedDecisions(document)) {
@@ -4499,6 +4513,14 @@ function cmdReceipts(args) {
 
 // Portable snapshot; stdout is read-only. --out creates a new file and never
 // overwrites an engagement record, existing file, or symlink.
+// Who decides what, and who is who: the first questions of the next person.
+function handoffPeople(eng) {
+  const md = readClean(eng, 'stakeholders.md')
+  const rights = decisionRightsRows(md).map(r => `- ${r.decision}: ${r.decider || '(unknown)'}${r.status ? ` [${r.status}]` : ''}`)
+  const people = stakeholderRows(md).map(p => `- ${p.name}${p.role ? `: ${p.role}` : ''}`)
+  return `## People and decision rights - stakeholders.md\n${[...rights, ...people].join('\n') || '(none recorded; ask who approves a release and who accepts the result)'}`
+}
+
 function cmdHandoff(args, label = 'Handoff') {
   let parsed
   try { parsed = contextBudget(args) } catch (e) { console.error(e.message); process.exit(1) }
@@ -4531,12 +4553,14 @@ function cmdHandoff(args, label = 'Handoff') {
   const decisionText = d => `${d.text} (decisions.md:${d.line}, redacted view)`
   const next = stripTemplateNoise(sectionBody(readClean(eng, 'context.md'), 'Next action', { lastNonEmpty: true }))
   const gaps = collectDoctorIssues(eng, { readiness: true })
+  const drills = sectionBody(readClean(eng, 'runbook.md'), 'Drill log').split('\n').filter(l => /^\s*[-*]\s/.test(l)).slice(-4).join('\n')
   const report = maskedSections([
     `# ${label}: ${engagementSlugFromPath(eng)}\nSnapshot: ${new Date().toISOString()} · memory ${memoryHead(eng) || 'unversioned'}\nRead-only record, not proof of approval. Confirm sources with the named customer before relying on a claim. Private blocks are excluded; review remaining client information before sharing.`,
     `## Constraints - trust-profile.md\n${stripTemplateNoise(readClean(eng, 'trust-profile.md')) || '(missing)'}`,
     `## Signer and success - success.md\nSigner: ${signer || '(missing; do not infer)'}\n${success || '(missing)'}`,
-    `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${extractRisks(eng).map(r => '- ' + r.text).join('\n') || '(none recorded; not proof of no risk)'}`,
-    label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}` : '',
+    `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${openRiskLines(eng).map(l => '- ' + l).join('\n') || '(none recorded; not proof of no risk)'}`,
+    label === 'Handoff' ? handoffPeople(eng) : '',
+    label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}${drills ? `\n\n### Latest drills - runbook.md\n${drills}` : ''}` : '',
     `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}${superseded.length ? `\n\n## Superseded value rows - replaced by a later row for the same slice\n${superseded.map(r => rowText(r) + ' [superseded]' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n')}` : ''}`,
     `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.`,
     `## Gaps before relying on this packet\n${gaps.map(g => '- ' + g).join('\n') || '(no deterministic lint gaps; human review still required)'}`,
@@ -4580,7 +4604,7 @@ function cmdRecall(args) {
       files.push(...names.slice(0, 100).map(name => `retrospectives/${name}`))
     }
   } catch (_) {}
-  const result = context.recallSections(files.map(file => ({ file, text: readClean(eng, file) })), query, 12, masking.mask)
+  const result = context.recallSections(files.map(file => ({ file, text: context.blankPreservedCopies(readClean(eng, file)) })), query, 12, masking.mask)
   process.stdout.write(maskedSections([
     `RECALL - ${eng}\n${result.total ? `${result.sections.length} of ${result.total} matching lines; refine the query if evidence is omitted.` : 'No matching record. This is not proof that the event never happened.'}\nSources are local record assertions; verify dates, supersession and approval scope.`,
     ...result.sections,
@@ -4692,18 +4716,7 @@ function cmdOwner(args) {
   else console.log('memory HEAD: (unversioned - git init on next write)')
 }
 
-function riskFingerprint(text) {
-  return String(text || '')
-    .toLowerCase()
-    .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/g, '')
-    .replace(/\[@[^\]]+\]/g, '')
-    .replace(/^\s*[-*|]\s*/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 5)
-    .join(' ')
-}
+const { riskFingerprint } = riskAge
 
 function findDuplicateOpenRisks(eng) {
   // Scan raw open risks (not extractRisks - that dedupes exact text).
@@ -5666,7 +5679,10 @@ function decisionWithdrawals(eng, rows, lines = null) {
 function decisionWithdrawalRows(eng, rows) {
   const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
   return decisionWithdrawals(eng, rows).map(w => {
-    const base = [...rows].reverse().find(r => key(r.slice) === w.slice)
+    // The values that were current on the withdrawal date: a later measurement
+    // is not what the customer withdrew.
+    const own = sortLedgerRowsByDate(rows).filter(r => key(r.slice) === w.slice).reverse()
+    const base = own.find(r => ((String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] || w.date) <= w.date) || own[0]
     const evidence = `decision ${w.date}`
     return {
       ...base, date: w.date, accepted: 'withdrawn', evidence, evidenceMissing: true, state: 'claimed', withdrawnByDecision: w.date, withdrawalRaw: w.raw,
@@ -5775,7 +5791,16 @@ function formatValueLedgerLine(r) {
 // history, not a current claim. Mark it so a reader does not chase it.
 function markSupersededRows(rows) {
   const key = r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase()
-  return rows.map((r, i) => (key(r) && rows.slice(i + 1).some(o => key(o) === key(r)) ? { ...r, superseded: true } : r))
+  const { acceptanceName } = require('./lib/value-ledger')
+  return rows.map((r, i) => {
+    const later = key(r) ? rows.slice(i + 1).filter(o => key(o) === key(r)) : []
+    if (!later.length) return r
+    // A conflict flag on history matters only for a row that claimed an
+    // acceptance, and only until the slice is accepted again.
+    const settled = later[later.length - 1].state === 'accepted' || !acceptanceName(r.accepted)
+    const acceptanceIssue = settled && /^conflicting withdrawal/.test(r.acceptanceIssue || '') ? '' : r.acceptanceIssue
+    return { ...r, superseded: true, acceptanceIssue }
+  })
 }
 
 function valueLedgerStatusLines(eng, opts = {}) {
@@ -7406,7 +7431,7 @@ function printUsage() {
   fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
   fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]  append a dated eval run to evals.md in the standard receipt format (refuses SHIP when the numbers fail)
   fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]  write the standard drill line to runbook.md ## Drill log
-  fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
+  fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown; left = no longer on this work, stops counting toward trust)
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close; build = ship); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, phase change or whole debrief; refuses when a later change (owner set, tidy, redact, a hand commit) is on top; --skip drops that step and keeps its change
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)

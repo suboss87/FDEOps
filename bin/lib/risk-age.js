@@ -4,9 +4,10 @@
 // more weeks ago and that nobody retired is an escalation candidate: take it to
 // its owner (or the sponsor), or retire it with a reason. Read-only and local.
 //
-// Only dated lines count ("- [YYYY-MM-DD] [@owner] text", the shape the CLI
-// writes). Table rows carry no date, so their age is unknown and they never
-// show here; inventing an age would be worse than leaving it out.
+// Age comes only from a date the CLI wrote: a dated line ("- [YYYY-MM-DD]
+// [@who] text"), or, for a table row, the dated line that `fde tidy` moved to
+// ## Retired as a duplicate of that row. Any other table row has an unknown age
+// and never shows here; inventing an age would be worse than leaving it out.
 
 const AGING_DAYS = 14
 const DATED_RISK_RE = /^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(?:\[@([^\]]+)\]\s*)?(.*)$/
@@ -39,22 +40,81 @@ function tableOwners(body) {
 }
 const norm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim()
 
+// First words of a risk: `fde tidy` treats two open risks with the same
+// fingerprint as one risk.
+function riskFingerprint(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/g, '')
+    .replace(/\[@[^\]]+\]/g, '')
+    .replace(/^\s*[-*|]\s*/, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 5)
+    .join(' ')
+}
+
+// Dates of the lines tidy moved out as duplicates, by fingerprint. A risk that
+// was really retired after that starts again when somebody logs it anew.
+function tidiedDates(retired) {
+  const echoes = [], ended = new Map(), dates = new Map()
+  for (const raw of retired.split('\n')) {
+    const m = raw.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*\((tidy dedupe|retired)\)\s*(?:\[(\d{4}-\d{2}-\d{2})\]\s*)?(.*)$/)
+    if (!m) continue
+    const key = riskFingerprint(m[4])
+    if (m[2] === 'retired') { if (m[1] > (ended.get(key) || '')) ended.set(key, m[1]) }
+    else if (m[3]) echoes.push({ key, moved: m[1], date: m[3] })
+  }
+  for (const e of echoes) {
+    if (ended.has(e.key) && ended.get(e.key) >= e.moved) continue
+    if (!dates.has(e.key) || e.date < dates.get(e.key)) dates.set(e.key, e.date)
+  }
+  return dates
+}
+
+const CLOSED_STATUS = /^(?:closed|resolved|retired|accepted)$/i
+function openTableRisks(body) {
+  const lines = body.split('\n').filter(l => /^\s*\|/.test(l))
+  if (lines.length < 2) return []
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())
+  const head = cells(lines[0]).map(h => h.toLowerCase())
+  const ri = head.indexOf('risk'), si = head.indexOf('status')
+  if (ri === -1) return []
+  return lines.slice(1).map(cells)
+    .filter(cs => cs[ri] && !/^:?-+:?$/.test(cs[ri]) && !(si !== -1 && CLOSED_STATUS.test(cs[si] || '')))
+    .map(cs => cs[ri])
+}
+
+// A sealed risk reads as a placeholder here. It has nothing to act on, and
+// naming it would hide the oldest risk the FDE can act on.
+const SEALED = /^\(private - redacted\)$/
+
 function agingRisks(risksMd, opts = {}) {
   const today = opts.today || new Date().toISOString().slice(0, 10)
   const minDays = opts.days == null ? AGING_DAYS : opts.days
-  const body = String(risksMd || '').split(/^#{1,6}\s+Retired\b/im)[0]
+  const [body, ...rest] = String(risksMd || '').split(/^#{1,6}\s+Retired\b/im)
   const owners = tableOwners(body)
+  const tidied = tidiedDates(rest.join('\n'))
   // Earliest date per text: a backfilled entry can sit after a newer echo.
   const byText = new Map()
+  const add = (text, date, loggedBy) => {
+    if (!text || SEALED.test(text)) return
+    const key = norm(text)
+    const echo = tidied.get(riskFingerprint(text))
+    if (echo && (!date || echo < date)) date = echo
+    if (!date) return
+    const prev = byText.get(key)
+    if (!prev || date < prev.date) byText.set(key, { date, loggedBy, text })
+  }
   for (const raw of body.split('\n')) {
     const m = raw.trim().match(DATED_RISK_RE)
     if (!m) continue
     const text = m[3].trim()
-    if (!text || /^\[[xX]\]\s/.test(text) || /^(?:closed|resolved|retired|accepted)\s*:/i.test(text)) continue
-    const key = norm(text)
-    const prev = byText.get(key)
-    if (!prev || m[1] < prev.date) byText.set(key, { date: m[1], loggedBy: (m[2] || '').trim(), text })
+    if (/^\[[xX]\]\s/.test(text) || /^(?:closed|resolved|retired|accepted)\s*:/i.test(text)) continue
+    add(text, m[1], (m[2] || '').trim())
   }
+  for (const text of openTableRisks(body)) add(text, '', '')
   const out = []
   for (const [key, r] of byText) {
     const age = daysBetween(r.date, today)
@@ -64,4 +124,11 @@ function agingRisks(risksMd, opts = {}) {
   return out.sort((x, y) => y.ageDays - x.ageDays)
 }
 
-module.exports = { agingRisks, daysBetween, AGING_DAYS }
+// Owner and opening date for each risk text, where the record holds them.
+function riskFacts(risksMd, today) {
+  const owners = tableOwners(String(risksMd || '').split(/^#{1,6}\s+Retired\b/im)[0])
+  const dates = new Map(agingRisks(risksMd, { days: 0, today }).map(r => [norm(r.text), r.date]))
+  return text => ({ owner: owners.get(norm(text)) || '', since: dates.get(norm(text)) || '' })
+}
+
+module.exports = { agingRisks, riskFacts, riskFingerprint, daysBetween, AGING_DAYS }

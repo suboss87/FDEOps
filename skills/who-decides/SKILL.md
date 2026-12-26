@@ -38,6 +38,8 @@ A sponsor naming an operating team is a proposal until that team accepts respons
 
 Choose follow-up timing from the decision deadline and potential impact.
 
+When a person leaves the customer or the work, record it after confirmation with `fde log person "Who|Role|left|Last evidence|Notes"`.
+
 **4. Learn from the existing team.** Ask what they tried, what constraints remain and what they expect to own.
 
 **5. Prepare the decision conversation.** For a decision involving several parties, identify unresolved questions, relevant decision rights and needed evidence.

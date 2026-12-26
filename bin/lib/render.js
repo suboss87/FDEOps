@@ -83,7 +83,7 @@ function formatLogDate(iso) {
   return m ? `${MONTHS[parseInt(m[2], 10) - 1]} ${parseInt(m[3], 10)}` : iso
 }
 // `new` is its own word: nobody has been asked yet, which is neither steady nor at risk.
-function trustWord(t) { return t === 'green' ? 'steady' : t === 'amber' ? 'watch' : t === 'new' ? 'new' : 'at risk' }
+function trustWord(t) { return t === 'green' ? 'steady' : t === 'amber' ? 'watch' : t === 'new' ? 'new' : t === 'left' ? 'left the work' : 'at risk' }
 function dotClassFor(trust) { return trust === 'RED' ? 'red' : trust }
 
 // Two-pane fieldbook: left rail (search + today + per-client nav), right main
@@ -303,7 +303,7 @@ html.fb-map-open .fb-main{overflow:hidden}
 .dot.green{background:var(--green)}
 .dot.amber{background:var(--amber);border-radius:2px}
 .dot.red{background:transparent;border:1.5px solid var(--red)}
-.dot.new{background:transparent;border:1.5px solid var(--ink-faint)}
+.dot.new,.dot.left{background:transparent;border:1.5px solid var(--ink-faint)}
 .dot-sm{width:7px;height:7px}
 .dot-md{width:8px;height:8px}
 .dot-lg{width:9px;height:9px}

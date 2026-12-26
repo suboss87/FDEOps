@@ -70,6 +70,22 @@ function boundedSections(sections, maxBytes = DEFAULT_BYTES) {
   return out + footer
 }
 
+// The pre-compaction snapshot copies recent decisions and open risks into
+// context.md. Each copy would match a search again and crowd out other records,
+// so searches skip it; decisions.md and risks.md hold the originals. Lines are
+// blanked, not removed, so line numbers stay true.
+function blankPreservedCopies(text) {
+  const lines = String(text || '').split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\[fdeops context preserved at \S+\]$/.test(lines[i].trim())) continue
+    let end = i + 1
+    while (end < lines.length && lines[end].trim() !== '---' && !/^## (?:Session end|Debrief)\b/.test(lines[end])) end++
+    if (end >= lines.length) continue
+    for (; i < end; i++) lines[i] = ''
+  }
+  return lines.join('\n')
+}
+
 // Literal, client-scoped lexical retrieval. Retain independently matching
 // records, including conflicting/older ones; recency never means truth.
 function recallSections(documents, query, maxHits = 12, outputText = text => text) {
@@ -144,4 +160,4 @@ function implementationCheckpoint(text) {
   if (active) checkpoint = body.join('\n').trim()
   return { checkpoint, remaining: retained.join('\n') }
 }
-module.exports = { DEFAULT_BYTES, clipUtf8, clipMaskedUtf8, clipAliasSafe, budgetArgs, boundedSections, recallSections, implementationCheckpoint }
+module.exports = { DEFAULT_BYTES, clipUtf8, clipMaskedUtf8, clipAliasSafe, budgetArgs, boundedSections, blankPreservedCopies, recallSections, implementationCheckpoint }
