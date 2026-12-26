@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The Claude plugin has an icon.
+- `directory/fdeops` is a skills-only edition for plugin directories: 32 task skills and the `fde` coordinator, with no hooks, scripts or CLI. `npm run generate:skills` builds it from the same methods.
 - The repository no longer holds the film file, so a clone is 9 MB smaller in the working folder. The README plays it from fdeops.io.
 
 ## 5.11.0 - 2026-12-26

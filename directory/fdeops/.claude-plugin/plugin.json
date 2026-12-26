@@ -1,0 +1,25 @@
+{
+  "name": "fdeops",
+  "displayName": "FDEOps",
+  "version": "5.11.0",
+  "description": "Skills for engineers who deliver AI and software inside a customer's company: scope the brief, read the stakeholders, plan, build, go live, prove the result and hand over.",
+  "author": {
+    "name": "Subash Natarajan",
+    "url": "https://github.com/suboss87"
+  },
+  "homepage": "https://www.fdeops.io",
+  "repository": "https://github.com/suboss87/FDEOps",
+  "documentationUrl": "https://www.fdeops.io/docs",
+  "supportUrl": "https://github.com/suboss87/FDEOps/issues",
+  "privacyPolicyUrl": "https://github.com/suboss87/FDEOps/blob/Main/PRIVACY.md",
+  "termsOfServiceUrl": "https://github.com/suboss87/FDEOps/blob/Main/TERMS.md",
+  "license": "MIT",
+  "keywords": [
+    "forward-deployed-engineer",
+    "fde",
+    "client-work",
+    "consulting",
+    "delivery",
+    "stakeholders"
+  ]
+}
