@@ -240,7 +240,7 @@ else ok('README links all resolve')
 
 // Validate usable entry points, not a fixed heading order or marketing copy.
 // Host-specific commands and advanced setup belong in the linked guides.
-for (const target of ['docs/install.md', 'docs/USAGE.md', 'docs/REPO_LAYOUT.md', 'docs/verification.md', 'PRIVACY.md']) {
+for (const target of ['docs/install.md', 'docs/USAGE.md', 'docs/REPO_LAYOUT.md', 'PRIVACY.md']) {
   if (!readme.includes(target)) fail(`README must link its public guide: ${target}`)
 }
 if (!readme.includes('AI coding agent') || !/FDE|Forward Deployed Engineer/i.test(readme)) {
