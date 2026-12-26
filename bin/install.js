@@ -25,6 +25,9 @@ const HOOK_SCRIPTS = ['session-start', 'session-stop', 'pre-compact']
 const ENGAGEMENTS_ROOT = (process.env.FDEOPS_ENGAGEMENTS_ROOT || '').trim().replace(/^~/, os.homedir())
   || path.join(os.homedir(), 'fde-engagements')
 
+// Printed commands name this version: a bare `npx fdeops` can run an older global copy.
+const NPX = `npx fdeops@${require('../package.json').version}`
+
 function copyDir(src, dest) {
   checkTree(src, dest)
   mkdir(dest)
@@ -375,7 +378,7 @@ function cmdInit(engagementName) {
   console.log('')
   console.log('  Next:')
   console.log('  1. cd into the workspace you will work in for this client')
-  console.log(`  2. Bind it once - no env var to remember afterwards:  npx fdeops resume --init ${slug}   (with fde on your PATH: fde resume --init ${slug})`)
+  console.log(`  2. Bind it once - no env var to remember afterwards:  ${NPX} resume --init ${slug}   (with fde on your PATH: fde resume --init ${slug})`)
   console.log('  3. In the AI chat, say what happened. The agent runs the CLI.')
   console.log('')
   // Creating the memory does not bind a workspace: the registry maps a workspace
@@ -398,11 +401,11 @@ function cmdInstall(opts = {}) {
   console.log('  Create an engagement (stays off customer infrastructure). In your AI chat:')
   console.log('    @fde this is client01')
   console.log('  Or in a terminal, inside the workspace for that customer:')
-  console.log('    npx fdeops resume --init client01')
+  console.log(`    ${NPX} resume --init client01`)
   console.log('  (from a clone, without installing: node bin/install.js resume --init client01)')
   console.log('')
   console.log('  Use another AI tool (Cursor, Codex, Gemini CLI, Copilot)? Wire it up:')
-  console.log('    npx fdeops adapters <engagement-workspace>')
+  console.log(`    ${NPX} adapters <engagement-workspace>`)
   console.log('')
   console.log('  Then open your workspace and use @fde')
   console.log('  Docs: https://github.com/suboss87/fdeops/blob/Main/docs/install.md')

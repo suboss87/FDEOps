@@ -41,20 +41,20 @@ test('hints name a command that works for the way the CLI was started', t => {
   for (const args of [['graph', '--gaps'], ['dashboard', '--current'], ['resume'], ['triage'], ['doctor'], ['defend'], ['receipts', 'x']]) {
     const viaNpx = npx(...args)
     assert.equal(viaNpx.status, 2)
-    assert.match(viaNpx.stdout + viaNpx.stderr, /npx fdeops resume --init/, args.join(' '))
+    assert.match(viaNpx.stdout + viaNpx.stderr, /npx fdeops@\d+\.\d+\.\d+ resume --init/, args.join(' '))
     const direct = fde(...args)
     assert.match(direct.stdout + direct.stderr, /(?<!npx )\bfde resume --init/, args.join(' '))
     assert.doesNotMatch(direct.stdout + direct.stderr, /npx fdeops/)
   }
-  assert.match(npx('resume', '--init', 'client01').stdout, /run npx fdeops setup once/)
+  assert.match(npx('resume', '--init', 'client01').stdout, /run npx fdeops@\d+\.\d+\.\d+ setup once/)
 })
 
 test('the demo ends with commands that run without a global install', t => {
   const { npx } = sandbox(t)
   const out = npx('demo')
   assert.equal(out.status, 0, out.stderr)
-  assert.match(out.stdout, /^ {4}npx fdeops resume --init <client-name>$/m)
-  assert.match(out.stdout, /npx fdeops demo --clean/)
+  assert.match(out.stdout, /^ {4}npx fdeops@\d+\.\d+\.\d+ resume --init <client-name>$/m)
+  assert.match(out.stdout, /npx fdeops@\d+\.\d+\.\d+ demo --clean/)
 })
 
 test('an unknown command names the running version and the newest one', t => {
@@ -107,6 +107,22 @@ test('a sourced signer keeps the plain name in the graph', t => {
 test('no printed hint shows an unfilled command placeholder', t => {
   const { fde } = sandbox(t)
   const { stdout, stderr } = fde('resume', '--bind')
-  assert.match(stdout, /nothing - run: (?:npx fdeops|fde) resume --init/)
+  assert.match(stdout, /nothing - run: (?:npx fdeops@[\d.]+|fde) resume --init/)
   assert.doesNotMatch(stdout + stderr, /\$\{/)
+})
+
+test('a command printed through npx names the running version', t => {
+  const { version } = require('../package.json')
+  const out = spawnSync(process.execPath, [path.resolve(__dirname, '../bin/install.js'), 'resume'], { encoding: 'utf8', cwd: os.tmpdir(), env: { ...process.env, HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'fde-pin-')), FDEOPS_ENGAGEMENT: '', FDEOPS_ENGAGEMENTS_ROOT: fs.mkdtempSync(path.join(os.tmpdir(), 'fde-pin-root-')) } })
+  const text = out.stdout + out.stderr
+  assert.ok(text.includes(`npx fdeops@${version} `), text)
+  assert.doesNotMatch(text, /npx fdeops /)
+})
+
+test('masking leaves the pinned package name and still masks every address', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-mask-'))
+  const { mask } = require('../bin/lib/masking').createMasking(root)
+  assert.equal(mask('run npx fdeops@5.10.9 resume'), 'run npx fdeops@5.10.9 resume')
+  for (const address of ['dana@example.com', 'fdeops@example.com', 'fdeops@10.0.0.12', 'ops@5.10.9', 'x.fdeops@5.10.9']) assert.ok(!mask(`mail ${address} now`).includes(address), address)
+  fs.rmSync(root, { recursive: true, force: true })
 })

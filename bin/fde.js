@@ -49,8 +49,9 @@ const HOME = os.homedir()
 // FDEOPS_ENGAGEMENTS_ROOT isolates init/status/dashboard (and the registry) for
 // dogfood/simulations. Default remains ~/fde-engagements.
 // How the person started this CLI. Through `npx fdeops` (bin/install.js) there
-// may be no `fde` on PATH, so the next command it prints must use that form.
-const FDE = require.main === module ? 'fde' : 'npx fdeops'
+// may be no `fde` on PATH, so the next command it prints must use that form. It
+// names this version: a bare `npx fdeops` can run an older global copy.
+const FDE = require.main === module ? 'fde' : `npx fdeops@${require('../package.json').version}`
 const ENGAGEMENTS_ROOT = ((process.env.FDEOPS_ENGAGEMENTS_ROOT || '').trim().replace(/^~/, HOME))
   || path.join(HOME, 'fde-engagements')
 const REGISTRY = path.join(ENGAGEMENTS_ROOT, '.registry')
@@ -954,7 +955,7 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   if (snaps) recordLastWrite(eng, LOG_FILES[type], snaps, entry)
   if (!opts.skipCommit) {
     const files = [LOG_FILES[type]]
-    if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) files.push(SIGNAL_LEDGER)
+    if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(entry)) files.push(SIGNAL_LEDGER)
     commitMemory(eng, opts.commitMsg || `log ${type}`, { files })
   }
 }
@@ -971,7 +972,7 @@ function insertSignalHistory(eng, entry, date, currentText) {
   const p = path.join(eng, 'stakeholders.md')
   const lp = path.join(eng, SIGNAL_LEDGER)
   const snaps = debriefTransactionActive ? null : snapshotFiles(eng, ['stakeholders.md', SIGNAL_LEDGER])
-  const dated = l => /\[signal:(red|amber|green)\]/i.test(l) && l.includes(`[${date}]`)
+  const dated = l => /\[signal:(red|amber|green|left)\]/i.test(l) && l.includes(`[${date}]`)
   withFileLock(p, () => {
     const md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
     const lines = md.split('\n')
@@ -986,7 +987,7 @@ function insertSignalHistory(eng, entry, date, currentText) {
   withFileLock(lp, () => {
     const raw = fs.existsSync(lp) ? fs.readFileSync(lp, 'utf8') : ''
     const lines = raw.split('\n')
-    const strip = l => l.replace(/^\s*-\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[@[^\]]+\]/g, '').trim()
+    const strip = l => l.replace(/^\s*-\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\[signal:(red|amber|green|left)\]/i, '').replace(/\[@[^\]]+\]/g, '').trim()
     if (!lines.some(l => dated(l) && strip(l) === String(currentText || '').trim())) return
     lines.splice(lines.findIndex(dated), 0, entry)
     atomicWriteFile(lp, lines.join('\n'))
@@ -1597,6 +1598,7 @@ function extractRisks(eng) {
 function openRiskLines(eng) {
   const facts = riskAge.riskFacts(readClean(eng, 'risks.md'))
   return extractRisks(eng).map(r => {
+    if (/^\(private - redacted\)$/.test(r.text.trim())) return r.text
     const { owner, since } = facts(r.text)
     const tail = [owner && `owner: ${owner}`, since && `open since ${since}`].filter(Boolean).join('; ')
     return r.text + (tail ? ` (${tail})` : '')
@@ -2022,7 +2024,7 @@ function cmdLogUndo({ skip = false } = {}) {
         }
         atomicWriteFile(target, after.endsWith('\n') ? after : after + '\n', { soft: true })
       }, { soft: true })
-      if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) {
+      if (/\[signal:(red|amber|green|left)\]/i.test(meta.entry)) {
         const ledgerPath = path.join(eng, SIGNAL_LEDGER)
         withFileLock(ledgerPath, () => {
           const led = removeExactEntryLine(readEng(eng, SIGNAL_LEDGER), meta.entry)
@@ -2059,7 +2061,7 @@ function cmdLogUndo({ skip = false } = {}) {
     return
   }
   const undoFiles = [meta.file]
-  if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
+  if (/\[signal:(red|amber|green|left)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
   const hash = commitMemory(eng, `undo ${meta.file}`, { files: undoFiles })
   restamp(hash)
   console.log(`undid last write → ${meta.file}${hash ? ` @${hash}` : ''}`)
@@ -2689,7 +2691,7 @@ function smartProposeText(input) {
     }
     if (/^(decision|risk|delivery|contact|next|signer):\s*/i.test(bare)) {
       let routed = bare.replace(/^(decision|risk|delivery|contact|next|signer):\s*/i, (m, t) => `${t.toLowerCase()}: `)
-      if (/^contact:/i.test(routed) && !/\[signal:(red|amber|green)\]/i.test(routed)) {
+      if (/^contact:/i.test(routed) && !/\[signal:(red|amber|green|left)\]/i.test(routed)) {
         const sig = inferContactSignal(routed)
         if (sig) routed = routed.replace(/\s*$/, ` [signal:${sig}]`)
       }
@@ -3354,7 +3356,7 @@ function recordLinesFor(eng, file, { dated = false } = {}) {
 }
 function recordSignalStatementSet(eng, file, { bare = false, dated = false } = {}) {
   return new Set(recordLinesFor(eng, file, { dated }).map(line => {
-    const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    const sig = ((line.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
   }))
@@ -3366,7 +3368,7 @@ function signalReplayed(eng, file, date, sig, plain, { dated = false } = {}) {
   const want = bareStatement(plain)
   const lines = recordLinesFor(eng, file, { dated })
   const parsed = lines.map(line => {
-    const sm = line.match(/\[signal:(red|amber|green)\]/i)
+    const sm = line.match(/\[signal:(red|amber|green|left)\]/i)
     if (!sm) return null
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return { date: (line.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '', sig: sm[1].toLowerCase(), bare: bareStatement(text), who: signalFullKey(text.replace(/\[source:[^\]]*\]/gi, '')) }
@@ -3493,15 +3495,15 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
     // A line with a [signal:x] tag is stored with the tag in front: compare the
     // text and the color together, so the same sourced contact is a repeat and
     // a new color on the same words is news.
-    const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    const sig = ((body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
     if (sig) {
       if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file, { dated }))
-      if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
+      if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green|left)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
     }
     // A retired risk is recorded too: the replay must not reopen it.
     if (file === 'risks.md') {
       if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
-      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) { repeats.push(body); retired.push(body); keys.push(key) }
+      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green|left)\]/i, '')))) { repeats.push(body); retired.push(body); keys.push(key) }
     }
   }
   repeats.retired = retired
@@ -3527,7 +3529,7 @@ function dropRetiredRiskLines(eng, text, { dated = false } = {}) {
     if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
     const m = l.trim().replace(/^[-*+]\s+/, '').match(/^(decision|risk|delivery|contact):\s*(.+)$/i)
     if (!m) return
-    const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green)\]/i, '').trim()))
+    const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green|left)\]/i, '').trim()))
     const repeat = repeated.has(`${m[1].toLowerCase()}|${normalizeStatement(m[2].trim())}`)
     if (retired || repeat) risky.set(i, retired ? 'retired' : 'repeat')
   })
@@ -3944,8 +3946,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!knownStatements.has(LOG_FILES[type])) knownStatements.set(LOG_FILES[type], recordStatementSet(eng, LOG_FILES[type]))
         // The record stores the signal token in front of the text. Compare the
         // text and the color together: a new color on the same words is news.
-        const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
-        const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+        const sig = ((body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
+        const plain = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true, dated: Boolean(date) }))
         if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
@@ -3953,7 +3955,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       // reopen it. --allow-replay reopens it, and the preview says so.
       if (type === 'risk') {
         if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
-        if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) {
+        if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green|left)\]/i, '')))) {
           if (allowReplay) {
             if (dry) console.log(`→ risks.md  will reopen: ${previewLine(body)} (retired)`)
           } else {
@@ -3966,10 +3968,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       // An older-dated signal for a person who already has a newer one is
       // history: it keeps its own date, and the readers take the latest dated
       // signal, so the newer color stays current. Say so; it is not a replay.
-      if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
+      if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(body)) {
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
         const history = knownStatements.get('signal#history')
-        const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
+        const who = signalPersonName(body.replace(/\[signal:(red|amber|green|left)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
         // The hint names the current entry and its source, so the cause shows.
         const newerEntry = who && date ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
         const newer = newerEntry ? newerEntry.date : ''
@@ -3979,8 +3981,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const mine = who ? history.filter(h => h.date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : []
         const current = undatedInputPolicy('signal', { date, currentDate: mine.length ? mine[mine.length - 1].date : '' }) === 'history' ? mine[mine.length - 1] : null
         if (current) {
-          const sig = body.match(/\[signal:(red|amber|green)\]/i)[1].toLowerCase()
-          const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+          const sig = body.match(/\[signal:(red|amber|green|left)\]/i)[1].toLowerCase()
+          const plain = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
           if (!allowReplay && signalReplayed(eng, LOG_FILES[type], current.date, sig, plain)) { repeatedCtx++; continue }
           console.log(`${UNDATED_SIGNAL_NOTE} (current signal ${current.date})`)
           if (dry) console.log(`\u2192 stakeholders.md  ${previewLine(`- [${current.date}] [signal:${sig}] ${plain}`)}`)
@@ -3989,8 +3991,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           continue
         }
       }
-      const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
-      if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+      const sigInline = (body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1]
+      if (sigInline) body = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
       // No date: written as "[undated]", never with today's date. This
       // includes the first signal of a new person.
       const entryDate = date
@@ -4526,7 +4528,9 @@ function cmdReceipts(args) {
 function handoffPeople(eng) {
   const md = readClean(eng, 'stakeholders.md')
   const rights = decisionRightsRows(md).map(r => `- ${r.decision}: ${r.decider || '(unknown)'}${r.status ? ` [${r.status}]` : ''}`)
-  const people = stakeholderRows(md).map(p => `- ${p.name}${p.role ? `: ${p.role}` : ''}${/^left$/i.test(p.stance) ? ' (left this work)' : ''}`)
+  // The latest dated signal wins over the table cell, as in status and prep.
+  const latest = new Map(graphStakeholders(eng).map(p => [p.name, p.signal]))
+  const people = stakeholderRows(md).map(p => `- ${p.name}${p.role ? `: ${p.role}` : ''}${/^left$/i.test(latest.get(p.name) || p.stance) ? ' (left this work)' : ''}`)
   return `## People and decision rights - stakeholders.md\n${[...rights, ...people].join('\n') || '(none recorded; ask who approves a release and who accepts the result)'}`
 }
 

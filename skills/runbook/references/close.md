@@ -19,13 +19,14 @@ Lead with what is being transferred, what the receiving team can demonstrably do
 
 ## Close gate
 
-Apply this gate to assess readiness or to close. Refuse a green close when a check fails, and name that check. [Evidence rules for the close gate](#evidence-rules-for-the-close-gate) says how to prove each check.
+Apply it to assess readiness or to close. Refuse a green close when a check fails, and name that check. [Evidence rules for the close gate](#evidence-rules-for-the-close-gate) says how to prove each check.
 
 - **Value:** the funded value bucket has a measured result with evidence, accepted by a named customer owner; or the retrospective records "not measured; sponsor accepted pending". A measured result that nobody accepted closes as `claimed`.
 - **Operation:** the receiving team has accepted the operating duties, with a source. Access, failure triage, recovery and the AI switch-off, where they apply, are verified under that team's own access.
-- **Solo change:** one customer engineer makes one real change alone while you watch. Record who made it, what changed and the result, or `not applicable`. A missing one is an open transfer risk; it does not refuse the close.
+- **Solo change:** one customer engineer makes one real change alone while you watch. Record who made it, what changed and the result, or `not applicable`. If missing, list it under Open items; the close can proceed.
 - **Evidence:** an audit receipt covers the final shipped path. For AI, the final eval verdict, operating owner, review authority and fallback are on record.
-- **Access:** each grant that the FDE or an agent held is proven revoked by a check that now fails; a request is not revocation. The engagement record and raw source pulls have an agreed disposition.
+- **Access:** each grant that the FDE or an agent held is proven revoked by a check that now fails; a request is not revocation. The record and raw source pulls have an agreed disposition.
+- **CLI:** `fde log phase close` also refuses open risks and a value bucket with no accepted row; `--force` records an exception the sponsor accepted.
 
 ## Method
 

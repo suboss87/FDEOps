@@ -285,8 +285,10 @@ ok('README skill install commands name a discoverable entry')
     if (!/ask once per session before the first download/.test(text)) problems.push(`${rel} must ask the FDE once per session before the first download`)
   }
   problems.push(...unpinnedDownloads(root, version))
-  if (problems.length) problems.forEach(fail)
-  else ok(`skill text pins the CLI download to ${version} and asks first`)
+  if (problems.length) {
+    problems.forEach(fail)
+    console.error(`After a version change: set the version in skills/fde/SKILL.md and skills/fde/references/task-context.md, then run npm run generate:skills. That updates every generated copy listed above.`)
+  } else ok(`skill text pins the CLI download to ${version} and asks first`)
 }
 
 // The frontmatter description is the only text every host reads before deciding

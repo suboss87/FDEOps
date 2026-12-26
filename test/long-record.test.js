@@ -158,3 +158,36 @@ test('do first names the high risk and never a sealed one; the handoff marks who
   f.ok(['log', 'person', `Ines Holt|former sponsor|left|call ${daysAgo(9)}|`])
   assert.match(f.ok(['handoff']), /- Ines Holt: former sponsor \(left this work\)/)
 })
+
+test('age moves only between lines with the same risk text', () => {
+  const md = open => `# Risks\n\n${open}\n\n## Retired\n- [2026-10-20] (tidy dedupe) [2026-10-01] [@me] The data feed from SAP is late\n- [2026-10-20] (tidy dedupe) [2026-10-01] VPN access missing\n- [2026-11-01] (retired) | VPN access missing | high | Raj | open | [reason: granted by IT]\n`
+  const aged = line => agingRisks(md(line), { today: '2026-12-26' })
+  assert.equal(aged('- [2026-12-26] The data feed from SAP drops currency codes').length, 0)
+  assert.equal(aged('- [2026-12-26] VPN access missing').length, 0)
+  assert.equal(aged('- [2026-12-26] The data feed from SAP is late')[0].date, '2026-10-01')
+})
+
+test('the handoff follows the latest signal about a person, not an old table cell', t => {
+  const f = fixture(t)
+  f.ok(['log', 'person', `Dana Reed|VP Ops|left|call ${daysAgo(9)}|`])
+  assert.match(f.ok(['handoff']), /- Dana Reed: VP Ops \(left this work\)/)
+  f.ok(['log', 'contact', 'Dana Reed: back on the project', '--signal', 'green', '--date', daysAgo(2)])
+  assert.match(f.ok(['handoff']), /- Dana Reed: VP Ops$/m)
+})
+
+test('a departure logged as a contact is committed with its ledger row', t => {
+  const f = fixture(t)
+  f.ok(['log', 'contact', 'Dana Reed left the company [signal:left]'])
+  assert.doesNotMatch(f.ok(['status']), /dirty/)
+})
+
+test('a preserved copy ends after its open risks, and later notes stay searchable', () => {
+  const { blankPreservedCopies } = require('../bin/lib/context')
+  const block = close => `intro\n---\n[fdeops context preserved at 2026-12-01T00:00:00Z]\nRecent decisions (tail):\ncopied one\n---\ncopied two\n\nOpen risks:\n- copied risk\n${close}\n\nZookeeper note\n`
+  for (const close of ['---', '']) {
+    const out = blankPreservedCopies(block(close))
+    assert.doesNotMatch(out, /copied/)
+    assert.match(out, /Zookeeper note/)
+    assert.equal(out.split('\n').length, block(close).split('\n').length)
+  }
+})

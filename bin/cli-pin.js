@@ -16,7 +16,7 @@ function unpinnedDownloads(root, version) {
   const problems = []
   for (const file of agentText.flatMap(rel => filesUnder(path.join(root, rel)))) {
     if (path.basename(file) === 'README.md') continue
-    for (const [command, pin] of fs.readFileSync(file, 'utf8').matchAll(/\bnpx\s+(?:-\S+\s+)*fdeops\b(@[^\s`"')]+)?/g)) {
+    for (const [command, pin] of fs.readFileSync(file, 'utf8').matchAll(/\b(?:npx|npm\s+(?:exec|install|i)|pnpm\s+(?:dlx|add)|yarn\s+(?:dlx|add)|bunx)\s+(?:-(?!-package=fdeops)\S+\s+)*(?:--package=)?fdeops\b(@[^\s`"')]+)?/g)) {
       if (pin !== `@${version}`) problems.push(`${path.relative(root, file)} runs \`${command}\`; pin it to fdeops@${version}`)
     }
   }

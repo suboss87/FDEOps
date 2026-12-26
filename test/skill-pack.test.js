@@ -474,7 +474,7 @@ test('agent-facing text pins the CLI download to the package version', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-pin-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.mkdirSync(path.join(dir, 'skills'))
-  for (const command of ['npx --yes fdeops status', 'npx -y fdeops', 'npx fdeops@latest scan', 'npx --yes fdeops@1.2.30']) {
+  for (const command of ['npx --yes fdeops status', 'npx -y fdeops', 'npx fdeops@latest scan', 'npx --package=fdeops fde', 'npm i -g fdeops', 'npm exec fdeops', 'pnpm dlx fdeops', 'npx --yes fdeops@1.2.30']) {
     fs.writeFileSync(path.join(dir, 'skills/a.md'), `Run \`${command}\`.`)
     assert.equal(unpinnedDownloads(dir, '1.2.3').length, 1, command)
   }

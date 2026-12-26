@@ -131,6 +131,8 @@ codex plugin add fdeops@fdeops
 
 Start a new Codex session after the install. `/plugins` in a session opens the plugin browser.
 
+Name the skill in your first request, for example: "Use the fdeops fde skill. This is client01; here are my kickoff notes." Codex 0.176.0 and later list skills by name only, without their descriptions, so a request that names no skill can miss it. To show the descriptions again, set `omit_skill_descriptions = false` under `[features]` in your Codex config.
+
 **Updates.** Manual, one command. It refreshes the marketplace and replaces the installed plugin with the new release:
 
 ```bash

@@ -55,16 +55,24 @@ function riskFingerprint(text) {
     .join(' ')
 }
 
-// Dates of the lines tidy moved out as duplicates, by fingerprint. A risk that
-// was really retired after that starts again when somebody logs it anew.
+// The whole risk text without tags, punctuation and case. Age moves between two
+// lines only when they say the same thing; the first words alone can match a
+// different risk and give it a false date.
+const riskKey = text => String(text || '').toLowerCase()
+  .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|(?:reason|owner|source|signal)\s*:[^\]]*)\]/g, ' ')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+// Dates of the lines tidy moved out as duplicates, by risk text. A risk that
+// was really retired after that starts again when somebody logs it anew. A
+// retired table row keeps its other cells, so each cell is compared.
 function tidiedDates(retired) {
   const echoes = [], ended = new Map(), dates = new Map()
   for (const raw of retired.split('\n')) {
     const m = raw.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*\((tidy dedupe|retired)\)\s*(?:\[(\d{4}-\d{2}-\d{2})\]\s*)?(.*)$/)
     if (!m) continue
-    const key = riskFingerprint(m[4])
-    if (m[2] === 'retired') { if (m[1] > (ended.get(key) || '')) ended.set(key, m[1]) }
-    else if (m[3]) echoes.push({ key, moved: m[1], date: m[3] })
+    if (m[2] === 'retired') {
+      for (const key of [m[4], ...m[4].split('|')].map(riskKey)) if (key && m[1] > (ended.get(key) || '')) ended.set(key, m[1])
+    } else if (m[3] && riskKey(m[4])) echoes.push({ key: riskKey(m[4]), moved: m[1], date: m[3] })
   }
   for (const e of echoes) {
     if (ended.has(e.key) && ended.get(e.key) >= e.moved) continue
@@ -101,7 +109,7 @@ function agingRisks(risksMd, opts = {}) {
   const add = (text, date, loggedBy) => {
     if (!text || SEALED.test(text)) return
     const key = norm(text)
-    const echo = tidied.get(riskFingerprint(text))
+    const echo = tidied.get(riskKey(text))
     if (echo && (!date || echo < date)) date = echo
     if (!date) return
     const prev = byText.get(key)

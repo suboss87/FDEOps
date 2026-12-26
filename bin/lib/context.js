@@ -78,9 +78,13 @@ function blankPreservedCopies(text) {
   const lines = String(text || '').split('\n')
   for (let i = 0; i < lines.length; i++) {
     if (!/^\[fdeops context preserved at \S+\]$/.test(lines[i].trim())) continue
+    // The copied decisions can hold a "---" of their own: the block ends after
+    // its "Open risks:" part, at the closing line or the first empty line.
     let end = i + 1
-    while (end < lines.length && lines[end].trim() !== '---' && !/^## (?:Session end|Debrief)\b/.test(lines[end])) end++
-    if (end >= lines.length) continue
+    while (end < lines.length && lines[end].trim() !== 'Open risks:' && !/^\[fdeops context preserved at /.test(lines[end])) end++
+    if (end >= lines.length || lines[end].trim() !== 'Open risks:') continue
+    end++
+    while (end < lines.length && lines[end].trim() && lines[end].trim() !== '---' && !/^#{1,6}\s/.test(lines[end])) end++
     for (; i < end; i++) lines[i] = ''
   }
   return lines.join('\n')

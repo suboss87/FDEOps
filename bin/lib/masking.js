@@ -13,7 +13,8 @@ const PATTERNS = [
   ['credential', /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:]+:[^/\s@]+@[^\s<>"']+/gi],
   ['credential', /\bBearer\s+[A-Za-z0-9._-]{20,}/gi],
   ['credential', /\b(?:api[_-]?key|secret|password)[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])+"?|'(?:\\.|[^'\\\r\n])+'?|[^\s"']+)/gi],
-  ['email', /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?){1,10}/g],
+  // "fdeops@5.10.9" is this package and its version in a command, not an address.
+  ['email', /(?<![A-Za-z0-9._%+-])(?!fdeops@\d+\.\d+\.\d+(?![\w-]|\.\w))[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?){1,10}/g],
   ['identifier', /\b\d{3}-\d{2}-\d{4}\b/g],
   // Deliberately conservative: international + notation or explicit US shape.
   // Plain integers and dates are not reliably distinguishable from business data.
