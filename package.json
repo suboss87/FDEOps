@@ -11,7 +11,7 @@
     "test": "node --test test/*.test.js",
     "test:skill-routing": "node evals/skill-routing/check.js && node evals/skill-routing/live-smoke.js",
     "prepublishOnly": "node bin/check.js && npm test",
-    "generate:skills": "node bin/generate-skills.js && node bin/catalog-doc.js"
+    "generate:skills": "node bin/generate-skills.js && node bin/catalog-doc.js && node bin/generate-directory.js"
   },
   "files": [
     "bin/",

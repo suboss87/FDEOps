@@ -662,6 +662,8 @@ const expectedSkills = ['fde', ...catalog.map(s => s.name)].sort()
 if (JSON.stringify(skillDirs.sort()) !== JSON.stringify(expectedSkills)) fail('Skill directories differ from catalog')
 try { require('./generate-skills').generate(true); ok('generated standalone reference closure and freshness') }
 catch (error) { fail(error.message) }
+try { require('./generate-directory').generate(true); ok('skills-only directory edition is current') }
+catch (e) { fail(`skills-only directory edition: ${e.message}`) }
 
 function findSkillMd(dir, acc = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
