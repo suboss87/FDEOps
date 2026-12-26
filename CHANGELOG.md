@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.11.0 - 2026-12-26
 
 - Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The headline comes back with the draft, and board memos agree the storyline with the sponsor before anyone more senior sees them.
 - Numbers the sponsor will repeat carry a source grade: A (confirmed by a second source or the acceptance owner), B (measured and cited), C (secondhand, small sample or conflicting) or E (estimate with its basis). The grade sits beside promised, measured and accepted; it does not replace them.
