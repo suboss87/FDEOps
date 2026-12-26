@@ -32,17 +32,21 @@ Inspect repository instructions, working tree, relevant callers, examples, and t
 
 Read **Do not change without asking** in `trust-profile.md` when it exists. Ask before you edit a listed path or setting, even for a routine fix; record the answer in `decisions.md`.
 
-State the observable outcome, constraints, and acceptance checks, reusing agreed criteria for routine fixes. Surface unresolved consequential product choices while continuing independent investigation; do not invent acceptance.
+State the observable outcome, constraints, and acceptance checks, reusing agreed criteria for routine fixes. Surface unresolved consequential product choices, including interface flow, while continuing independent investigation; do not invent acceptance.
 
 ## Build one complete slice
 
-Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes. For an AI path, put the controls in code, not in the prompt: an allow-list of actions, validated inputs and outputs, rate and cost limits, and a supported way to switch the AI path off.
+Choose a coherent path through the real entry point, including its necessary storage, error handling, and interface behavior. Name the failure that would stop expansion and the recovery path for stateful changes.
+
+For an AI path, put the controls in code, not in the prompt: an allow-list of actions, validated inputs and outputs, rate and cost limits, and a supported way to switch the AI path off.
+
+For each allowed action, list its identity, target, limit, whether it can be undone, and who approves it. An action that cannot be undone, moves money or sends data outside the agreed boundary waits for a person, unless documented policy already authorizes it within limits. Log the input and approval behind each action.
 
 Use existing services, fixtures, validation, and repository conventions before adding alternatives. Limit cleanup to making the changed path understandable. For dependency changes, inspect the package source, requested version, lockfile changes, and install-script policy before executing package code. Use the approved package manager and bootstrap controls; do not blanket-enable scripts or include unrelated upgrades.
 
 ## When the slice includes a user interface
 
-Start from the user's main task and the existing design system: reuse components, spacing, typography, and interaction conventions. Make the primary action, current state, and next step clear; use realistic content to expose hierarchy and layout problems before polishing. Resolve consequential flow choices with the user, without turning routine implementation into a design workshop.
+Start from the user's main task and the existing design system: reuse components, spacing, typography, and interaction conventions. Make the primary action, current state, and next step clear; use realistic content to expose hierarchy and layout problems before polishing.
 
 Cover applicable loading, empty, error, success, and permission states. Keep controls labelled, keyboard-operable, and usable on the intended screen sizes; check focus, contrast, long content, and overflow. Exercise the implemented journey in a browser, including its persisted result, using [QA](references/qa.md). A screenshot alone does not prove interaction or accessibility; disclose unavailable checks. Non-UI work skips this section.
 
@@ -51,8 +55,6 @@ Cover applicable loading, empty, error, success, and permission states. Keep con
 Add or update automated coverage when meaningful and feasible, including the relevant failure path. Check that existing tests actually exercise the change. Derive expected results from the agreed behavior or an independent fixture, not by repeating the implementation in the assertion; a passing test must be capable of detecting a wrong result. Explain manual-only coverage and its limits. Run focused checks, then required repository checks; use [QA](references/qa.md) for the affected journey when appropriate and [eval-pack](references/eval-pack.md) for uncertain model behavior. Record evidence and unrun checks with [verification](references/verification.md).
 
 Inspect the final diff against the agreed outcome. Update affected existing documentation and examples when public behavior, interfaces, configuration, or operating steps change. Exercise relevant commands or state what could not run. For substantial or risky work, use [review](references/review.md) with a separate reviewer when available; label a self-check honestly. Reverify affected behavior after repairs.
-
-*Fictional example:* Northstar needs failed imports to be recoverable. A useful first slice takes one failed import through the existing retry action to a persisted result, including the retry's failure behavior. A new button alone does not demonstrate recovery.
 
 ## When it goes wrong
 
@@ -66,6 +68,6 @@ Inspect the final diff against the agreed outcome. Update affected existing docu
 
 Sections shown as core steps here: the opening (Enter when, Read first). Read [the full method](references/build.md) for their detail.
 
-Read [the full method](references/build.md) for: Completion.
+Read [the full method](references/build.md) for: Completion; Worked example.
 
 Supporting references, included in this skill; load one only when the task needs it: [debug](references/debug.md), [domain-map](references/domain-map.md), [eval-pack](references/eval-pack.md), [integrate](references/integrate.md), [qa](references/qa.md), [review](references/review.md), [ship](references/ship.md), [verification](references/verification.md).

@@ -1,6 +1,6 @@
 # score-use-cases - Score use cases
 
-**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, or the FDE needs to recommend which problem to solve first.
+**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, someone asks what to do after an accepted result, or the FDE needs to recommend which problem to solve first.
 
 **Read first:** `reality.md`, `brief.md`, `terrain.md`, `context.md`. If `business-case.md` or `prototype-log.md` exist from poc, load those - they carry forward.
 
@@ -9,6 +9,14 @@ The most dangerous moment in a multi-use-case engagement is when the technically
 ## Method (you do this work)
 
 **1. List every candidate.** From the brief, from discovery conversations, from the FDE's own observations. Include the ones the customer hasn't said aloud but the codebase implies - a high-churn module with no tests is a candidate even if nobody named it.
+
+**When the question is what to do after this result, build the list from the record first.** Collect the next-phase and separate-engagement items in `decisions.md`, the plan's kill list, and problems the work exposed, each with its source.
+
+If the current result is not accepted yet, getting that acceptance is the next step; do not rank new work ahead of it.
+
+For each follow-on candidate, name what it reuses from the current delivery: access, integration, eval cases or operating team. Count reuse only in the Feasibility score, and check that the existing permission covers the new use.
+
+Take the top candidate to your own account owner before you propose it to the customer, and build its case with [business-case](business-case.md).
 
 Before ranking work for the proposed step, identify hard feasibility, access, data-permission and policy constraints. Keep blocked or unverified candidates visible with the affected step, owner or authority gap, and evidence needed to reconsider. A high score cannot make dependent work eligible. An authorized design or evidence check may proceed while implementation is blocked; a sponsor's preference does not grant missing API or data permission.
 
@@ -78,5 +86,4 @@ Walk the FDE through the eligible options, relevant blockers and any uncertainty
 - Scores expose assumptions; evidence and eligible scope govern the recommendation.
 - A numerical advantage cannot override a hard constraint or unknown permission.
 - The technically interesting problem that scores low gets deferred, not pursued.
-- Present the model; let the human decide. If overridden, log the trade-off.
 - A use case with no active sponsor is a research project, not an engagement deliverable.

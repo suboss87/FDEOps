@@ -66,6 +66,7 @@ For closure or readiness assessment, report to the FDE: did the engagement achie
 | Only the operators know how to use it | Show each user group how to use the result, and name a customer-side person who answers their questions. |
 | The receiving team has not run the system | Hold the handoff until they rehearse a real task with you watching. |
 | You still hold keys or jobs | List each one, who revokes it, and the check that proves it is gone. |
+| The customer still asks you for help after the exit date | Send the request to the agreed support contact or offer managed operation as a priced scope; do not absorb it. |
 | No one signs acceptance | Record the handoff as delivered, not accepted, and name who should sign. |
 
 ## More in the method

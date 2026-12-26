@@ -34,6 +34,12 @@ A sponsor naming an operating team is a proposal until that team accepts respons
 
 **2. Understand participation.** Identify the sponsor, people helping the work, access/process owners, people raising concerns, and required participants not yet consulted.
 
+**2b. Map your own side in the same table.** Name who owns the account commercially, who in your product team takes feedback, who supports the customer after you leave, and who can approve a commitment that your company must keep.
+
+Agree who tells the customer what, so the customer does not get two answers.
+
+Do not promise a roadmap date, a price, a contract term, extra staff or a policy exception for your company unless its approver has agreed.
+
 **3. Track observable changes.** Compare communication and decisions with the agreed cadence and the person's usual pattern.
 
 Choose follow-up timing from the decision deadline and potential impact.
@@ -73,14 +79,13 @@ State the decision that can proceed under confirmed authority and any dependent 
 - Resolve scoped authority from evidence; influence is not delegation.
 - Separate observed behavior, stated concerns and possible explanations.
 - Ownership requires applicable agreement, not an unchallenged name in a table.
-- Reuse confirmed decisions and scale follow-up to impact.
 - Preserve attributed history and unknowns; never fabricate agreement.
 
 ## When it goes wrong
 
 | You observe | Do this |
 |---|---|
-| Your own side gives the customer two answers | Map your account owner, product contact and support; agree who tells the customer what. |
+| The customer asks for a roadmap date, a price or an exception | Record it as proposed and take it to the person in your company who can approve it; do not promise it. |
 | Two people both claim the decision | Record both claims with sources and ask the sponsor who signs; do not pick one. |
 | The decider never replies | Name the decision, the date it blocks and the fallback, and escalate through the sponsor. |
 | The org chart and real behavior differ | Map who actually approved past changes, and mark the chart as a claim. |

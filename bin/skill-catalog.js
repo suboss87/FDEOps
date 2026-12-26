@@ -64,7 +64,7 @@ module.exports = [
     "group": "Discover",
     "invocation": "human",
     "result": "A ranked use-case shortlist with evidence and trade-offs.",
-    "description": "Rank competing use cases by value, feasibility and evidence. Use when the customer says \"we want to do everything\", several problems compete for one team, or you must recommend which problem to solve first.",
+    "description": "Rank competing use cases by value, feasibility and evidence. Use when the customer says \"we want to do everything\", several problems compete for one team, someone asks what to do after an accepted result, or you must recommend which problem to solve first.",
     "inputMode": "context"
   },
   {

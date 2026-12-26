@@ -62,7 +62,8 @@ Signal: <existing alert or check>
 Meaning: <known interpretation>
 Response: <authorized action and when to escalate>
 
-For an AI path, add a short operating loop: who checks a sample of live outputs and how often; what normal output looks like, so drift is visible; which signal restores full human review; how to switch the AI path off with the supported fallback; and that each production failure becomes a regression case before its fix ships: add its input and the expected result to the case set that runs at every release. Mark any part of the loop that nobody owns as an open readiness gap.
+## AI operating loop (only for an AI path)
+Review / cost / change / failure / limits: <rule, cadence and owner for each>
 
 ## Open readiness gaps
 Missing evidence, owner to confirm, and proposed next check.
@@ -70,7 +71,15 @@ Missing evidence, owner to confirm, and proposed next check.
 
 Do not pad the document with an arbitrary number of failures, contacts or commands. A stated retry problem without a known cause should remain an investigation item, not become a fabricated repair procedure. A suggested owner is not an accepted operating responsibility.
 
-For AI components, include relevant model and configuration versions, evaluation checks, failure limits and the supported way to pause actions. Do not assume retraining or autonomous operation is required.
+## Operate an AI path (core steps)
+
+Write these five rules into the guide, each with an owner; a rule that nobody owns is an open readiness gap:
+
+- **Review:** name who reads every flagged, overridden or escalated case plus a random sample, and how often.
+- **Cost:** record cost per correct case and the value that triggers a review.
+- **Change:** run the release case set (golden cases plus every past failure) before any model, prompt, tool or source change goes live, including the provider's changes.
+- **Failure:** add each production failure, with its expected result, to the release case set before its fix ships.
+- **Limits:** name the signal that restores full human review, and the signal that switches the AI path off and starts the supported fallback.
 
 ## Verify when requested (core steps)
 
@@ -82,11 +91,11 @@ Record each critical capability separately as verified, failed or untested, with
 
 If a procedure fails, correct the guide or system within scope and repeat the affected check.
 
-## Deliver and retain ownership boundaries
+## Deliver and retain ownership boundaries (core steps)
 
-Return the guide, its verification status and any remaining operating decisions. Save it to the requested location. In a bound engagement, propose updates to `handoff.md` and relevant current-state records under their confirmation rules.
+Return the guide, its verification status and any remaining operating decisions.
 
-Access changes, exports of customer records, sponsor messages and closure decisions require their own authorization. A request for a runbook does not authorize these actions. Transfer only the material the recipient is entitled to receive.
+Access changes, exports of customer records, sponsor messages and closure decisions require their own authorization.
 
 ## Principles
 
@@ -100,12 +109,13 @@ Access changes, exports of customer records, sponsor messages and closure decisi
 
 | You observe | Do this |
 |---|---|
+| The provider announces a model change or retirement | Run the release case set on the replacement before the switch, and name who approves it. |
 | A step has never been run by the operating team | Mark it unrehearsed and schedule a rehearsal before handoff. |
 | An alert has no response step | Add the response, owner and escalation, or remove the alert. |
 | A command needs access the operators lack | Name the access gap and who grants it. |
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first); Verify when requested. Read [the full method](references/runbook.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Operate an AI path; Verify when requested; Deliver and retain ownership boundaries. Read [the full method](references/runbook.md) for their detail.
 
 Supporting references, included in this skill; load one only when the task needs it: [close](references/close.md), [domain-map](references/domain-map.md), [encode-pattern](references/encode-pattern.md), [land](references/land.md), [rollback](references/rollback.md), [verification](references/verification.md).

@@ -43,6 +43,8 @@ A customer delivery checkpoint must let the agreed decision-maker replay and rej
 
 Before deployment, establish these facts from existing evidence or a necessary check.
 
+When users must change how they work, confirm that something counts use of the new path, or record adoption as `unknown`.
+
 Check migration compatibility, old/new version coexistence, delayed jobs, caches, and already-emitted side effects where relevant.
 
 Use the repository's existing secret scanning and security checks; avoid diagnostic commands that print credential matches.
@@ -67,7 +69,7 @@ Before wider exposure, verify expected load/cost, data pipeline behavior, owners
 
 Keep these claims separate: implemented, verified, deployed, measured outcome, and accepted. Include the candidate, target, command/pipeline, applicable checks and unrun checks, review source, evaluation where needed, authority source, recovery evidence, observation, and next owner/action. Attribute acceptance to its actual source and scope. A staging measurement is not production value, and a commit is not deployment.
 
-In engagement mode, write confirmed implementation/decisions and delivery receipts under the existing record rules. Standalone work returns the same receipt or uses the repository's permitted release record. If substantial work remains, retain a [recoverable checkpoint](references/verification.md#recoverable-checkpoint) there. Committing, pushing, opening a PR, publishing, and notifying others are actions governed by the user's workflow, not mandatory steps imposed by this method.
+In engagement mode, write confirmed implementation/decisions and delivery receipts under the existing record rules. Standalone work returns the same receipt or uses the repository's permitted release record. If substantial work remains, retain a [recoverable checkpoint](references/verification.md#recoverable-checkpoint) there. Committing, pushing, opening a PR, publishing, and notifying others are actions governed by the user's workflow.
 
 ## Principles
 

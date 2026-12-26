@@ -24,11 +24,15 @@ A plan for access, credibility and permitted AI use. Apply this discipline durin
 
 **Read first:** apply [task context](references/task-context.md), then retrieve permitted trust constraints, stakeholder evidence and current context. Never read raw private blocks.
 
-Build confidence through useful work, clear evidence and respect for the customer's process. Relationship confidence and access permissions are separate: a strong relationship does not grant production authority.
+Build confidence through useful work, clear evidence and respect for the customer's process. A strong relationship does not grant production authority.
 
 ## Method (you do this work) (core steps)
 
 **1. Establish the access needed now.** Identify the next task, the minimum relevant access, and its actual policy or authorization source.
+
+**1b. Open every required review in the first week.** Ask which security, privacy, architecture, model-risk or procurement reviews must pass before access or go-live, and request each one now.
+
+Give each reviewer one written package: the systems and data touched, where data goes and how long it stays, whether any model provider trains on it, each agent or service account's permissions, what is logged, and how to switch the change off.
 
 **2. Make progress visible.** Choose useful actions for the engagement's stage and agreed cadence:
 
@@ -66,7 +70,7 @@ Mistakes happen.
 ## Access and working agreement
 Current: <permitted task, system/environment and limits>
 Source: <actual authorization/policy and date>
-Next need: <access gap or none; responsible decision-maker if known>
+Open access and reviews, one line each: <item; approver or unknown; date requested; expected wait; what it blocks; status; next step>
 
 ## AI policy
 Status: <prohibited / permitted-with-review / grey-area-treating-as-prohibited>
@@ -77,11 +81,11 @@ Source: <who confirmed, when>
 
 ## Checkpoint
 
-Check whether the next task has the required access and agreement. Reuse current evidence; if a material gap remains, name the applicable decision and next action.
+Check whether the next task has the required access and agreement. If a material gap remains, name the applicable decision and next action.
 
-## Keep expectations current
+## Keep expectations current (core steps)
 
-At the agreed checkpoints, explain what changed, what has been demonstrated and what remains uncertain. If discovery invalidates the expected scope or timeline, surface the evidence when it affects the next decision. A long discovery phase may be appropriate for the work; week numbers alone do not establish impatience or failure.
+At the agreed checkpoints, explain what changed, what has been demonstrated and what remains uncertain.
 
 ## Principles
 
@@ -89,17 +93,17 @@ At the agreed checkpoints, explain what changed, what has been demonstrated and 
 - Use the customer's conventions and credit actual contributions.
 - AI policy applies to the data and use, including engagement memory.
 - Report mistakes promptly, distinguish known causes from hypotheses, and verify recovery.
-- Choose updates and follow-up timing from impact and the agreed cadence.
 
 ## When it goes wrong
 
 | You observe | Do this |
 |---|---|
-| A security, privacy or model-risk review must pass first | Start it in the first week: name the reviewer, what they need and the expected wait, and plan around it. |
+| A review nobody mentioned blocks go-live | Ask for its reviewer, needs and wait today, send one written package, and move the date that depends on it. |
+| You cannot answer a reviewer question | Write `unknown` and name who will answer it; never answer from assumption. |
 | Access is refused or delayed | Offer a read-only or sandbox path, and deliver one result with what you already have. |
 | The customer bans AI-generated code | Agree in writing where AI may help (notes, tests, review), and keep to it. |
 | An early result was wrong | Say so first, show the fix and the check that now catches it. |
 
 ## More in the method
 
-Sections shown as core steps here: Method (you do this work). Read [the full method](references/earn-trust.md) for their detail.
+Sections shown as core steps here: Method (you do this work); Keep expectations current. Read [the full method](references/earn-trust.md) for their detail.

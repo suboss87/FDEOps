@@ -4,11 +4,15 @@
 
 **Read first:** apply [task context](task-context.md), then retrieve permitted trust constraints, stakeholder evidence and current context. Never read raw private blocks.
 
-Build confidence through useful work, clear evidence and respect for the customer's process. Relationship confidence and access permissions are separate: a strong relationship does not grant production authority.
+Build confidence through useful work, clear evidence and respect for the customer's process. A strong relationship does not grant production authority.
 
 ## Method (you do this work)
 
-**1. Establish the access needed now.** Identify the next task, the minimum relevant access, and its actual policy or authorization source. Read-only access, reviewed PRs, branch writes and deployment rights can be granted independently. Reuse permissions already granted for the same scope; do not impose a ladder or ask the customer to re-earn established access. For missing or disputed access, record the blocked task, status, responsible approver or unknown, next action and any supplied expected wait in the existing plan or context. Mark steps that require the FDE or customer to act, such as VPN enrollment or secret provisioning; never collect secret values. Request only what the next task needs and continue independent work. If a security, privacy or model-risk review must pass before access or go-live, start it in the first week: name the reviewer, what they need from you, and the expected wait. Plan around that wait; it often sets the schedule.
+**1. Establish the access needed now.** Identify the next task, the minimum relevant access, and its actual policy or authorization source. Read-only access, reviewed PRs, branch writes and deployment rights can be granted independently. Reuse permissions already granted for the same scope; do not impose a ladder or ask the customer to re-earn established access. For missing or disputed access, record the blocked task, status, approver or unknown, next action and any supplied expected wait in the existing plan or context, and keep the item in the artifact's open list. Mark steps that require the FDE or customer to act, such as VPN enrollment or secret provisioning; never collect secret values. Request only what the next task needs and continue independent work.
+
+**1b. Open every required review in the first week.** Ask which security, privacy, architecture, model-risk or procurement reviews must pass before access or go-live, and request each one now. Ask each reviewer what they need, how long it takes, and which later change would reopen the review. Plan around the longest wait; it often sets the schedule.
+
+Give each reviewer one written package: the systems and data touched, where data goes and how long it stays, whether any model provider trains on it, each agent or service account's permissions, what is logged, and how to switch the change off. Write `unknown` with an owner for each missing answer; never answer a reviewer from assumption.
 
 **2. Make progress visible.** Choose useful actions for the engagement's stage and agreed cadence:
 
@@ -55,7 +59,7 @@ Mistakes happen. What matters is speed and honesty:
 ## Access and working agreement
 Current: <permitted task, system/environment and limits>
 Source: <actual authorization/policy and date>
-Next need: <access gap or none; responsible decision-maker if known>
+Open access and reviews, one line each: <item; approver or unknown; date requested; expected wait; what it blocks; status; next step>
 
 ## AI policy
 Status: <prohibited / permitted-with-review / grey-area-treating-as-prohibited>
@@ -66,7 +70,7 @@ Source: <who confirmed, when>
 
 ## Checkpoint
 
-Check whether the next task has the required access and agreement. Reuse current evidence; if a material gap remains, name the applicable decision and next action.
+Check whether the next task has the required access and agreement. If a material gap remains, name the applicable decision and next action.
 
 ## Keep expectations current
 
@@ -78,4 +82,3 @@ At the agreed checkpoints, explain what changed, what has been demonstrated and 
 - Use the customer's conventions and credit actual contributions.
 - AI policy applies to the data and use, including engagement memory.
 - Report mistakes promptly, distinguish known causes from hypotheses, and verify recovery.
-- Choose updates and follow-up timing from impact and the agreed cadence.

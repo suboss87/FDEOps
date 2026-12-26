@@ -12,7 +12,13 @@ Titles, influence and responsiveness can help you find the right conversation. T
 
 A sponsor naming an operating team is a proposal until that team accepts responsibility. If accounts conflict, record both attributed positions and the unresolved decision; ask the applicable authority to resolve it. Do not choose an owner from seniority, authorship, repository access or silence. Continue authorized work that does not depend on the disputed right.
 
-**2. Understand participation.** Identify the sponsor, people helping the work, access/process owners, people raising concerns, and required participants not yet consulted. One person may fill several roles; none must exist merely to complete a taxonomy. Capture their stated concerns and useful knowledge. Opposition may identify a real defect or unaccepted obligation. Being absent does not prove hidden authority or disengagement. Map your own side too: who owns the account commercially, who in your product team takes feedback, and who supports the customer after you leave. Agree who tells the customer what, so the customer does not get two answers.
+**2. Understand participation.** Identify the sponsor, people helping the work, access/process owners, people raising concerns, and required participants not yet consulted. One person may fill several roles; none must exist merely to complete a taxonomy. Capture their stated concerns and useful knowledge. Opposition may identify a real defect or unaccepted obligation. Being absent does not prove hidden authority or disengagement.
+
+**2b. Map your own side in the same table.** Name who owns the account commercially, who in your product team takes feedback, who supports the customer after you leave, and who can approve a commitment that your company must keep.
+
+Agree who tells the customer what, so the customer does not get two answers.
+
+Do not promise a roadmap date, a price, a contract term, extra staff or a policy exception for your company unless its approver has agreed. Record the request as proposed, take it to that approver with the date the customer needs an answer, and tell the customer who will answer.
 
 **3. Track observable changes.** Compare communication and decisions with the agreed cadence and the person's usual pattern. A delayed reply, shortened meeting or new participant may merit a check; holidays, workload, delegation and scheduling are alternative explanations to escalation. Record the observation separately from any hypothesis. Use green/amber/red only when supported by attributed evidence and its effect on the work; do not derive motives or authority from a color.
 
@@ -59,5 +65,4 @@ Return the map as a draft; when bound and confirmed, save it in `stakeholders.md
 - Resolve scoped authority from evidence; influence is not delegation.
 - Separate observed behavior, stated concerns and possible explanations.
 - Ownership requires applicable agreement, not an unchallenged name in a table.
-- Reuse confirmed decisions and scale follow-up to impact.
 - Preserve attributed history and unknowns; never fabricate agreement.

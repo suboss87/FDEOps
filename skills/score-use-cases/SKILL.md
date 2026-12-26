@@ -1,6 +1,6 @@
 ---
 name: score-use-cases
-description: Rank competing use cases by value, feasibility and evidence. Use when the customer says "we want to do everything", several problems compete for one team, or you must recommend which problem to solve first.
+description: Rank competing use cases by value, feasibility and evidence. Use when the customer says "we want to do everything", several problems compete for one team, someone asks what to do after an accepted result, or you must recommend which problem to solve first.
 ---
 
 # score-use-cases - Score use cases
@@ -20,7 +20,7 @@ A ranked use-case shortlist with evidence and trade-offs. Run this when the FDE 
 - When an engagement is bound, or before a record write, production action, export or external message, read [task context](references/task-context.md) for record, authority and masking rules.
 - If @fde called this task, reuse its sanitized packet and scope. Do not restart setup or repeat answered questions.
 
-**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, or the FDE needs to recommend which problem to solve first.
+**Enter when:** multiple potential use cases compete for attention, the customer says "we want to do everything," a transformation engagement needs a starting point, someone asks what to do after an accepted result, or the FDE needs to recommend which problem to solve first.
 
 **Read first:** `reality.md`, `brief.md`, `terrain.md`, `context.md`. If `business-case.md` or `prototype-log.md` exist from poc, load those - they carry forward.
 
@@ -29,6 +29,14 @@ The most dangerous moment in a multi-use-case engagement is when the technically
 ## Method (you do this work) (core steps)
 
 **1. List every candidate.** From the brief, from discovery conversations, from the FDE's own observations.
+
+**When the question is what to do after this result, build the list from the record first.** Collect the next-phase and separate-engagement items in `decisions.md`, the plan's kill list, and problems the work exposed, each with its source.
+
+If the current result is not accepted yet, getting that acceptance is the next step; do not rank new work ahead of it.
+
+For each follow-on candidate, name what it reuses from the current delivery: access, integration, eval cases or operating team.
+
+Take the top candidate to your own account owner before you propose it to the customer, and build its case with [business-case](references/business-case.md).
 
 Before ranking work for the proposed step, identify hard feasibility, access, data-permission and policy constraints.
 
@@ -71,7 +79,6 @@ Walk the FDE through the eligible options, relevant blockers and any uncertainty
 - Scores expose assumptions; evidence and eligible scope govern the recommendation.
 - A numerical advantage cannot override a hard constraint or unknown permission.
 - The technically interesting problem that scores low gets deferred, not pursued.
-- Present the model; let the human decide. If overridden, log the trade-off.
 - A use case with no active sponsor is a research project, not an engagement deliverable.
 
 ## When it goes wrong
