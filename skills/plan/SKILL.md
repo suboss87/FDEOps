@@ -58,11 +58,13 @@ Preserve supplied ticket identifiers and blocking dependencies; do not renumber 
 
 Carry the agreed acceptance checks and their source into implementation and verification, preferably by linking the existing record.
 
+**Blocked items:** give each one a named person who asks the unblocking question, or "you", and the date they ask it.
+
 **Acceptance criteria gate:** no task moves to build without written happy-path AND unhappy-path criteria.
 
-## Checkpoint
+## Checkpoint (core steps)
 
-For each slice, state the outcome, what blocks it, the pass and fail checks, the result that stops it, and who accepts it. For a phased plan, walk the FDE through the sequence, fragile work, useful touchpoints, acceptance gate, and consequential exclusions. Reuse supplied answers; ask only about a missing or consequentially ambiguous answer.
+For each slice, state the outcome, what blocks it, the pass and fail checks, the result that stops it, and who accepts it.
 
 ## Method - migration strategy (when the engagement is "move from X to Y") (core steps)
 
@@ -105,7 +107,7 @@ Never quietly update tasks.
 
 ## More in the method
 
-Sections shown as core steps here: the opening (Enter when, Read first); Method (you do this work); Method - migration strategy (when the engagement is "move from X to Y"); When the plan changes mid-engagement. Read [the full method](references/plan.md) for their detail.
+Sections shown as core steps here: the opening (Enter when, Read first); Method (you do this work); Checkpoint; Method - migration strategy (when the engagement is "move from X to Y"); When the plan changes mid-engagement. Read [the full method](references/plan.md) for their detail.
 
 Read [the full method](references/plan.md) for: Validation gate (confirm understanding, clarify where it elevates); Artifact; Method - estimation (when the sponsor asks "how long, how much?"); Worked example.
 

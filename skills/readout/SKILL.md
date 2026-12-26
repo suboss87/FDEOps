@@ -43,11 +43,11 @@ This file is an outline. Open [the full method](references/readout.md) before a 
 - **C** - reported secondhand, a staging or small sample, or sources that disagree.
 - **E** - your estimate, with its basis written next to it.
 
-In the record, write the grade with the citation, for example `12 min (B, delivery.md)`.
+Write the grade with the citation: `12 min (B, delivery.md)` in the record, and the source in the sponsor's words on the page you send, `12 min (B, weekly metrics)`.
 
 **Always draft in SCQA.** One page maximum.
 
-Write the sponsor page in the sponsor's words.
+Write the sponsor page in the sponsor's words, and write "date to confirm" for any new date that its owner has not agreed to.
 
 Then add items 1 and 2 to the sponsor page, and keep items 3 to 5 in a separate block headed `FDE notes - do not send`:
 
@@ -80,12 +80,6 @@ Append the draft to `delivery.md` under `## Status - <date>` using the SCQA head
 **Hostile Qs:** 1) … 2) … 3) …
 ```
 
-## Checkpoint (core steps)
-
-Before presenting a consequential draft, check whether its intended reader can identify what changed, what remains unproven, and the decision being requested without extra explanation.
-
-Walk the FDE through the Complication and the Ask - confirm the framing matches what the sponsor can hear right now (check `stakeholders.md` signal first: a red-signal sponsor gets a different opening than a green one).
-
 ## Principles
 
 - The headline gives the meaning; the body proves it. Every headline number has a source and a grade.
@@ -105,8 +99,8 @@ Walk the FDE through the Complication and the Ask - confirm the framing matches 
 
 ## More in the method
 
-Sections shown as core steps here: Method (you do this work); Checkpoint. Read [the full method](references/readout.md) for their detail.
+Sections shown as core steps here: Method (you do this work). Read [the full method](references/readout.md) for their detail.
 
-Read [the full method](references/readout.md) for: Worked example.
+Read [the full method](references/readout.md) for: Checkpoint; Worked example.
 
 Supporting references, included in this skill; load one only when the task needs it: [board-memo](references/board-memo.md), [business-case](references/business-case.md).

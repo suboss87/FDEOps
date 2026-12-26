@@ -31,7 +31,7 @@ Use [task context](references/task-context.md). Supplied permitted context and a
 1. **Define the evaluated surface.** Name the model judgment, inputs, outputs, downstream actions, environment, and relevant failure impact.
 2. **Choose cases by risk and coverage.** Use permitted historical, expert-labeled or clearly marked synthetic cases in three sets: a golden set to shape behavior, a regression set that gains every production failure, and a held-out set that you run only before the verdict.
 3. **Agree the pass rule before the run.** Define quality thresholds, critical failures, coverage expectations, and acceptable uncertainty for this use.
-4. **Run the actual evaluated path.** Record model/provider version, prompts/configuration, retrieval corpus or tools, application revision, environment, fixtures, and run date.
+4. **Run the actual evaluated path.** When the run has a deadline, give each step a day and an owner.
 5. **Verify action authority and controls.** Human approval is required where the user's policy or task requires it.
 6. **Make a scoped verdict.** Report **SHIP** only when agreed criteria pass, critical failures are zero, applicable authority/control checks pass, and material coverage gaps are resolved or the release is explicitly narrowed by the responsible decision-maker.
 

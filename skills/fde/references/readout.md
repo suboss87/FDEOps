@@ -20,7 +20,7 @@
 - **C** - reported secondhand, a staging or small sample, or sources that disagree.
 - **E** - your estimate, with its basis written next to it.
 
-In the record, write the grade with the citation, for example `12 min (B, delivery.md)`. On the page you send, name the same source in the sponsor's words: `12 min (B, weekly metrics)`. A headline that rests on a C or E number says so in plain words. For bound work, run `fde lint` on the record copy: it fails a headline over 25 words or a headline number with no source. It cannot judge meaning; you still check that the headline gives the implication.
+Write the grade with the citation: `12 min (B, delivery.md)` in the record, and the source in the sponsor's words on the page you send, `12 min (B, weekly metrics)`. A headline that rests on a C or E number says so in plain words. For bound work, run `fde lint` on the record copy: it fails a headline over 25 words or a headline number with no source. It cannot judge meaning; you still check that the headline gives the implication.
 
 **Always draft in SCQA.** One page maximum. No other shape.
 
@@ -31,7 +31,7 @@ In the record, write the grade with the citation, for example `12 min (B, delive
 | **Q - Question / Ask** | The one decision or help you need from them. When they must choose, give two or three options with the cost and consequence of each, your recommendation, and the date the choice starts to cost | decisions.md, access/sign-off needs |
 | **A - Answer** | What you recommend / what happens next week (≤3 bullets) | plan Now lane, delivery promised→measured |
 
-Write the sponsor page in the sponsor's words. Record labels such as value ledger, kill list or file names stay in the FDE's notes, not on the page. When the ask is a renewal or expansion, propose the criteria that would justify it; do not leave the sponsor to invent them.
+Write the sponsor page in the sponsor's words, and write "date to confirm" for any new date that its owner has not agreed to. Record labels such as value ledger, kill list or file names stay in the FDE's notes, not on the page. When the ask is a renewal or expansion, propose the criteria that would justify it; do not leave the sponsor to invent them.
 
 Then add items 1 and 2 to the sponsor page, and keep items 3 to 5 in a separate block headed `FDE notes - do not send`:
 1. **Value this week** - from the value ledger: promised → measured (or "pending") → **accepted by whom**, with evidence citation. An unaccepted measurement stays labeled as measured but unaccepted; do not present it as realized or accepted value. Preserve the actual decision needed: it may be funding a bounded test to resolve uncertainty, rather than asking for sign-off on evidence that does not yet exist.
