@@ -26,7 +26,7 @@ The CLI uses local files and Git, without network calls. Install it on the FDE's
 | did we agree / who decided / why did we | `fde receipts <term>` |
 | sponsor update / defend the number | `fde defend` |
 | successor / rotation / portable handoff | `fde handoff` (stdout; `--out new-file.md` only after export requested) |
-| a colleague takes over the record | log the change with `fde log decision`, then after confirmation `fde owner set <their email>` so later entries carry their name; they start with `audit.md` |
+| a colleague takes over the record | log the change with `fde log decision`, then after confirmation `fde owner set <their email>` so later entries carry their name; follow [Hand the record to a colleague](#hand-the-record-to-a-colleague) |
 | a stakeholder left | after confirmation, `fde log person "Who\|Role\|left\|Last evidence\|Notes"`; if an older CLI refuses `left`, tell the FDE that the departure is not saved as a signal and log it with `fde log contact`; if they signed off, follow `who-decides.md` |
 | they went quiet | Review evidence with `rescue.md`; confirm a signal change before `fde log contact "…" --signal amber\|green\|red` |
 | the customer accepted the number | after confirmation, `fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: …]` (refuses a date before the measurement, and a bucket other than cost-save, risk-mitigation or revenue-uplift) |
@@ -57,6 +57,15 @@ The CLI uses local files and Git, without network calls. Install it on the FDE's
 ### Keep open work visible
 
 For confirmed follow-ups, maintain `## Commitments` and `## Open questions` in the existing `context.md`. Use unchecked bullets for unresolved items and check them only after confirmed resolution. A commitment says who owes what to whom; include a source and `due: YYYY-MM-DD` or `review: YYYY-MM-DD` only when agreed. Preserve unresolved `unknown - ask:` questions here when they affect the next decision. Do not infer a promise from a suggestion. `resume` and `prep` surface these entries with sources; dates prompt a status check, not an invented escalation. For a meeting, select relevant entries and use targeted recall for supporting evidence. Users describe the follow-up naturally; maintain the record for them.
+
+### Hand the record to a colleague
+
+Do this while the current holder can still answer.
+
+1. Run `fde handoff`. Fill each line under **Missing for the next person** with the current holder: access in `## Next person` of `handoff.md` (system, grant, who approves it; `## Access` stays the list of grants to revoke), build state in `## Implementation checkpoint` and promises in `## Commitments` of `context.md`. Access does not transfer with the record; each grant needs its own approval.
+2. Let the colleague, or a fresh agent session, read only the packet and answer five questions: Who approves a release, and who accepts the result? What is half built, where, and what passes? Which access do I need, and who grants it? What did we promise, to whom, by when? What must I not do?
+3. Each answer that is missing or wrong is a gap in the record. Correct the record, not only the conversation. Put what nobody can answer in `## Open questions` with the person to ask.
+4. The colleague then starts with [audit](audit.md) and checks the claims that affect their first change.
 
 ### Answer from the record
 

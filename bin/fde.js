@@ -37,7 +37,7 @@ const os = require('os')
 const crypto = require('crypto')
 const { execSync, execFileSync } = require('child_process')
 const { createMemoryApi } = require('./lib/memory')
-const { pendingSummary } = require('./lib/follow-through')
+const { pendingSummary, pendingItems } = require('./lib/follow-through')
 const { createTrustApi } = require('./lib/trust')
 const vault = require('./lib/vault')
 const context = require('./lib/context')
@@ -4536,6 +4536,27 @@ function handoffPeople(eng) {
   return `## People and decision rights - stakeholders.md\n${[...rights, ...people].join('\n') || '(none recorded; ask who approves a release and who accepts the result)'}`
 }
 
+// What a colleague needs to continue the work: the saved build checkpoint, open
+// commitments and questions, and a plain list of what the record does not hold.
+function handoffOpenWork(eng) {
+  const ctx = readClean(eng, 'context.md')
+  const checkpoint = stripTemplateNoise(context.implementationCheckpoint(ctx).checkpoint).trim()
+  const items = pendingItems(ctx)
+  const shown = items.slice(0, 20)
+  // "## Access" lists the grants to revoke at close. What the next person needs
+  // is a different list; a header row alone names nothing.
+  const next = stripTemplateNoise(sectionBody(readClean(eng, 'handoff.md'), 'Next person')).trim()
+  const rows = next.split('\n').filter(l => /^\s*\|/.test(l) && !isTableSep(l.trim()))
+  const access = rows.length > 1 || /^\s*[-*]\s+\S/m.test(next)
+  const missing = [
+    !access && 'access: no list under "Next person" in handoff.md. Name each system, the grant, and who approves it for the next person.',
+    !checkpoint && 'build state: no implementation checkpoint. Name the repository, branch and revision, the environment, what passes, what is half done and the next step.',
+    !items.length && 'commitments: no open commitment or question. Confirm that nothing is owed.',
+  ].filter(Boolean)
+  // The missing list comes first: a small packet cuts the end of a section.
+  return `## Open work - context.md\n${missing.length ? `### Missing for the next person\n${missing.map(m => '- ' + m).join('\n')}\n\n` : ''}### Build checkpoint (saved state; check the working tree before you act)\n${checkpoint || '(none recorded)'}\n\n### Commitments and questions (${items.length} open on record${items.length > shown.length ? `; first ${shown.length} listed` : ''})\n${shown.map(i => '- ' + i).join('\n') || '(none recorded)'}`
+}
+
 function cmdHandoff(args, label = 'Handoff') {
   let parsed
   try { parsed = contextBudget(args) } catch (e) { console.error(e.message); process.exit(1) }
@@ -4575,6 +4596,7 @@ function cmdHandoff(args, label = 'Handoff') {
     `## Constraints - trust-profile.md\n${stripTemplateNoise(readClean(eng, 'trust-profile.md')) || '(missing)'}`,
     `## Signer and success - success.md\nSigner: ${signer || '(missing; do not infer)'}\n${success || '(missing)'}`,
     `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${openRiskLines(eng).map(l => '- ' + l).join('\n') || '(none recorded; not proof of no risk)'}`,
+    label === 'Handoff' ? handoffOpenWork(eng) : '',
     label === 'Handoff' ? handoffPeople(eng) : '',
     label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}${drills ? `\n\n### Latest drills - runbook.md\n${drills}` : ''}` : '',
     `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}${superseded.length ? `\n\n## Superseded value rows - replaced by a later row for the same slice\n${superseded.map(r => rowText(r) + ' [superseded]' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n')}` : ''}`,

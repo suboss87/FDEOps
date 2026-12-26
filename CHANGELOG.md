@@ -19,6 +19,7 @@
 - A next action that waited behind another one becomes current again when later-dated notes name it. Before, debrief skipped it as a replay.
 - A withdrawal by decision shows the values that were current on its date, not a later measurement. Rows replaced by a later acceptance no longer carry a conflict note.
 - `fde handoff` lists decision rights, people and the latest drill lines. Open risks show their owner and opening date in `handoff` and `resume`.
+- `fde handoff` shows the saved build checkpoint and the open commitments and questions, and lists what the next person still needs: access, build state or commitments. `@fde` has a short routine to hand a record to a colleague, with five questions that the packet must answer.
 - With a high risk open, the "do first" line names that risk. The handoff marks a person who left the work.
 - Commands that the CLI prints after an `npx` start name the running version (`npx fdeops@<version> ...`), so a follow-up command cannot run an older global copy.
 - The handoff follows the latest dated signal about each person. Risk age moves only between lines with the same text.
