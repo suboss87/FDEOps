@@ -13,6 +13,13 @@
 - `fde defend` and `fde handoff` list decisions that have no meeting date in their own section. `fde graph` includes them, so `--about` no longer answers NOT IN THE RECORD for a decision that is recorded.
 - `fde graph` reads a signer with a `[source: ...]` tag by name. `fde graph --gaps` on an empty record says that nothing is recorded yet.
 - The install guide explains the skills installer prompts, the global scope and the install without prompts.
+- `fde log person` takes the signal `left` for a person who no longer works on this. Their last signal stops setting the trust of the client; the history stays.
+- An open risk in the table keeps its age after `fde tidy` removes the duplicate dated line. A sealed risk is not counted as aging. `fde resume` and the session-start hook show the aging line too.
+- A next action that waited behind another one becomes current again when later-dated notes name it. Before, debrief skipped it as a replay.
+- A withdrawal by decision shows the values that were current on its date, not a later measurement. Rows replaced by a later acceptance no longer carry a conflict note.
+- `fde handoff` lists decision rights, people and the latest drill lines. Open risks show their owner and opening date in `handoff` and `resume`.
+- With a high risk open, the "do first" line names that risk. The handoff marks a person who left the work.
+- A risk that starts with `HIGH:` counts as high. `receipts` and `recall` skip the copies that the pre-compaction snapshot keeps in `context.md`.
 
 ## 5.10.9 - 2026-12-18
 

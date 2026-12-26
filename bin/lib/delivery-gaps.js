@@ -13,7 +13,7 @@ function deliverySummary(e) {
   const gaps = []
   const add = (kind, text, action, source, tone = 'amber') => gaps.push({ kind, text, action, source, tone })
   if (signals.memoryWarn) add('record', 'Record needs repair: ' + signals.memoryWarn, 'Review and repair the client record before relying on it', 'context.md', 'red')
-  if (e.highRisks) add('blocker', `${e.highRisks} high risk${e.highRisks === 1 ? '' : 's'} open`, 'Review the highest-priority open risk and confirm its owner', 'risks.md', 'red')
+  if (e.highRisks) add('blocker', `${e.highRisks} high risk${e.highRisks === 1 ? '' : 's'} open`, `Review ${e.topRisk ? 'this' : 'the highest-priority'} open risk and confirm its owner${e.topRisk ? `: ${e.topRisk}` : ''}`, 'risks.md', 'red')
   if (signals.trust === 'RED') add('trust', 'Check in with the customer: trust is at risk', 'Confirm the customer concern before continuing delivery', 'stakeholders.md', 'red')
   if (e.hasSigner === false) add('signer', 'Acceptance owner not recorded', 'Name who can accept the outcome and confirm their authority', 'success.md')
   const missingEvidence = rows.filter(r => r.evidenceMissing).length
