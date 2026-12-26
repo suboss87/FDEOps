@@ -1,6 +1,6 @@
 # encode-pattern - Encode the pattern
 
-**Context:** apply [task context and evidence](task-context.md) before using the named records below.
+**Context:** apply [task context and evidence](task-context.md) before you use the records this method names.
 
 **Enter when:** the engagement is closing and reusable patterns exist, a technique worked well and will apply to future clients, the FDE notices themselves doing the same thing on a second engagement, or close identified a pattern worth preserving.
 
@@ -10,7 +10,7 @@
 
 ## Method (you do this work)
 
-**1. Identify the pattern candidates.** Scan the engagement for things that:
+**1. Identify the pattern candidates.** Look for what worked, what failed in a predictable way, what was discovered late, and which workaround or political dynamic others would meet too:
 
 | Signal | Example |
 |--------|---------|
@@ -45,7 +45,7 @@ Ask a focused follow-up only if missing attribution or rationale materially chan
 <Permitted source, what happened, measured result, and limits. Keep identifying evidence in its original customer record.>
 ```
 
-**3. The pattern quality test.** Before encoding:
+**3. The pattern quality test.** Before you encode a pattern, check that it is transferable, specific enough and repeatable:
 
 | Test | Pass | Fail |
 |------|------|------|
@@ -77,9 +77,9 @@ Ask a focused follow-up only if missing attribution or rationale materially chan
 
 Cross-client reuse requires an explicitly approved generalization exported to a user-chosen destination, permitted by the source customer's data policy. Review exactly what will leave the record before export. Do not automatically scan other clients, export patterns, or maintain a shared library. In the receiving engagement, use only the approved export and recheck applicability, counterexamples, and that customer's policy before reuse; do not pull the source client record into its context.
 
-**7. Product signal.** When the gap is in your own company's product (a missing feature, a workaround you built, a limit that blocked the customer), write one product signal: what the customer needed, the workaround, how often it happens, and what it cost. Leave out customer-identifying details unless the customer's data policy permits them. Send it to the product owner named in the who-decides map; record that you sent it, not that it was accepted.
+**7. Product signal.** When the gap is in your own company's product (a missing feature, a workaround you built, a limit that blocked the customer), write one product signal: what the customer needed, the workaround, how often it happens, and what it cost. Leave out customer-identifying details unless the customer's data policy permits them. Address the draft to the product owner; the FDE sends it.
 
-A pattern learned twice is a process failure. Encoding it prevents the third time.
+When the same lesson comes up twice, encode it so that it does not come up a third time.
 
 ## Tag the customization
 

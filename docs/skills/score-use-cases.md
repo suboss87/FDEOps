@@ -18,7 +18,7 @@ Garvey has three candidates: fix payment reconciliation, redesign the ops dashbo
 ## What you get
 
 - A go-gate check per candidate: real pain, bounded scope, countable value, data readiness and a named owner.
-- A table with five scores from 1 to 5, a computed score and a recommendation for each eligible candidate.
+- A table with five ratings from 1 to 5 and, for each eligible candidate, one line that says why it sits where it does. There is no computed score.
 - Blocked candidates listed apart, each with the owner who can clear the block.
 - If one uncertain input could reverse the order, the alternative ranking and the smallest check that settles it.
 
@@ -33,7 +33,7 @@ In a bound engagement the table goes to `reality.md`.
 ## Limits
 
 - The scores are an ordinal discussion aid. They are not calibrated estimates of value.
-- A high score cannot override a hard constraint or a missing permission.
+- A high rating cannot override a hard constraint or a missing permission.
 - The decision-maker may override the ranking. It logs the choice and the trade-off; an unconfirmed choice stays proposed.
 
 ## Works with

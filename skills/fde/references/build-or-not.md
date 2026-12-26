@@ -2,13 +2,13 @@
 
 **Enter when:** someone proposes AI or an agent for one workflow ("can we put an agent on this?", "let's automate this with AI"), a POC request names AI before the problem is clear, or a scored use case needs a go or no-go before build time is committed.
 
-**Read first:** `brief.md`, `reality.md`, `terrain.md`, `trust-profile.md`, `context.md` when they exist. Reuse discovery and scoring evidence; do not ask again for what they already answer.
+**Read first:** `brief.md`, `reality.md`, `terrain.md`, `context.md` and the client policy that `fde resume` prints, when they exist. Reuse discovery and scoring evidence; do not ask again for what they already answer.
 
 This is a desk check: it builds nothing. A weak AI candidate usually fails at one of three points: plain software would do the job, the customer cannot tolerate the errors, or nobody can say what a correct result looks like. Find that point before build time is spent. This checks one candidate; use [score-use-cases](score-use-cases.md) to rank several.
 
 ## Method (you do this work)
 
-**1. Define one case in three lines.** Trigger: what starts one case. Inputs: what the worker has in hand. Done: what a correct finished case looks like and who checks it. If a line cannot be written, that is the first finding: ask for it or write `unknown`. An agent cannot be tested against a result nobody can describe.
+**1. Define one case in three lines.** Write the trigger (what starts one case), the inputs (what the worker has in hand) and the Done line (what a correct finished case looks like and who checks it). If a line cannot be written, that is the first finding: ask for it or write `unknown`. An agent cannot be tested against a result nobody can describe.
 
 **2. Try the simpler tool first.** Check whether the work needs an agent at all:
 
@@ -58,8 +58,6 @@ A must-never error with no check outside the model, or unknown action authority,
 
 **7. Carry a Build verdict forward.** Hand on the three-line case, the must-never errors, the layered checks and the real cases. They become the acceptance criteria in [scope](hold-scope.md), the eval cases in [evaluate](eval-pack.md) and the release gates in [ship](ship.md). The verdict is a recommendation; the customer owner decides whether build time is spent.
 
-*Fictional example:* Garvey asks for an agent to code supplier invoices. Most invoices match a purchase order exactly, so plain matching rules handle them: Redirect for that part. The exceptions need judgment across email, the ERP and contract terms; an accounts clerk already reviews each one, and the monthly reconciliation catches misses. Volume per week and time per exception are `unknown` until the finance owner supplies them, so the verdict is conditional. Verdict: Build, for the exceptions only, with the clerk's review kept until the evals earn its reduction.
-
 ## Artifact
 
 **`reality.md`** - the candidate, its three-line case, the evidence table, unknowns and the verdict.
@@ -69,6 +67,10 @@ A must-never error with no check outside the model, or unknown action authority,
 ## Checkpoint
 
 Walk the FDE through the verdict, the one finding that drove it most and any unknown that could reverse it. Keep the build decision pending the customer owner; silence is not approval.
+
+## Worked example
+
+*Fictional example:* Garvey asks for an agent to code supplier invoices. Most invoices match a purchase order exactly, so plain matching rules handle them: Redirect for that part. The exceptions need judgment across email, the ERP and contract terms; an accounts clerk already reviews each one, and the monthly reconciliation catches misses. Volume per week and time per exception are `unknown` until the finance owner supplies them, so the verdict is conditional. Verdict: Build, for the exceptions only, with the clerk's review kept until the evals earn its reduction.
 
 ## Principles
 

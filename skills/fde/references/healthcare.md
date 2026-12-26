@@ -2,7 +2,7 @@
 
 **Activate when you hear:** patient records, EHR/EMR, clinical data · HIPAA, HITECH, HL7, FHIR · hospital, clinic, payer, pharma · "we handle patient data," even informally. Loads **alongside** the active phase.
 
-**Read first:** `trust-profile.md` always - PHI classification and AI policy before any action. `terrain.md` only when reviewing patient-data code.
+**Read first:** the client policy that `fde resume` prints, or the supplied policy - PHI classification and AI policy before any action. `terrain.md` only when reviewing patient-data code.
 
 A PHI breach can end an operating licence; an audit-trail gap can invalidate a clinical trial; a model trained on patient data without consent can trigger federal investigation.
 
@@ -28,8 +28,8 @@ Clinical systems need emergency override (a clinician must reach a record even w
 
 ## Minimisation, consent, encryption
 
-- Store the minimum PHI for the purpose; if de-identified data answers the question, use it. De-identification = HIPAA Safe Harbor's 18 identifiers - a legal definition, not a judgment call.
-- Data collected for one purpose can't serve another without consent - **including model training.** A model trained on records without explicit consent is immediate legal exposure.
+- Store the minimum PHI for the purpose; if de-identified data answers the question, use it. HIPAA has two de-identification methods: safe harbor (18 identifiers removed and no actual knowledge that the rest identifies a person) and expert determination. The privacy officer decides which one applies.
+- A new use of patient data, **including model training**, needs a permitted basis and a BAA that allows it. Get the privacy officer's written answer before you use the data.
 - Minimums: TLS 1.2+ in transit (1.3 preferred), AES-256 at rest, keys managed separately. Check `trust-profile.md` for stricter local rules.
 
 ## Writes
@@ -41,5 +41,5 @@ Clinical systems need emergency override (a clinician must reach a record even w
 - No PHI in prompts, fixtures, or logs (tag `<private>`; do not read raw private blocks into the model).
 - Audit trails before features.
 - Unclear AI policy = prohibited until confirmed.
-- De-identification is a legal definition (18 identifiers).
+- De-identification is a legal standard; the privacy officer confirms the method.
 - Break-glass must alert, not just log.

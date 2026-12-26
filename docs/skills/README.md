@@ -38,7 +38,7 @@ The [skill reference](../skills-reference.md) is the full catalog with install c
 | [plan](plan.md) | Sequences an understood outcome into slices that each have an owner, an acceptance check and a stop condition. |
 | [business-case](business-case.md) | Builds a one-page investment case with visible arithmetic, starting from what the problem costs today. |
 | [prioritize](prioritize.md) | Sorts a long list of "urgent" initiatives into at most three for now, with explicit deferrals. |
-| [red-team](red-team.md) | Attacks your plan or position the way a skeptical senior would, one challenge at a time, before the meeting does. |
+| [red-team](red-team.md) | Attacks your plan or position the way a skeptical senior would, with the top three challenges ranked, before the meeting does. |
 
 ## Build and verify
 
@@ -61,7 +61,7 @@ The [skill reference](../skills-reference.md) is the full catalog with install c
 | [readout](readout.md) | Drafts a one-page sponsor update that separates what was promised, what was measured and what the customer accepted. |
 | [demo-prep](demo-prep.md) | Plans a customer demo around one outcome and one number, with a fallback for every live part. |
 | [debrief](debrief.md) | Turns raw meeting notes into sourced decisions, requests, actions and open questions, and saves them only after you confirm. |
-| [board-memo](board-memo.md) | Drafts an executive summary of the engagement, conclusion first, in four lengths. |
+| [board-memo](board-memo.md) | Drafts an executive summary of the engagement, conclusion first, in the length the occasion needs. |
 
 ## Operate
 

@@ -7414,7 +7414,7 @@ function printUsage() {
     --review              inspect the pending REVIEW after editing, without replacing it
     --allow-replay        explicitly apply already recorded sourced statements after review
     --replace-proposal    explicitly discard a pending review when proposing different notes
-    --date YYYY-MM-DD     meeting date for dated entries (default: a date: line, front matter or first heading in the notes, else today)
+    --date YYYY-MM-DD     meeting date for dated entries (default: a date: line, front matter or first heading in the notes, else the entry is marked undated)
   fde ingest stage …       stage raw pull into <engagement>/.inbox/ (not .fde/)
   fde ingest list          list staged inbox items
   fde ingest propose <id>  smart-propose a staged item → .debrief-propose (confirm before apply)
