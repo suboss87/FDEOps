@@ -137,9 +137,10 @@ The highest-frequency moment in client work: you walk out of a meeting with raw 
 ```bash
 fde debrief meeting-notes.md            # or pipe on stdin: pbpaste | fde debrief
 fde debrief meeting-notes.md --dry-run  # preview the routing, write nothing
+fde debrief meeting-notes.md --date 2026-09-10   # the meeting date, when the notes do not state it
 ```
 
-Routing is deterministic: `decision:` lines → `decisions.md`, `risk:` → `risks.md`, `delivery:` → `delivery.md`, `contact:` → `stakeholders.md` - each dated. Markdown dressing is tolerated (`- decision:`, `* contact:`, `**Risk:**` all route). Every unprefixed line lands as a dated debrief block in `context.md`, so nothing is lost. Use `--dry-run` the first few times to watch where lines go before trusting it.
+Routing is deterministic: `decision:` lines → `decisions.md`, `risk:` → `risks.md`, `delivery:` → `delivery.md`, `contact:` → `stakeholders.md`. Entries carry the meeting date: from `--date`, a `date:` line or the first heading. With none of these they are marked `[undated]` and never rank as the latest. Markdown dressing is tolerated (`- decision:`, `* contact:`, `**Risk:**` all route). Every unprefixed line lands as a dated debrief block in `context.md`, so nothing is lost. Use `--dry-run` the first few times to watch where lines go before trusting it.
 
 Not sure which client a workspace writes to? `fde resume --bind` shows the binding and what actually resolves. Re-running `fde resume --init <other-client>` in a workspace **replaces** its binding (and says so) - a workspace writes to exactly one client, never two.
 
@@ -174,7 +175,7 @@ Log stakeholder temperature as structured tokens, not vibes:
 fde log contact "Denise gone quiet since the demo" --signal amber
 ```
 
-That writes a `[signal:amber]` token into `stakeholders.md`. Trust is the **worst active `[signal:]` across people** (latest token per person) in `fde status` and `fde dashboard`; a green on one person does not clear amber or red on another. A signal older than 21 days shows as **stale** - a prompt to check in, not a verdict. With no tokens, the engagement reads **new**, not green.
+That writes a `[signal:amber]` token into `stakeholders.md`. Trust is the **worst active `[signal:]` across people** (latest token per person) in `fde status` and `fde dashboard`; a green on one person does not clear amber or red on another. A signal older than 21 days shows as **stale** - a prompt to check in, not a verdict. When a person leaves the work, `fde log person "Who|Role|left|…"` stops their last signal from counting. With no tokens, the engagement reads **new**, not green.
 
 ---
 

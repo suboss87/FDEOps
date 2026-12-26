@@ -61,7 +61,7 @@ function trustWord(trust) {
 // newlines, glued headings to prose and broke every table on these pages.
 function stripInternalTokens(text) {
   return String(text || '')
-    .replace(/[^\S\n]*\[signal:(red|amber|green)\]/gi, '')
+    .replace(/[^\S\n]*\[signal:(red|amber|green|left)\]/gi, '')
     .replace(/[^\S\n]*\[@[^\]]+\]/g, '')
     .trim()
 }

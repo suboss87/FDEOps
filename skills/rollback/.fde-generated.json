@@ -2,9 +2,9 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "1235f5dbe5533cf2bd524123e7d1b38fc918f7722ae942c5b161c5e476f5e59f",
+    "SKILL.md": "fb3a8c879b27300041cc9574262f1d6e4a1bd08a4bb5a943d0f6c069305370bc",
     "agents/openai.yaml": "d8fa5d46f05dd1501993f40b0c8e205f061c5b4de754046d9059cb0c3d8c88f9",
-    "references/rollback.md": "d4c7402c7b93013977458eb054f1d7dedbed4bc6f571aa0b4dc54380c74d00af",
-    "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd"
+    "references/rollback.md": "e0a4fa69f4a3e549ac2b397c7a3ed5ab5f0cc7d2145090939de673c561c7cd5e",
+    "references/task-context.md": "1742153441bdac38c802873d4c780dd94987c54b973e42c0f0de798753c91e32"
   }
 }

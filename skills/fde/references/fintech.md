@@ -2,7 +2,7 @@
 
 **Activate when you hear:** payments, transfers, settlements, reconciliation · PCI-DSS, PSD2, SOX, open banking, SWIFT · banking, lending, insurance, trading, crypto · "we handle money" in any form. Loads **alongside** the active phase, never instead of it.
 
-**Read first:** apply [task context](task-context.md). Use permitted data-classification and AI-policy evidence from the supplied brief or existing `trust-profile.md`; use `terrain.md` when reviewing transaction/cardholder code. Resolve missing permissions before the affected action; continue independent analysis using permitted evidence.
+**Read first:** apply [task context](task-context.md). Use permitted data-classification and AI-policy evidence from the supplied brief or the client policy that `fde resume` prints; use `terrain.md` when reviewing transaction/cardholder code. Resolve missing permissions before the affected action; continue independent analysis using permitted evidence.
 
 Financial systems carry a failure class others don't: **silent money loss.** A bug that processes a payment twice or drops a transaction is regulatory breach + customer harm + potential criminal liability, not a defect ticket.
 
@@ -10,13 +10,13 @@ Financial systems carry a failure class others don't: **silent money loss.** A b
 
 > "Does this system store, process, or transmit cardholder data? What's the current PCI-DSS compliance level?"
 
-Cardholder data = PAN, CVV, PIN, expiry. PAN never stored post-authorisation without explicit business case + encryption + masking (last 4 only). **Full PANs in logs, analytics events, or error messages is the first finding and outranks everything else.** Tag all cardholder scope in `trust-profile.md` under `<private>`.
+Cardholder data includes the PAN, name and expiry. Never store the CVV, PIN or full track data after authorisation, even encrypted; report any stored copy at once. Store the PAN only with a documented business need, rendered unreadable, and masked on display. **Full PANs in logs, analytics events, or error messages is the first finding and outranks everything else.** Tag all cardholder scope in `trust-profile.md` under `<private>`.
 
 ## Idempotency - the most common silent failure
 
 Same operation twice must equal once. Retries, network failures, double-clicks all duplicate requests; without idempotency that's double charges and phantom credits. On any code that creates transactions, verify:
 - An idempotency key on every write operation
-- Key checked **before** processing, not after
+- Key claimed **atomically** before processing (unique constraint or insert-if-absent); a read followed by a write lets two concurrent requests through
 - Retries reuse the same key, never a new one
 
 Missing from a payment flow → flag before production. "We'll add it later" has caused real customer harm in every fintech that said it.

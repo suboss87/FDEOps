@@ -172,7 +172,8 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
   }
   // A cell may name several parties: "FDE + Denise", "Sam / compliance".
   function parties(cell) {
-    const raw = present(cell)
+    // A source tag says where the name came from; it is not part of the name.
+    const raw = present(String(cell == null ? '' : cell).replace(/\[source:[^\]]*\]/gi, ' '))
     return raw ? raw.split(/\s+(?:\+|&|\/|and)\s+/i).map(present).filter(Boolean) : []
   }
   function party(cell, file, usage) {
@@ -205,12 +206,12 @@ function buildGraph(input, { subjectKey = name => slug(name), mask = text => tex
   // Decisions: approval stamps and long-form Owner lines only.
   for (const d of input.decisions || []) {
     const body = clean(String(d.text || '').split('\n')[0]
-      .replace(/^[-*]\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '')
+      .replace(/^[-*+]\s*\[(?:\d{4}-\d{2}-\d{2}|undated)\]\s*/, '')
       .replace(/^#{2,3}\s+\[?\d{4}-\d{2}-\d{2}\]?\s*(?:-\s*)?/, '')
       .replace(/\[@[^\]]+\]\s*/g, '')
       .replace(/\s*\[(?:approved|source):[^\]]*\]/gi, ''))
     if (!body) continue
-    const id = g.node('decision', body, { key: `${d.date}-${slug(body)}`.slice(0, 72), files: ['decisions.md'], date: d.date })
+    const id = g.node('decision', body, { key: `${d.date || 'undated'}-${slug(body)}`.slice(0, 72), files: ['decisions.md'], date: d.date })
     const src = input.sourceReference ? input.sourceReference(d.text) : ''
     // Without a source the decision is a claim, and so is its approval.
     const stamp = (String(d.text).match(/\[approved:\s*([^\]]+)\]/i) || [])[1]
@@ -454,13 +455,14 @@ function summary(graph) {
   }
 }
 
+const EMPTY_NOTE = 'The record has no structured rows to connect yet. Fill stakeholders, decisions, the value ledger and the terrain domain map.'
 function toText(graph, title = '') {
   const byId = new Map(graph.nodes.map(n => [n.id, n]))
   const s = summary(graph)
   const out = [`ENGAGEMENT GRAPH${title ? ' - ' + title : ''}`]
   out.push(`${s.nodes} node(s): ${Object.entries(s.byType).map(([t, n]) => `${n} ${t}`).join(' · ') || 'none'} | ${s.edges} link(s), ${s.unconfirmed} unconfirmed`)
   if (!s.nodes) {
-    out.push('', 'The record has no structured rows to connect yet. Fill stakeholders, decisions, the value ledger and the terrain domain map.')
+    out.push('', EMPTY_NOTE)
   }
   for (const type of TYPES) {
     const list = graph.nodes.filter(n => n.type === type)
@@ -545,4 +547,4 @@ function neighbors(graph, id, hops = 1) {
 }
 
 const MAX_ROWS = 500
-module.exports = { MAX_ROWS, TYPES, buildGraph, coverageOf, coverageNote, graphGaps, summary, toText, toMermaid, mermaidLabel, search, neighbors, words, looksLikePerson, personPart }
+module.exports = { EMPTY_NOTE, MAX_ROWS, TYPES, buildGraph, coverageOf, coverageNote, graphGaps, summary, toText, toMermaid, mermaidLabel, search, neighbors, words, looksLikePerson, personPart }

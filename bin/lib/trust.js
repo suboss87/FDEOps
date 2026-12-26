@@ -31,7 +31,7 @@ function createTrustApi(deps) {
     }
     const md = buf.toString('utf8')
     const ledger = readEng(eng, SIGNAL_LEDGER)
-    if (/\[signal:(red|amber|green)\]/i.test(md + '\n' + ledger)) {
+    if (/\[signal:(red|amber|green|left)\]/i.test(md + '\n' + ledger)) {
       return { ok: true, warn: '' }
     }
     const trustLine = md.match(/\*\*Trust:\*\*\s*([A-Za-z?]+)/i)
@@ -186,12 +186,12 @@ function createTrustApi(deps) {
     const entries = []
     let seq = 0
     for (const l of signalText.split('\n')) {
-      const sm = l.match(/\[signal:(red|amber|green)\]/i)
+      const sm = l.match(/\[signal:(red|amber|green|left)\]/i)
       if (!sm) continue
       seq++
       const date = (l.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || ''
       const text = l.replace(/^\s*-\s*/, '')
-        .replace(/\[signal:(red|amber|green)\]/i, '')
+        .replace(/\[signal:(red|amber|green|left)\]/i, '')
         .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/, '')
         .replace(/\[@[^\]]+\]/g, '')
         .trim()
@@ -213,6 +213,8 @@ function createTrustApi(deps) {
     const newer = (a, b) => a.date > b.date || (a.date === b.date && a.seq > b.seq)
     let worst = null
     for (const s of byPerson.values()) {
+      // A person who left the work no longer speaks for the customer.
+      if (s.sig === 'left') continue
       if (!worst || RANK[s.sig] < RANK[worst.sig] || (RANK[s.sig] === RANK[worst.sig] && newer(s, worst))) {
         worst = s
       }
@@ -229,6 +231,9 @@ function createTrustApi(deps) {
         signalAge = Math.max(0, Math.floor((Date.now() - Date.parse(worst.date)) / 86400000))
         stale = signalAge > 21
       }
+    } else if (byPerson.size) {
+      // Everybody with a signal left the work: nobody current was asked yet.
+      trust = 'new'
     } else {
       // No structured signal anywhere. Prose still gets to raise an alarm - a
       // written "gone quiet" is worth an amber - but it never earns a green:

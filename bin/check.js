@@ -7,6 +7,7 @@ const path = require('path')
 
 const root = path.join(__dirname, '..')
 const catalog = require('./skill-catalog')
+const { unpinnedDownloads } = require('./cli-pin')
 let failed = 0
 
 function fail(msg) {
@@ -271,11 +272,24 @@ for (const m of readme.match(/^.*npx skills add .*$/gm) || []) {
 }
 ok('README skill install commands name a discoverable entry')
 
-// A skill-only install has no fde on the PATH; the router must reach npx before
-// falling back to writing memory by hand.
-if (!read('skills/fde/SKILL.md').includes('npx --yes fdeops')) {
-  fail('skills/fde/SKILL.md must fall back to npx --yes fdeops when the CLI is not installed')
-} else ok('SKILL.md npx CLI fallback')
+// A skill-only install has no fde on the PATH, so the router offers npx. That command
+// downloads and runs code: it must name the exact released version, and the agent must
+// ask before the first download. An unpinned command runs whatever was published last.
+{
+  const version = JSON.parse(read('package.json')).version
+  const pinned = `npx --yes fdeops@${version}`
+  const problems = []
+  for (const rel of ['skills/fde/SKILL.md', 'skills/fde/references/task-context.md']) {
+    const text = read(rel)
+    if (!text.includes(pinned)) problems.push(`${rel} must show \`${pinned}\` (the package.json version) as the CLI fallback`)
+    if (!/ask once per session before the first download/.test(text)) problems.push(`${rel} must ask the FDE once per session before the first download`)
+  }
+  problems.push(...unpinnedDownloads(root, version))
+  if (problems.length) {
+    problems.forEach(fail)
+    console.error(`After a version change: set the version in skills/fde/SKILL.md and skills/fde/references/task-context.md, then run npm run generate:skills. That updates every generated copy listed above.`)
+  } else ok(`skill text pins the CLI download to ${version} and asks first`)
+}
 
 // The frontmatter description is the only text every host reads before deciding
 // to load the skill. If it triggers on "@fde" alone, an FDE who just talks about

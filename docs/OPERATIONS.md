@@ -10,7 +10,7 @@
 
 1. **fdeops runs on your machine** - not on servers or CI you do not operate.
 2. **Default notes path:** `~/fde-engagements/<name>/.fde/`, created by `fde resume --init <name>`.
-3. **Bind each workspace once** with `fde resume --init <name>` - the registry then resolves the right engagement for every session and hook automatically. (`FDEOPS_ENGAGEMENT` remains as an advanced override: [install.md](./install.md#advanced-fdeops_engagement-override).)
+3. **Bind each workspace once** with `fde resume --init <name>` - the registry then resolves the right engagement for every session and hook automatically. (`FDEOPS_ENGAGEMENT` remains as an advanced override: [install.md](./install.md#fdeops_engagement-single-folder-override).)
 4. **Only `@fde`** - routing is automatic.
 5. **Notes are confidential** - same care as work papers; never commit raw `.fde/` to shared git.
 

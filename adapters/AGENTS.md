@@ -8,7 +8,7 @@ When the FDE types **`@fde`**, names a client, pastes meeting notes, asks what w
 
 Do **not** load `@fde` for a one-line typo in an unbound repo. On a bound client, stay on `@fde` for POC, the change on their repo, characterisation, proof on their staging, eval, and go-live.
 
-- Skill (single source of truth): `~/.claude/skills/fde/SKILL.md`
+- Skill (single source of truth): the installed `fde` skill (`fdeops:fde` when it comes from the plugin). If neither is listed, read `~/.claude/skills/fde/SKILL.md`.
 - **Never ask the FDE to pick a skill.** Read the situation, route silently, do the work.
 - **Never ask the FDE to type `fde …` commands.** You run the local CLI; they confirm judgment in chat.
 

@@ -2,7 +2,7 @@
 
 **Context:** apply [task context and evidence](task-context.md). Standalone planning evaluates supplied facts directly; it does not require initialized engagement records.
 
-**Enter when:** scope is understood and the work needs breaking down - a slice, a phase, or the whole delivery.
+**Enter when:** scope is understood and the work needs breaking down, or someone asks how long or how much; for an estimate, use the estimation section of the full method and answer with a range and the risk that stretches it.
 
 **Read first, when an engagement record exists:** the relevant parts of `reality.md`, `success.md`, `terrain.md`, and `stakeholders.md`. Load `business-case.md` only when its cost case affects this decision. For standalone work, use the supplied context; absent records are not a blocker.
 
@@ -52,6 +52,8 @@ Preserve supplied ticket identifiers and blocking dependencies; do not renumber 
 
 Carry the agreed acceptance checks and their source into implementation and verification, preferably by linking the existing record. Added checks may strengthen coverage; changing a threshold or removing a requirement remains a proposal until the appropriate decision-maker approves the change with a dated source. Record what changed and why; a passing weaker test does not satisfy the original agreement.
 
+**Blocked items:** give each one a named person who asks the unblocking question, or "you", and the date they ask it.
+
 **Acceptance criteria gate:** no task moves to build without written happy-path AND unhappy-path criteria. Can't write them = the task isn't understood; the open question goes to the customer **before** the task starts. Vague criteria surface later as scope creep and rework.
 
 ## Artifact
@@ -94,7 +96,7 @@ In `Who accepted`, distinguish a proposed deferral from an agreement: use `pendi
 Check the plan against every supplied requirement and constraint. Each must map to a task and acceptance check, an explicitly accepted exclusion, or a visible unresolved decision. Do not silently omit a requirement to simplify the plan. Reuse an existing approved plan rather than creating a second coverage record. If no work is deferred, say so; do not invent exclusions to fill the template.
 ## Checkpoint
 
-For a single-slice plan, state the first slice, how it will be checked, and what would stop it. For a phased plan, walk the FDE through the sequence, fragile work, useful touchpoints, acceptance gate, and consequential exclusions. Reuse supplied answers; ask only about a missing or consequentially ambiguous answer.
+For each slice, state the outcome, what blocks it, the pass and fail checks, the result that stops it, and who accepts it. For a phased plan, walk the FDE through the sequence, fragile work, useful touchpoints, acceptance gate, and consequential exclusions. Reuse supplied answers; ask only about a missing or consequentially ambiguous answer.
 
 ## Method - estimation (when the sponsor asks "how long, how much?")
 
@@ -115,8 +117,7 @@ Every FDE gets asked this in week one. The honest answer is a range, not a numbe
 
 **Rules:**
 - Estimate in weeks for engagements > 1 month. Days for < 1 month.
-- Add 30% buffer for integration work (it always takes longer).
-- Add 50% buffer for AI/ML work (eval cycles are unpredictable).
+- Widen the range for integration and AI work, using this customer's past work. With no history, say that the buffer is your judgment.
 - Name assumptions explicitly: "assumes API docs are accurate", "assumes staging environment exists."
 - Each named assumption needs a **kill observation**: the result that voids the estimate. Copy it from `assumptions.md` → How we test. No kill observation = it is not an assumption, it is hope.
 - Revisit estimates every 2 weeks. An estimate that never updates is fiction.
@@ -160,6 +161,6 @@ First visible slice goes to Marco, not Priya: he is the one whose morning change
 - Touchpoints serve the next customer decision and agreed cadence.
 - No written acceptance criteria, no build.
 - Make consequential exclusions explicit when work is deferred; a bounded slice needs no invented kill list.
-- No **Kill if** on a Now PR, that PR is hope.
+- Every current slice names the result that would stop it.
 - Estimates are ranges, not promises. Name the assumptions and the observation that voids them.
 - Migrations: compatibility determines order; verified recovery precedes cutover.

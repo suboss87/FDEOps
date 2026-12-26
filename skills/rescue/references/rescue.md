@@ -4,7 +4,7 @@
 
 **Read first:** apply [task context](task-context.md), then permitted `context.md` and `risks.md` evidence. Pull specific module context only once you know what you're looking at.
 
-First move - one disambiguator if unclear: **"Is production broken right now, or is this a trust/alignment problem?"**
+First move, if unclear, ask: **"Is production broken now, is trust slipping, or is the brief wrong?"** If the brief is wrong, pause the affected work and read section C of the full method before you write to the customer.
 
 ## A. Technical fire (you do this work)
 
@@ -15,7 +15,7 @@ git log --since="6 hours ago" --format="%ad %an %s" --date=relative
 
 **The sequence:** separate authorized containment from a root-cause fix. Do not wait for a complete diagnosis to reduce ongoing harm safely, and do not claim the cause is established merely because containment worked.
 
-1. **Stabilise first.** Use the applicable incident authority and established containment/recovery procedures. Consider rollback, disabling a path or routing around it against actual side effects and recovery limits; do not invent production permission.
+1. **Stabilise first.** Open the incident in the customer's process and agree who leads it and when the next update goes out; if you suspect a breach or a leaked credential, call their security team and keep the logs before you restart, roll back or clean up. Use the applicable incident authority and established containment/recovery procedures. Consider rollback, disabling a path or routing around it against actual side effects and recovery limits; do not invent production permission.
 2. **Name the unknowns.** "We don't know if the queue is corrupted / if this hits all users / if the cache is stale." Written down. Named unknowns are safer than assumed knowns.
 3. **Bound the blast radius.** State observed affected paths and plausible exposure separately. An unfamiliar integration warrants investigation; it does not prove every user is affected.
 4. **Minimum safe change.** Often a read-only query first - observe before acting. Never two changes at once: if the problem disappears you won't know which one fixed it, and that matters at 3am when it returns.
@@ -78,5 +78,5 @@ Stable + log written + one question answered with the FDE: does this change what
 - Named unknowns beat assumed knowns. Minimum safe change, one hypothesis.
 - Use applicable incident authority and recovery evidence; account for effects a code revert cannot undo.
 - Clarify relationship concerns from evidence; urgency follows impact, not a fixed escalation clock.
-- The chaos log is written before the day ends.
+- Write the chaos log within 30 minutes of recovery.
 - Confirm changed scope and authority before acting on a proposed pivot.

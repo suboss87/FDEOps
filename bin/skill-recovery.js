@@ -14,13 +14,14 @@ module.exports = {
     ['A verified fact contradicts the handover note', 'Trust the evidence, record both, and tell the sponsor before you build on it.'],
   ],
   'who-decides': [
-    ['Your own side gives the customer two answers', 'Map your account owner, product contact and support; agree who tells the customer what.'],
+    ['The customer asks for a roadmap date, a price or an exception', 'Record it as proposed and take it to the person in your company who can approve it; do not promise it.'],
     ['Two people both claim the decision', 'Record both claims with sources and ask the sponsor who signs; do not pick one.'],
     ['The decider never replies', 'Name the decision, the date it blocks and the fallback, and escalate through the sponsor.'],
     ['The org chart and real behavior differ', 'Map who actually approved past changes, and mark the chart as a claim.'],
   ],
   'earn-trust': [
-    ['A security, privacy or model-risk review must pass first', 'Start it in the first week: name the reviewer, what they need and the expected wait, and plan around it.'],
+    ['A review nobody mentioned blocks go-live', 'Ask for its reviewer, needs and wait today, send one written package, and move the date that depends on it.'],
+    ['You cannot answer a reviewer question', 'Write `unknown` and name who will answer it; never answer from assumption.'],
     ['Access is refused or delayed', 'Offer a read-only or sandbox path, and deliver one result with what you already have.'],
     ['The customer bans AI-generated code', 'Agree in writing where AI may help (notes, tests, review), and keep to it.'],
     ['An early result was wrong', 'Say so first, show the fix and the check that now catches it.'],
@@ -162,6 +163,7 @@ module.exports = {
     ['The new customer has no record', 'Create one only after the user confirms the name.'],
   ],
   runbook: [
+    ['The provider announces a model change or retirement', 'Run the release case set on the replacement before the switch, and name who approves it.'],
     ['A step has never been run by the operating team', 'Mark it unrehearsed and schedule a rehearsal before handoff.'],
     ['An alert has no response step', 'Add the response, owner and escalation, or remove the alert.'],
     ['A command needs access the operators lack', 'Name the access gap and who grants it.'],
@@ -170,6 +172,7 @@ module.exports = {
     ['Only the operators know how to use it', 'Show each user group how to use the result, and name a customer-side person who answers their questions.'],
     ['The receiving team has not run the system', 'Hold the handoff until they rehearse a real task with you watching.'],
     ['You still hold keys or jobs', 'List each one, who revokes it, and the check that proves it is gone.'],
+    ['The customer still asks you for help after the exit date', 'Send the request to the agreed support contact or offer managed operation as a priced scope; do not absorb it.'],
     ['No one signs acceptance', 'Record the handoff as delivered, not accepted, and name who should sign.'],
   ],
   feedback: [

@@ -413,3 +413,71 @@ test('task entry files carry the method, a short preamble and links to the rest'
   const enter = canonical.split('\n').find(line => line.startsWith('**Enter when:**'))
   assert.ok(discover.includes(enter))
 })
+
+test('required sections appear whole, and generation refuses what does not fit', t => {
+  const { methodEntry, REQUIRED_SECTIONS, ENTRY_METHOD_BUDGET } = require('../bin/generate-skills')
+  for (const [method, headings] of Object.entries(REQUIRED_SECTIONS)) {
+    const item = catalog.find(item => item.method === method)
+    assert.ok(item, `${method} has a task`)
+    const entry = expectedFiles(item).get('SKILL.md')
+    const { linked, abridged } = methodEntry(method)
+    for (const heading of headings) {
+      assert.ok(entry.includes(`\n## ${heading}\n`), `${item.name} shows ${heading}`)
+      assert.ok(![...linked, ...abridged].includes(heading), `${item.name} shortens ${heading}`)
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-required-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const write = gate => fs.writeFileSync(path.join(dir, 'start.md'), `# start\n\nOpening.\n\n## Method\n\n${'A step. '.repeat(900)}\n\n## Gate\n\n${gate}\n`)
+  write('| Check | Proof |\n|---|---|\n| Access | Revoked |')
+  assert.match(methodEntry('start', dir, ['Gate']).body, /\| Access \| Revoked \|/)
+  assert.throws(() => methodEntry('start', dir, ['Gone']), /start\.md: required section "Gone" must appear exactly once/)
+  write('x'.repeat(ENTRY_METHOD_BUDGET))
+  assert.throws(() => methodEntry('start', dir, ['Gate']), /start\.md: required sections do not fit.*"Gate" \d+/)
+})
+
+// Text that points somewhere must point at something this one file holds, or link to it there.
+function danglingReferences(entry) {
+  const text = entry.replace(/^---\n[\s\S]*?\n---\n/, '')
+  const lines = text.split('\n')
+  const titles = [...text.matchAll(/^#{1,4} (.+)$/gm), ...text.matchAll(/\*\*([^*]+)\*\*/g)].map(m => m[1].toLowerCase())
+  const found = []
+  lines.forEach((line, i) => {
+    if (/\]\([^)]+\)/.test(line)) return
+    const named = [...line.matchAll(/\*\*([^*]+)\*\*/g)].map(m => m[1].toLowerCase())
+    // "above the sponsor" or "below 5" compares; it does not point at a passage.
+    if (/\b(?:above|below)\b(?! (?:the|a|an|it|its|your|zero|\d)\b)/i.test(line) &&
+        !named.some(name => titles.filter(title => title.startsWith(name)).length > 1)) found.push(line)
+    for (const [, step] of line.matchAll(/\bsteps? (\d+[a-z]?)\b/gi)) {
+      if (!new RegExp(`^(?:\\*\\*)?(?:Step )?${step}[.:] `, 'im').test(text)) found.push(line)
+    }
+    const shape = line.match(/\b(?:use|using|apply|fill|follow|complete) (?:in )?(?:the|this) (?:[\w-]+ ){0,3}(template|rubric|table|checklist|card|scoring model|formula)\b/i)
+    if (shape && !lines.slice(i + 1).some(next => /^(?:\||```|#)/.test(next) && (/^[|`]/.test(next) || next.toLowerCase().includes(shape[1].toLowerCase())))) found.push(line)
+  })
+  return found
+}
+
+test('task entry files never point at a passage, step or template they do not hold', () => {
+  for (const item of catalog) assert.deepEqual(danglingReferences(expectedFiles(item).get('SKILL.md')), [], item.name)
+  for (const broken of ['Apply the close gates below.', 'Follow steps 0 and 3, then check.', 'Score it with the rubric above.', 'Fill in the table.']) {
+    assert.equal(danglingReferences(`# x\n\n${broken}\n`).length > 0, true, broken)
+  }
+  assert.deepEqual(danglingReferences('# x\n\nApply **Close gate** below. Ask anyone above the sponsor.\n\n## Close gate\n\nCheck access.\n'), [])
+})
+
+test('agent-facing text pins the CLI download to the package version', t => {
+  const { unpinnedDownloads } = require('../bin/cli-pin')
+  const root = path.resolve(__dirname, '..')
+  const { version } = require('../package.json')
+  assert.deepEqual(unpinnedDownloads(root, version), [])
+  assert.ok(unpinnedDownloads(root, '0.0.0').length > 0, 'a version change makes the old pin fail')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-pin-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'skills'))
+  for (const command of ['npx --yes fdeops status', 'npx -y fdeops', 'npx fdeops@latest scan', 'npx --package=fdeops fde', 'npm i -g fdeops', 'npm exec fdeops', 'pnpm dlx fdeops', 'npx --yes fdeops@1.2.30']) {
+    fs.writeFileSync(path.join(dir, 'skills/a.md'), `Run \`${command}\`.`)
+    assert.equal(unpinnedDownloads(dir, '1.2.3').length, 1, command)
+  }
+  fs.writeFileSync(path.join(dir, 'skills/a.md'), 'Run `npx --yes fdeops@1.2.3 status`, or `npx skills add suboss87/fdeops --skill fde`.')
+  assert.deepEqual(unpinnedDownloads(dir, '1.2.3'), [])
+})

@@ -48,6 +48,10 @@ const graphLib = require('./lib/graph')
 const HOME = os.homedir()
 // FDEOPS_ENGAGEMENTS_ROOT isolates init/status/dashboard (and the registry) for
 // dogfood/simulations. Default remains ~/fde-engagements.
+// How the person started this CLI. Through `npx fdeops` (bin/install.js) there
+// may be no `fde` on PATH, so the next command it prints must use that form. It
+// names this version: a bare `npx fdeops` can run an older global copy.
+const FDE = require.main === module ? 'fde' : `npx fdeops@${require('../package.json').version}`
 const ENGAGEMENTS_ROOT = ((process.env.FDEOPS_ENGAGEMENTS_ROOT || '').trim().replace(/^~/, HOME))
   || path.join(HOME, 'fde-engagements')
 const REGISTRY = path.join(ENGAGEMENTS_ROOT, '.registry')
@@ -333,14 +337,14 @@ function resolveEngagement(opts = {}) {
     if (forWrite) {
       process.stderr.write(
         `no binding for this workspace - folder name matched "${slugGuess}" but writes require an explicit bind.\n` +
-        `run: fde resume --init ${slugGuess}\n` +
+        `run: ${FDE} resume --init ${slugGuess}\n` +
         ` or: export FDEOPS_ENGAGEMENT=${guess}\n`
       )
       return null
     }
     const ok = accept(guess)
     if (ok) {
-      process.stderr.write(`⚠ resolved engagement by directory name ("${slugGuess}"), not a saved binding (read-only). If this is the right client, run \`fde resume --init ${slugGuess}\` here to bind it before logging or debriefing.\n`)
+      process.stderr.write(`⚠ resolved engagement by directory name ("${slugGuess}"), not a saved binding (read-only). If this is the right client, run \`${FDE} resume --init ${slugGuess}\` here to bind it before logging or debriefing.\n`)
       return ok
     }
   }
@@ -932,7 +936,7 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   ensureMemoryGit(eng)
   const p = path.join(eng, LOG_FILES[type])
   const snaps = debriefTransactionActive ? null : snapshotFiles(eng, [LOG_FILES[type], SIGNAL_LEDGER])
-  if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) {
+  if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(entry)) {
     withFileLock(p, () => {
       atomicWriteFile(p, appendUnderSection(readEng(eng, LOG_FILES[type]), 'Signal history', entry))
     })
@@ -951,7 +955,7 @@ function appendLogEntry(eng, type, entry, opts = {}) {
   if (snaps) recordLastWrite(eng, LOG_FILES[type], snaps, entry)
   if (!opts.skipCommit) {
     const files = [LOG_FILES[type]]
-    if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(entry)) files.push(SIGNAL_LEDGER)
+    if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(entry)) files.push(SIGNAL_LEDGER)
     commitMemory(eng, opts.commitMsg || `log ${type}`, { files })
   }
 }
@@ -968,7 +972,7 @@ function insertSignalHistory(eng, entry, date, currentText) {
   const p = path.join(eng, 'stakeholders.md')
   const lp = path.join(eng, SIGNAL_LEDGER)
   const snaps = debriefTransactionActive ? null : snapshotFiles(eng, ['stakeholders.md', SIGNAL_LEDGER])
-  const dated = l => /\[signal:(red|amber|green)\]/i.test(l) && l.includes(`[${date}]`)
+  const dated = l => /\[signal:(red|amber|green|left)\]/i.test(l) && l.includes(`[${date}]`)
   withFileLock(p, () => {
     const md = readEng(eng, 'stakeholders.md') || '# Stakeholders\n'
     const lines = md.split('\n')
@@ -983,7 +987,7 @@ function insertSignalHistory(eng, entry, date, currentText) {
   withFileLock(lp, () => {
     const raw = fs.existsSync(lp) ? fs.readFileSync(lp, 'utf8') : ''
     const lines = raw.split('\n')
-    const strip = l => l.replace(/^\s*-\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[@[^\]]+\]/g, '').trim()
+    const strip = l => l.replace(/^\s*-\s*\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\[signal:(red|amber|green|left)\]/i, '').replace(/\[@[^\]]+\]/g, '').trim()
     if (!lines.some(l => dated(l) && strip(l) === String(currentText || '').trim())) return
     lines.splice(lines.findIndex(dated), 0, entry)
     atomicWriteFile(lp, lines.join('\n'))
@@ -1472,10 +1476,10 @@ function parseSignalHistoryEntries(eng) {
     // An "[undated]" signal has date '': it never outranks a dated one.
     const dm = l.trim().match(/^-\s*\[(\d{4}-\d{2}-\d{2}|undated)\]\s*(.*)$/i)
     if (!dm) return
-    const sm = dm[2].match(/\[signal:(red|amber|green)\]/i)
+    const sm = dm[2].match(/\[signal:(red|amber|green|left)\]/i)
     if (!sm) return
     const text = dm[2]
-      .replace(/\[signal:(red|amber|green)\]/i, '')
+      .replace(/\[signal:(red|amber|green|left)\]/i, '')
       .replace(/\[@[^\]]+\]/g, '')
       .trim()
     history.push({ date: /^undated$/i.test(dm[1]) ? '' : dm[1], signal: sm[1].toLowerCase(), text })
@@ -1519,6 +1523,7 @@ function extractStakeholders(eng) {
       const s = stance.toLowerCase()
       signal = /champion|steady|\bgreen\b/.test(s) ? 'green'
         : /resistant|hostile|blocker|\bred\b/.test(s) ? 'red'
+        : s.trim() === 'left' ? 'left'
         : 'amber'
     }
     byKey.set(nameKey, { name, role, note, signal, source: 'table' })
@@ -1555,13 +1560,14 @@ function extractRisks(eng) {
   const md = stripTemplateNoise(readClean(eng, 'risks.md'))
   const body = md.split(/^#{1,6}\s+Retired\b/im)[0] || md
   const HIGH = /critical|blocker|exposure|breach|urgent|at risk|at stake|\brace\b|rollback|no test/i
+  const STATED_HIGH = /^[[(*]*high(?:\s+risk)?[\])*]*\s*:/i
   const out = []
   const seen = new Set()
   const push = (text) => {
     const t = String(text || '').trim()
     if (!t || /^(?:\[[xX]\]\s|(?:closed|resolved|retired)\s*:)/i.test(t) || seen.has(t.toLowerCase())) return
     seen.add(t.toLowerCase())
-    out.push({ text: t, severity: HIGH.test(t) ? 'high' : 'med' })
+    out.push({ text: t, severity: HIGH.test(t) || STATED_HIGH.test(t) ? 'high' : 'med' })
   }
   const table = parseMdTable(body)
   if (table) {
@@ -1586,6 +1592,17 @@ function extractRisks(eng) {
     }
   }
   return out
+}
+
+// Open risks as a reader needs them: the text, who owns it, since when.
+function openRiskLines(eng) {
+  const facts = riskAge.riskFacts(readClean(eng, 'risks.md'))
+  return extractRisks(eng).map(r => {
+    if (/^\(private - redacted\)$/.test(r.text.trim())) return r.text
+    const { owner, since } = facts(r.text)
+    const tail = [owner && `owner: ${owner}`, since && `open since ${since}`].filter(Boolean).join('; ')
+    return r.text + (tail ? ` (${tail})` : '')
+  })
 }
 
 // Best-effort scan for "before -> after" metric callouts in delivery/decisions
@@ -1626,8 +1643,8 @@ function extractLog(eng) {
   const FLAT = /^-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(.+)$/
   const entries = []
   const push = (date, text, kind) => {
-    const sig = (text.match(/\[signal:(red|amber|green)\]/i) || [])[1] || ''
-    text = text.replace(/\[signal:(red|amber|green)\]\s*/i, '').trim()
+    const sig = (text.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || ''
+    text = text.replace(/\[signal:(red|amber|green|left)\]\s*/i, '').trim()
     if (date && text) entries.push({ date, text, kind, sig: sig.toLowerCase() })
   }
 
@@ -1770,7 +1787,7 @@ function cmdResume(args) {
   const initIdx = args.indexOf('--init')
   if (initIdx !== -1) {
     const name = args[initIdx + 1]
-    if (!name) { console.error('usage: fde resume --init <engagement-name>'); process.exit(1) }
+    if (!name) { console.error(`usage: ${FDE} resume --init <engagement-name>`); process.exit(1) }
     const tpl = templatesDir()
     if (!tpl) { console.error('templates not found - run from the fdeops clone or reinstall'); process.exit(1) }
     const slug = slugify(name)
@@ -1853,9 +1870,10 @@ function cmdResume(args) {
       const head = memoryHead(fdeDir)
       console.log(`memory git: ${head || 'ready'}${owner ? `  owner: ${owner.email}` : ''}`)
     }
+    if (FDE !== 'fde') console.log(`where a hint says fde, type ${FDE} (or run once: npm i -g fdeops)`)
     if (!setupStore.read()) {
       if (process.stdin.isTTY && process.stdout.isTTY) return setup.command(setupStore, [])
-      console.log('Make FDEOps fit your day: run fde setup once for three short choices. Agents: ask these after binding; do not guess the answers.')
+      console.log(`Make FDEOps fit your day: run ${FDE} setup once for three short choices. Agents: ask these after binding; do not guess the answers.`)
     }
     return
   }
@@ -1866,7 +1884,7 @@ function cmdResume(args) {
     const eng = resolveEngagement()
     console.log(`workspace: ${cwd}`)
     console.log(`registry:  ${reg ? `${reg.slug} (${path.join(ENGAGEMENTS_ROOT, reg.slug, '.fde')})` : '(not bound)'}`)
-    console.log(`resolves:  ${eng || '(nothing - run: fde resume --init <client>)'}`)
+    console.log(`resolves:  ${eng || `(nothing - run: ${FDE} resume --init <client>)`}`)
     return
   }
   const eng = resolveEngagement()
@@ -1876,10 +1894,10 @@ function cmdResume(args) {
         .filter(d => !d.startsWith('.') && fs.existsSync(path.join(ENGAGEMENTS_ROOT, d, '.fde')))
         .join(', ') || '(none yet)'
       : '(none yet)'
-    console.log(`NO ENGAGEMENT for this workspace.\nexisting: ${list}\nAsk the human the client name (one question), then run: fde resume --init <client-name>\nDo not tell them to type that command.`)
+    console.log(`NO ENGAGEMENT for this workspace.\nexisting: ${list}\nAsk the human the client name (one question), then run: ${FDE} resume --init <client-name>\nDo not tell them to type that command.`)
     process.exit(2)
   }
-  const intro = [resumeTriage(eng), firstActionLine(eng), pendingSummary(readClean(eng, 'context.md')), ...hygieneTriageLines(eng), ...recordDigest(eng)].join('\n')
+  const intro = [resumeTriage(eng), firstActionLine(eng), pendingSummary(readClean(eng, 'context.md')), ...agingRiskLines(eng), ...hygieneTriageLines(eng), ...recordDigest(eng)].join('\n')
   const ctx = readClean(eng, 'context.md')
   const savedWork = context.implementationCheckpoint(ctx)
   const checkpoint = stripTemplateNoise(savedWork.checkpoint).trim()
@@ -1898,7 +1916,7 @@ function cmdResume(args) {
     checkpoint ? `SAVED IMPLEMENTATION CHECKPOINT - context.md\nRecheck the referenced task record and working tree before acting; this is not fresh verification.\n${checkpoint}` : '',
     intro,
     success ? `CURRENT GOALS & ACCEPTANCE - success.md\n${success}` : '',
-    risks ? `OPEN RISKS - risks.md\n${extractRisks(eng).map(r => r.text).join('\n') || '(none recorded)'}` : '',
+    risks ? `OPEN RISKS - risks.md\n${openRiskLines(eng).join('\n') || '(none recorded)'}` : '',
     `VALUE LEDGER - delivery.md\n${markSupersededRows(parseValueLedger(eng).rows).map(r => formatValueLedgerLine(r) + '; source: ' + (r.evidence || '(missing)')).join('\n') || '(none recorded)'}`,
     `WORKING CONTEXT - context.md\n${ctx ? resumeView(savedWork.remaining) : '(no context.md yet)'}`,
   ], maxBytes, `ENGAGEMENT: ${eng}`))
@@ -1934,7 +1952,7 @@ function resumeView(md) {
 
 function cmdLogUndo({ skip = false } = {}) {
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const metaPath = path.join(eng, LAST_WRITE)
   let meta, rest = []
   try {
@@ -2006,7 +2024,7 @@ function cmdLogUndo({ skip = false } = {}) {
         }
         atomicWriteFile(target, after.endsWith('\n') ? after : after + '\n', { soft: true })
       }, { soft: true })
-      if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) {
+      if (/\[signal:(red|amber|green|left)\]/i.test(meta.entry)) {
         const ledgerPath = path.join(eng, SIGNAL_LEDGER)
         withFileLock(ledgerPath, () => {
           const led = removeExactEntryLine(readEng(eng, SIGNAL_LEDGER), meta.entry)
@@ -2043,7 +2061,7 @@ function cmdLogUndo({ skip = false } = {}) {
     return
   }
   const undoFiles = [meta.file]
-  if (/\[signal:(red|amber|green)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
+  if (/\[signal:(red|amber|green|left)\]/i.test(meta.entry)) undoFiles.push(SIGNAL_LEDGER)
   const hash = commitMemory(eng, `undo ${meta.file}`, { files: undoFiles })
   restamp(hash)
   console.log(`undid last write → ${meta.file}${hash ? ` @${hash}` : ''}`)
@@ -2085,7 +2103,7 @@ function cmdLog(args) {
     process.exit(1)
   }
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   if (type === 'accept' || type === 'person') {
     const hit = findSecretHit(args.slice(1).join(' '))
     if (hit && !force) { refuseSecret('log text', hit); process.exit(1) }
@@ -2387,12 +2405,12 @@ function logAccept(eng, rest, onDate) {
 const PEOPLE_HEADER = '| Who | Role | Signal | Last evidence | Notes |'
 const PEOPLE_RULE = '|-----|------|--------|---------------|-------|'
 function logPerson(eng, text, onDate = null) {
-  const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown)'
+  const usage = 'usage: fde log person "Who|Role|Signal|Last evidence|Notes"   (Signal: green|amber|red|unknown, or left when the person no longer works on this)'
   const cells = String(text || '').split('|').map(c => stripControlChars(c).replace(/\s+/g, ' ').trim())
   const [who, role = '', signal = '', evidence = '', notes = ''] = cells
   if (cells.length < 3) { console.error(`${usage}\nneed at least Who|Role|Signal, separated by |`); process.exit(1) }
   if (!who || cells.length > 5) { console.error(usage); process.exit(1) }
-  if (!/^(green|amber|red|unknown)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red or unknown`); process.exit(1) }
+  if (!/^(green|amber|red|unknown|left)$/i.test(signal)) { console.error(`${usage}\nSignal must be green, amber, red, unknown or left`); process.exit(1) }
   const want = { who, role, signal: signal.toLowerCase(), evidence, notes }
   // The signal is dated from its evidence: the date in the Last evidence cell,
   // else --date. With neither, the signal is "[undated]", never today: an
@@ -2403,7 +2421,7 @@ function logPerson(eng, text, onDate = null) {
   // The latest signal on record for this person, by date. A newer one stays current.
   const personKey = signalFullKey(who)
   const firstKey = signalSubjectKey(who)
-  const onRecord = /^(green|amber|red)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
+  const onRecord = /^(green|amber|red|left)$/.test(want.signal) ? parseSignalHistoryEntries(eng)
     .filter(h => signalFullKey(h.text) === personKey || (personKey === firstKey && signalSubjectKey(h.text) === firstKey))
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
   // No date of its own (no --date, no date in Last evidence) over a dated
@@ -2504,7 +2522,9 @@ function logPerson(eng, text, onDate = null) {
       lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     }
     files.push(SIGNAL_LEDGER)
-  } else if (/^(green|amber|red)$/.test(want.signal) && (want.signal !== before || (signalDate && onRecord && !onRecord.date))) {
+  } else if (/^(green|amber|red|left)$/.test(want.signal) && (want.signal !== before || (onRecord && (onRecord.signal !== want.signal || (signalDate && !onRecord.date))))) {
+    // The table can be behind the history: a contact entry changes the current
+    // signal and not the table, so both are compared.
     // A dated entry for a person whose current signal is undated is written
     // even in the same colour: the date is the news.
     const change = want.signal === before ? `${want.signal} (fde log person; dated)` : `${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`
@@ -2518,7 +2538,7 @@ function logPerson(eng, text, onDate = null) {
   console.log(`${action} → stakeholders.md people table: ${masking.mask(stored)}${hash ? ` @${hash}` : ''}`)
   if (undatedOverDated) console.log(`  ${UNDATED_SIGNAL_NOTE} (${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)})`)
   else if (newerOnRecord) console.log(`  older signal kept as history; ${newerOnRecord.signal} from ${newerOnRecord.date} stays current: ${signalEntryShown(newerOnRecord)}`)
-  else if (!signalDate && /^(green|amber|red)$/.test(want.signal) && want.signal !== before) console.log('  undated signal: pass --date to date it')
+  else if (!signalDate && /^(green|amber|red|left)$/.test(want.signal) && want.signal !== before) console.log('  undated signal: pass --date to date it')
 }
 // A signal history entry as the hints quote it: its text and source, masked.
 function signalEntryShown(h) {
@@ -2673,7 +2693,7 @@ function smartProposeText(input) {
     }
     if (/^(decision|risk|delivery|contact|next|signer):\s*/i.test(bare)) {
       let routed = bare.replace(/^(decision|risk|delivery|contact|next|signer):\s*/i, (m, t) => `${t.toLowerCase()}: `)
-      if (/^contact:/i.test(routed) && !/\[signal:(red|amber|green)\]/i.test(routed)) {
+      if (/^contact:/i.test(routed) && !/\[signal:(red|amber|green|left)\]/i.test(routed)) {
         const sig = inferContactSignal(routed)
         if (sig) routed = routed.replace(/\s*$/, ` [signal:${sig}]`)
       }
@@ -3324,6 +3344,11 @@ function recordStatementSet(eng, file) {
 // The mark is a comment, so only the raw file shows which lines carry it.
 // An "[undated]" entry is left out the same way: a dated copy dates it.
 const UNDATED_ENTRY_RE = /^\s*[-*+]\s*\[undated\]/
+// Decisions recorded without a meeting date, in file order. They are real
+// records with no place in date order, so readers list them apart, marked.
+function undatedDecisions(md) {
+  return String(md || '').split('\n').map((l, i) => ({ date: '', text: l.trim(), line: i + 1 })).filter(d => UNDATED_ENTRY_RE.test(d.text))
+}
 function recordLinesFor(eng, file, { dated = false } = {}) {
   const all = String(readClean(eng, file) || '').split('\n')
   if (!dated) return all
@@ -3333,7 +3358,7 @@ function recordLinesFor(eng, file, { dated = false } = {}) {
 }
 function recordSignalStatementSet(eng, file, { bare = false, dated = false } = {}) {
   return new Set(recordLinesFor(eng, file, { dated }).map(line => {
-    const sig = ((line.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    const sig = ((line.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return `${sig}|${bare ? bareStatement(text) : normalizeStatement(text)}`
   }))
@@ -3345,7 +3370,7 @@ function signalReplayed(eng, file, date, sig, plain, { dated = false } = {}) {
   const want = bareStatement(plain)
   const lines = recordLinesFor(eng, file, { dated })
   const parsed = lines.map(line => {
-    const sm = line.match(/\[signal:(red|amber|green)\]/i)
+    const sm = line.match(/\[signal:(red|amber|green|left)\]/i)
     if (!sm) return null
     const text = line.replace(/^\s*[-*+]\s+/, '').replace(/^(?:\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|signal:[^\]]+)\]\s*)+/, '')
     return { date: (line.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '', sig: sm[1].toLowerCase(), bare: bareStatement(text), who: signalFullKey(text.replace(/\[source:[^\]]*\]/gi, '')) }
@@ -3472,15 +3497,15 @@ function repeatedDebriefStatements(eng, input, { dated = false } = {}) {
     // A line with a [signal:x] tag is stored with the tag in front: compare the
     // text and the color together, so the same sourced contact is a repeat and
     // a new color on the same words is news.
-    const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
+    const sig = ((body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
     if (sig) {
       if (!records.has(`${file}#signal`)) records.set(`${file}#signal`, recordSignalStatementSet(eng, file, { dated }))
-      if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
+      if (records.get(`${file}#signal`).has(`${sig}|${normalize(body.replace(/\[signal:(red|amber|green|left)\]/i, ' '))}`)) { repeats.push(body); keys.push(key); continue }
     }
     // A retired risk is recorded too: the replay must not reopen it.
     if (file === 'risks.md') {
       if (!records.has('risks.md#retired')) records.set('risks.md#retired', retiredRiskSet(eng))
-      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) { repeats.push(body); retired.push(body); keys.push(key) }
+      if (records.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green|left)\]/i, '')))) { repeats.push(body); retired.push(body); keys.push(key) }
     }
   }
   repeats.retired = retired
@@ -3506,7 +3531,7 @@ function dropRetiredRiskLines(eng, text, { dated = false } = {}) {
     if (!publicAt.has(i) || l.includes(PRIVATE_MARKER) || /<\s*\/?\s*private\b|<!--|-->/i.test(l)) return
     const m = l.trim().replace(/^[-*+]\s+/, '').match(/^(decision|risk|delivery|contact):\s*(.+)$/i)
     if (!m) return
-    const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green)\]/i, '').trim()))
+    const retired = /^risk$/i.test(m[1]) && set.has(retiredRiskKey(m[2].replace(/\[signal:(red|amber|green|left)\]/i, '').trim()))
     const repeat = repeated.has(`${m[1].toLowerCase()}|${normalizeStatement(m[2].trim())}`)
     if (retired || repeat) risky.set(i, retired ? 'retired' : 'repeat')
   })
@@ -3811,8 +3836,11 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // saved date stays.
         if (normalizeStatement(body) === currentNext) { repeatedCtx++; continue }
         // An earlier next action from the record history is a replay: setting it
-        // would move the current next action back.
-        if (!allowReplay && normalizeStatement(body) !== currentNext) {
+        // would move the current next action back. Notes dated after the notes
+        // that set the current one are news, even in the same words: a task that
+        // waited behind another one is the next action again.
+        const nextDate = currentNextDate(eng)
+        if (!allowReplay && normalizeStatement(body) !== currentNext && !(date && nextDate && date > nextDate)) {
           if (!knownStatements.has('context.md#next')) knownStatements.set('context.md#next', earlierNextActions(eng))
           if (knownStatements.get('context.md#next').has(normalizeStatement(body))) {
             repeatedCtx++
@@ -3823,7 +3851,6 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         // Same date rule as the ledger: notes dated before the notes that set
         // the current next action, or with no date of their own, keep theirs
         // as history in context.md.
-        const nextDate = currentNextDate(eng)
         if (nextDate && normalizeStatement(body) !== currentNext && (undatedInputPolicy('next', { date, currentDate: nextDate }) === 'history' || date < nextDate)) {
           console.log(date
             ? `next action dated ${date} is older than the current next action (${nextDate}); kept as history`
@@ -3921,8 +3948,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         if (!knownStatements.has(LOG_FILES[type])) knownStatements.set(LOG_FILES[type], recordStatementSet(eng, LOG_FILES[type]))
         // The record stores the signal token in front of the text. Compare the
         // text and the color together: a new color on the same words is news.
-        const sig = ((body.match(/\[signal:(red|amber|green)\]/i) || [])[1] || '').toLowerCase()
-        const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+        const sig = ((body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1] || '').toLowerCase()
+        const plain = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
         if (!knownStatements.has(`${LOG_FILES[type]}#bare`)) knownStatements.set(`${LOG_FILES[type]}#bare`, recordSignalStatementSet(eng, LOG_FILES[type], { bare: true, dated: Boolean(date) }))
         if (sig ? signalReplayed(eng, LOG_FILES[type], date, sig, plain, { dated: Boolean(date) }) : knownStatements.get(`${LOG_FILES[type]}#bare`).has(`|${bareStatement(plain)}`)) { repeatedCtx++; continue }
       }
@@ -3930,7 +3957,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       // reopen it. --allow-replay reopens it, and the preview says so.
       if (type === 'risk') {
         if (!knownStatements.has('risks.md#retired')) knownStatements.set('risks.md#retired', retiredRiskSet(eng))
-        if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green)\]/i, '')))) {
+        if (knownStatements.get('risks.md#retired').has(retiredRiskKey(body.replace(/\[signal:(red|amber|green|left)\]/i, '')))) {
           if (allowReplay) {
             if (dry) console.log(`→ risks.md  will reopen: ${previewLine(body)} (retired)`)
           } else {
@@ -3943,10 +3970,10 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
       // An older-dated signal for a person who already has a newer one is
       // history: it keeps its own date, and the readers take the latest dated
       // signal, so the newer color stays current. Say so; it is not a replay.
-      if (type === 'contact' && /\[signal:(red|amber|green)\]/i.test(body)) {
+      if (type === 'contact' && /\[signal:(red|amber|green|left)\]/i.test(body)) {
         if (!knownStatements.has('signal#history')) knownStatements.set('signal#history', parseSignalHistoryEntries(eng))
         const history = knownStatements.get('signal#history')
-        const who = signalPersonName(body.replace(/\[signal:(red|amber|green)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
+        const who = signalPersonName(body.replace(/\[signal:(red|amber|green|left)\]/i, '').replace(/\[source:[^\]]*\]/gi, ''))
         // The hint names the current entry and its source, so the cause shows.
         const newerEntry = who && date ? history.filter(h => h.date > date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).pop() : null
         const newer = newerEntry ? newerEntry.date : ''
@@ -3956,8 +3983,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
         const mine = who ? history.filter(h => h.date && sameSignalPerson(who, signalPersonName(h.text), history)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : []
         const current = undatedInputPolicy('signal', { date, currentDate: mine.length ? mine[mine.length - 1].date : '' }) === 'history' ? mine[mine.length - 1] : null
         if (current) {
-          const sig = body.match(/\[signal:(red|amber|green)\]/i)[1].toLowerCase()
-          const plain = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+          const sig = body.match(/\[signal:(red|amber|green|left)\]/i)[1].toLowerCase()
+          const plain = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
           if (!allowReplay && signalReplayed(eng, LOG_FILES[type], current.date, sig, plain)) { repeatedCtx++; continue }
           console.log(`${UNDATED_SIGNAL_NOTE} (current signal ${current.date})`)
           if (dry) console.log(`\u2192 stakeholders.md  ${previewLine(`- [${current.date}] [signal:${sig}] ${plain}`)}`)
@@ -3966,8 +3993,8 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
           continue
         }
       }
-      const sigInline = (body.match(/\[signal:(red|amber|green)\]/i) || [])[1]
-      if (sigInline) body = body.replace(/\[signal:(red|amber|green)\]/i, '').trim()
+      const sigInline = (body.match(/\[signal:(red|amber|green|left)\]/i) || [])[1]
+      if (sigInline) body = body.replace(/\[signal:(red|amber|green|left)\]/i, '').trim()
       // No date: written as "[undated]", never with today's date. This
       // includes the first signal of a new person.
       const entryDate = date
@@ -4020,7 +4047,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
 
 function cmdDebrief(args) {
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exitCode = 2; return }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exitCode = 2; return }
   const target = path.join(eng, DEBRIEF_PROPOSE)
   try {
     withFileLock(target, () => {
@@ -4090,7 +4117,7 @@ function runDebrief(args, eng) {
   let sealed = []
   if (apply && !smart && !args[0]) {
     try { input = stripControlChars(fs.readFileSync(path.join(eng, DEBRIEF_PROPOSE), 'utf8')) } catch (_) {
-      console.error('nothing to apply - run: fde debrief --smart <notes.md>   then   fde debrief --apply')
+      console.error(`nothing to apply - run: ${FDE} debrief --smart <notes.md>   then   ${FDE} debrief --apply`)
       return void (process.exitCode = 1)
     }
     input = masking.restore(input)
@@ -4130,7 +4157,7 @@ function runDebrief(args, eng) {
     }, { maxBytes: 8000 })
     if (!apply) {
       console.log(`\nproposal saved → ${proposePath}`)
-      console.log(`confirm:  fde debrief --apply${allowReplay ? ' --allow-replay' : ''}`)
+      console.log(`confirm:  ${FDE} debrief --apply${allowReplay ? ' --allow-replay' : ''}`)
       console.log('(edit the propose file if mis-routed; debrief --review shows the pending REVIEW)')
       return
     }
@@ -4247,7 +4274,7 @@ function cmdIngest(args) {
   }
 
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
 
   if (sub === 'list') {
     const box = checkedInbox(eng)
@@ -4270,7 +4297,7 @@ function cmdIngest(args) {
       const when = meta.staged || ''
       console.log(`  ${f}${title ? `  ${title}` : ''}  via:${src}${when ? `  ${when}` : ''}`)
     }
-    console.log(`\npropose:  fde ingest propose <id>`)
+    console.log(`\npropose:  ${FDE} ingest propose <id>`)
     return
   }
 
@@ -4282,7 +4309,7 @@ function cmdIngest(args) {
     if (!id) { console.error('usage: fde ingest propose <id>'); process.exit(1) }
     const item = resolveInboxItem(eng, id)
     if (!item) {
-      console.error(`ingest propose: no staged item matching "${id}" - run: fde ingest list`)
+      console.error(`ingest propose: no staged item matching "${id}" - run: ${FDE} ingest list`)
       process.exit(1)
     }
     const raw = readInboxItem(eng, item)
@@ -4308,7 +4335,7 @@ function cmdIngest(args) {
     routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks, allowReplay })
     })
     console.log(`\nproposal saved → ${proposePath}`)
-    console.log(`confirm:  fde ingest apply${allowReplay ? ' --allow-replay' : ''}`)
+    console.log(`confirm:  ${FDE} ingest apply${allowReplay ? ' --allow-replay' : ''}`)
     console.log('(agent: rewrite lines with decision:/risk:/contact:/next: prefixes before apply)')
     return
   }
@@ -4392,7 +4419,7 @@ function cmdIngest(args) {
   })
   console.log(`staged → ${dest}`)
   console.log(`id: ${id}`)
-  console.log('next:   fde ingest propose ' + id)
+  console.log(`next:   ${FDE} ingest propose ${id}`)
   console.log('(does not write .fde/ - confirm via propose → apply)')
 }
 
@@ -4406,14 +4433,14 @@ function cmdLint(args) {
     where = path.basename(file)
   } else {
     const eng = resolveEngagement()
-    if (!eng) { console.error('no engagement - bind a client first, or pass a draft file: fde lint <file>'); process.exit(2) }
+    if (!eng) { console.error(`no engagement - bind a client first, or pass a draft file: ${FDE} lint <file>`); process.exit(2) }
     doc = readClean(eng, 'delivery.md')
     where = 'delivery.md'
     console.log(`FDE LINT - ${engagementSlugFromPath(eng)}`)
   }
   const { headlines, fails } = lintHeadlines(doc)
   if (!headlines.length) {
-    console.log(`no headline found in the newest Status or Exec narrative block of ${where}. Add a **Headline:** or **Governing thought:** line.`)
+    console.log(`no headline found in the newest Status or Exec narrative block of ${where}. Add a **Headline:** or **Governing thought:** line under a "## Status - YYYY-MM-DD" or "## Exec narrative - YYYY-MM-DD" heading.`)
     return
   }
   for (const h of headlines) {
@@ -4429,13 +4456,13 @@ function cmdReceipts(args) {
   const term = args.join(' ').trim()
   if (!term) { console.error('usage: fde receipts <search term>'); process.exit(2) }
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - bind a client first'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - bind a client first: ${FDE} resume --init <name>`); process.exit(2) }
   const recordFiles = ['decisions.md', 'delivery.md', 'success.md', 'risks.md', 'stakeholders.md']
   const workingFiles = ['brief.md', 'assumptions.md', 'reality.md', 'context.md']
   const dirty = new Set(memoryDirtyManual(eng))
   const records = [], claims = []
   for (const file of [...recordFiles, ...workingFiles]) {
-    const document = readClean(eng, file)
+    const document = context.blankPreservedCopies(readClean(eng, file))
     const scaffold = new Set((templatesDir() ? readClean(templatesDir(), file) : '').split('\n').map(line => line.trim()))
     const decisionSources = new Map()
     if (file === 'decisions.md') for (const entry of datedDecisions(document)) {
@@ -4499,6 +4526,16 @@ function cmdReceipts(args) {
 
 // Portable snapshot; stdout is read-only. --out creates a new file and never
 // overwrites an engagement record, existing file, or symlink.
+// Who decides what, and who is who: the first questions of the next person.
+function handoffPeople(eng) {
+  const md = readClean(eng, 'stakeholders.md')
+  const rights = decisionRightsRows(md).map(r => `- ${r.decision}: ${r.decider || '(unknown)'}${r.status ? ` [${r.status}]` : ''}`)
+  // The latest dated signal wins over the table cell, as in status and prep.
+  const latest = new Map(graphStakeholders(eng).map(p => [p.name, p.signal]))
+  const people = stakeholderRows(md).map(p => `- ${p.name}${p.role ? `: ${p.role}` : ''}${/^left$/i.test(latest.get(p.name) || p.stance) ? ' (left this work)' : ''}`)
+  return `## People and decision rights - stakeholders.md\n${[...rights, ...people].join('\n') || '(none recorded; ask who approves a release and who accepts the result)'}`
+}
+
 function cmdHandoff(args, label = 'Handoff') {
   let parsed
   try { parsed = contextBudget(args) } catch (e) { console.error(e.message); process.exit(1) }
@@ -4512,7 +4549,7 @@ function cmdHandoff(args, label = 'Handoff') {
   const eng = resolveEngagement()
   if (!eng) {
     const skill = label === 'Handoff' ? 'handoff' : 'readout'
-    console.error(`This command exports an existing customer record; none is selected.\nFor a standalone draft, ask your agent to use the ${skill} skill with supplied notes; no record is required.\nTo keep an ongoing customer record, run: fde resume --init <name>`)
+    console.error(`This command exports an existing customer record; none is selected.\nFor a standalone draft, ask your agent to use the ${skill} skill with supplied notes; no record is required.\nTo keep an ongoing customer record, run: ${FDE} resume --init <name>`)
     process.exit(2)
   }
   const success = stripTemplateNoise(readClean(eng, 'success.md'))
@@ -4525,20 +4562,23 @@ function cmdHandoff(args, label = 'Handoff') {
     ? `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; withdrawn (decision ${r.withdrawnByDecision})`
     : `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; accepted by ${r.accepted || '(missing)'}; evidence ${r.evidence || '(missing)'}`
   const decisions = datedDecisions(readClean(eng, 'decisions.md'))
+  const undated = undatedDecisions(readClean(eng, 'decisions.md'))
   const selected = decisions.slice(-8)
   const records = selected.filter(d => hasSource(d.text))
   const claims = selected.filter(d => !hasSource(d.text))
   const decisionText = d => `${d.text} (decisions.md:${d.line}, redacted view)`
   const next = stripTemplateNoise(sectionBody(readClean(eng, 'context.md'), 'Next action', { lastNonEmpty: true }))
   const gaps = collectDoctorIssues(eng, { readiness: true })
+  const drills = sectionBody(readClean(eng, 'runbook.md'), 'Drill log').split('\n').filter(l => /^\s*[-*]\s/.test(l)).slice(-4).join('\n')
   const report = maskedSections([
     `# ${label}: ${engagementSlugFromPath(eng)}\nSnapshot: ${new Date().toISOString()} · memory ${memoryHead(eng) || 'unversioned'}\nRead-only record, not proof of approval. Confirm sources with the named customer before relying on a claim. Private blocks are excluded; review remaining client information before sharing.`,
     `## Constraints - trust-profile.md\n${stripTemplateNoise(readClean(eng, 'trust-profile.md')) || '(missing)'}`,
     `## Signer and success - success.md\nSigner: ${signer || '(missing; do not infer)'}\n${success || '(missing)'}`,
-    `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${extractRisks(eng).map(r => '- ' + r.text).join('\n') || '(none recorded; not proof of no risk)'}`,
-    label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}` : '',
+    `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${openRiskLines(eng).map(l => '- ' + l).join('\n') || '(none recorded; not proof of no risk)'}`,
+    label === 'Handoff' ? handoffPeople(eng) : '',
+    label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}${drills ? `\n\n### Latest drills - runbook.md\n${drills}` : ''}` : '',
     `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}${superseded.length ? `\n\n## Superseded value rows - replaced by a later row for the same slice\n${superseded.map(r => rowText(r) + ' [superseded]' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n')}` : ''}`,
-    `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.`,
+    `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.${undated.length ? `\n\n## Undated decisions - no meeting date on record, not ranked with the dated ones\n${undated.slice(-8).map(d => decisionText(d) + (hasSource(d.text) ? '' : ' [source missing]')).join('\n')}\nSelected ${Math.min(undated.length, 8)} of ${undated.length} undated decisions.` : ''}`,
     `## Gaps before relying on this packet\n${gaps.map(g => '- ' + g).join('\n') || '(no deterministic lint gaps; human review still required)'}`,
   ], parsed.maxBytes)
   if (!out) { process.stdout.write(report); return }
@@ -4565,7 +4605,7 @@ function cmdRecall(args) {
     console.error('usage: fde recall <topic> [--max-bytes 4096..65536]'); process.exit(2)
   }
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - bind a client before recall'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - bind a client before recall: ${FDE} resume --init <name>`); process.exit(2) }
   const files = ['context.md', 'trust-profile.md', 'success.md', 'decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'brief.md', 'reality.md', 'assumptions.md', 'terrain.md', 'handoff.md', 'patterns.md']
   // Never follow a directory link into another customer's record.
   const retrospectiveDir = path.join(eng, 'retrospectives')
@@ -4580,7 +4620,7 @@ function cmdRecall(args) {
       files.push(...names.slice(0, 100).map(name => `retrospectives/${name}`))
     }
   } catch (_) {}
-  const result = context.recallSections(files.map(file => ({ file, text: readClean(eng, file) })), query, 12, masking.mask)
+  const result = context.recallSections(files.map(file => ({ file, text: context.blankPreservedCopies(readClean(eng, file)) })), query, 12, masking.mask)
   process.stdout.write(maskedSections([
     `RECALL - ${eng}\n${result.total ? `${result.sections.length} of ${result.total} matching lines; refine the query if evidence is omitted.` : 'No matching record. This is not proof that the event never happened.'}\nSources are local record assertions; verify dates, supersession and approval scope.`,
     ...result.sections,
@@ -4653,7 +4693,7 @@ function cmdPreserve() {
 function cmdTriage() {
   const eng = resolveEngagement()
   if (!eng) {
-    console.error('no engagement - run: fde resume --init <name>')
+    console.error(`no engagement - run: ${FDE} resume --init <name>`)
     process.exit(2)
   }
   // Session-start hooks call this - hygiene is proactive here (silent when clean),
@@ -4669,7 +4709,7 @@ function cmdTriage() {
 
 function cmdOwner(args) {
   const eng = resolveEngagement({ forWrite: args[0] === 'set' })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   if (args[0] === 'set') {
     const email = args[1]
     if (!email || !email.includes('@')) {
@@ -4692,18 +4732,7 @@ function cmdOwner(args) {
   else console.log('memory HEAD: (unversioned - git init on next write)')
 }
 
-function riskFingerprint(text) {
-  return String(text || '')
-    .toLowerCase()
-    .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated)\]/g, '')
-    .replace(/\[@[^\]]+\]/g, '')
-    .replace(/^\s*[-*|]\s*/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 5)
-    .join(' ')
-}
+const { riskFingerprint } = riskAge
 
 function findDuplicateOpenRisks(eng) {
   // Scan raw open risks (not extractRisks - that dedupes exact text).
@@ -5666,7 +5695,10 @@ function decisionWithdrawals(eng, rows, lines = null) {
 function decisionWithdrawalRows(eng, rows) {
   const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
   return decisionWithdrawals(eng, rows).map(w => {
-    const base = [...rows].reverse().find(r => key(r.slice) === w.slice)
+    // The values that were current on the withdrawal date: a later measurement
+    // is not what the customer withdrew.
+    const own = sortLedgerRowsByDate(rows).filter(r => key(r.slice) === w.slice).reverse()
+    const base = own.find(r => ((String(r.date || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] || w.date) <= w.date) || own[0]
     const evidence = `decision ${w.date}`
     return {
       ...base, date: w.date, accepted: 'withdrawn', evidence, evidenceMissing: true, state: 'claimed', withdrawnByDecision: w.date, withdrawalRaw: w.raw,
@@ -5775,7 +5807,16 @@ function formatValueLedgerLine(r) {
 // history, not a current claim. Mark it so a reader does not chase it.
 function markSupersededRows(rows) {
   const key = r => String(r.slice || '').replace(/\s+/g, ' ').trim().toLowerCase()
-  return rows.map((r, i) => (key(r) && rows.slice(i + 1).some(o => key(o) === key(r)) ? { ...r, superseded: true } : r))
+  const { acceptanceName } = require('./lib/value-ledger')
+  return rows.map((r, i) => {
+    const later = key(r) ? rows.slice(i + 1).filter(o => key(o) === key(r)) : []
+    if (!later.length) return r
+    // A conflict flag on history matters only for a row that claimed an
+    // acceptance, and only until the slice is accepted again.
+    const settled = later[later.length - 1].state === 'accepted' || !acceptanceName(r.accepted)
+    const acceptanceIssue = settled && /^conflicting withdrawal/.test(r.acceptanceIssue || '') ? '' : r.acceptanceIssue
+    return { ...r, superseded: true, acceptanceIssue }
+  })
 }
 
 function valueLedgerStatusLines(eng, opts = {}) {
@@ -6357,9 +6398,10 @@ function deliverySummaryFor(eng) {
   const signals = computeSignals(eng)
   const next = stripTemplateNoise(sectionBody(readClean(eng, 'context.md'), 'Next action', { lastNonEmpty: true })).trim()
   const signer = ((readClean(eng, 'success.md').match(/^\*\*Stakeholder who signs off:\*\*[^\S\n]*(.*)$/m) || [])[1] || '').trim()
+  const high = extractRisks(eng).filter(r => r.severity === 'high')
   return deliverySummary({ signals, next, hasNext: !!next,
     hasSigner: !!require('./lib/value-ledger').acceptanceName(signer),
-    highRisks: extractRisks(eng).filter(r => r.severity === 'high').length,
+    highRisks: high.length, topRisk: (high.find(r => !/\(private - redacted\)/.test(r.text)) || {}).text || '',
     valueRows: parseValueLedger(eng).rows,
     quiet: signals.ageDays !== Infinity && signals.ageDays >= 3,
   })
@@ -6469,7 +6511,7 @@ function graphInputs(eng) {
     acceptanceName: require('./lib/value-ledger').acceptanceName,
     stakeholders: graphStakeholders(eng),
     success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
-    decisions: datedDecisions(readClean(eng, 'decisions.md')),
+    decisions: [...datedDecisions(readClean(eng, 'decisions.md')), ...undatedDecisions(readClean(eng, 'decisions.md'))],
     decisionRights: decisionRightsRows(stripTemplateNoise(readClean(eng, 'stakeholders.md'))),
     valueRows: parseValueLedger(eng).rows,
     risks: extractRisks(eng),
@@ -6495,7 +6537,7 @@ function engagementGraph(eng, { mask = text => masking.mask(text) } = {}) {
 
 function cmdGraph(args = []) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const known = new Set(['--json', '--mermaid', '--gaps', '--about', '--hops'])
   const bad = args.find((a, i) => a.startsWith('-') && !known.has(a) && !['--about', '--hops'].includes(args[i - 1]))
   if (bad) { console.error(`unknown option ${bad}\nusage: fde graph [--json|--mermaid|--gaps] [--about <words> [--hops 1|2]]`); process.exit(2) }
@@ -6534,6 +6576,7 @@ function cmdGraph(args = []) {
   } else if (args.includes('--gaps')) {
     if (!graph.coverage.complete) console.log(`${graphLib.coverageNote(graph.coverage)} Gaps below cover only the rows checked.`)
     if (!graph.gaps.length) console.log(graph.coverage.complete ? 'No graph gaps found (judgment still yours).' : 'No graph gaps in the rows checked (judgment still yours).')
+    if (!graph.nodes.length && !args.includes('--about')) console.log(graphLib.EMPTY_NOTE)
     graph.gaps.forEach((g, i) => console.log(`${i + 1}. ${g.text}`))
     if (graph.truncated.length) console.log(`Not read: rows beyond ${graph.truncated.join(', ')}.`)
   } else {
@@ -6543,7 +6586,7 @@ function cmdGraph(args = []) {
 
 function cmdDoctor(args = []) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const all = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
   // --ready: an overdue next action is a warning, not a structural issue.
   const overdue = i => /^next action is overdue|"Also raised as next" line\(s\) in context\.md overdue/.test(i)
@@ -6578,7 +6621,7 @@ function cmdRedact(args) {
     process.exit(1)
   }
   const eng = resolveEngagement({ forWrite: apply })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const needle = term.toLowerCase()
   const hits = []
   for (const file of REDACT_FILES) {
@@ -6642,7 +6685,7 @@ function cmdRedact(args) {
 
 function cmdPrep(args) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const label = args.join(' ').trim() || 'next meeting'
   // Grounded brief: only text already in .fde/. No invention (Rowboat meeting-prep rule).
   console.log(`MEETING PREP - ${label}`)
@@ -6686,7 +6729,7 @@ function cmdPrep(args) {
 function cmdGarden(args) {
   const apply = args.includes('--apply')
   const eng = resolveEngagement({ forWrite: apply })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const gitHealth = memoryGitHealthy(eng)
   // Gardener contract (from Rowboat note_curation): no new facts, no deleted substance,
   // reversible via git when healthy, confirm before apply. Mechanical only - no LLM rewrite.
@@ -6888,7 +6931,7 @@ function engagementSlugFromPath(eng) {
 
 function cmdStatus(args) {
   const all = portfolioView(args)
-  if (!fs.existsSync(ENGAGEMENTS_ROOT)) { console.log('no engagements yet - fde resume --init <name>'); return }
+  if (!fs.existsSync(ENGAGEMENTS_ROOT)) { console.log(`no engagements yet - ${FDE} resume --init <name>`); return }
   const rows = []
   if (all) {
     for (const d of fs.readdirSync(ENGAGEMENTS_ROOT)) {
@@ -6902,7 +6945,7 @@ function cmdStatus(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde status --all')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} status --all`)
       process.exit(2)
     }
     const s = computeSignals(eng)
@@ -6975,7 +7018,7 @@ function cmdDashboard(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde dashboard --all')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} dashboard --all`)
       process.exit(2)
     }
     engagements = gatherEngagements({ only: eng })
@@ -7175,7 +7218,7 @@ function cmdVault(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde vault')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} vault`)
       process.exit(2)
     }
     engagements = gatherEngagements({ only: eng })
@@ -7234,7 +7277,7 @@ function cmdVault(args) {
   console.log(`vault → ${out}${redacted ? '  (redacted)' : ''}`)
   console.log(`${engagements.length} engagement(s) · ${files.length} pages · derived, gitignored, rebuilt on every run`)
   console.log('open it:  Obsidian → Open folder as vault → this folder, then start at Portfolio')
-  if (!redacted) console.log('sharing a screen with the sponsor?  fde vault --redacted')
+  if (!redacted) console.log(`sharing a screen with the sponsor?  ${FDE} vault --redacted`)
 }
 
 // ---------- demo (see the value before touching a real client) ----------
@@ -7384,14 +7427,15 @@ ${fs.existsSync(html) ? `\n  Open the fieldbook:  ${html}` : ''}
 
   ${demoHead('Your turn')}  (inside your own client's workspace)
 
-    fde resume --init <client-name>
+    ${FDE} resume --init <client-name>
 
-  Delete this demo whenever you like:  fde demo --clean
+  Delete this demo whenever you like:  ${FDE} demo --clean
 `)
 }
 
 function printUsage() {
-  console.log(`fde - deterministic core of fdeops
+  console.log(`fde - deterministic core of fdeops${FDE === 'fde' ? '' : `
+  no fde command on your PATH? type ${FDE} in its place, or run once: npm i -g fdeops`}
   fde demo                 the whole loop on a fake client (fde demo --clean removes it)
   fde setup                three first-use choices (or --show for saved preferences)
   fde privacy              show masking capability and its boundaries
@@ -7406,7 +7450,7 @@ function printUsage() {
   fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: ...]  record a customer acceptance as a new ledger row for that slice (--date YYYY-MM-DD)
   fde log eval --verdict SHIP|NO-SHIP --golden P/T --threshold X --critical N [--date D]  append a dated eval run to evals.md in the standard receipt format (refuses SHIP when the numbers fail)
   fde log drill rollback|kill-switch --by "<name>" --result PASS|FAIL [--date D]  write the standard drill line to runbook.md ## Drill log
-  fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown)
+  fde log person "Who|Role|Signal|Last evidence|Notes"  add or update a row in the stakeholders.md people table (Signal: green|amber|red|unknown; left = no longer on this work, stops counting toward trust)
   fde log phase <phase>    set engagement phase (land|discover|plan|ship|outcome|close; build = ship); plan refuses open CRITICAL assumptions, close refuses failing close checks (--force moves on)
   fde log --undo           step back one write (up to 10): the last CLI log entry, phase change or whole debrief; refuses when a later change (owner set, tidy, redact, a hand commit) is on top; --skip drops that step and keeps its change
   fde debrief [file]       meeting notes → memory (prefixed lines; --dry-run; --force)
@@ -7414,7 +7458,7 @@ function printUsage() {
     --review              inspect the pending REVIEW after editing, without replacing it
     --allow-replay        explicitly apply already recorded sourced statements after review
     --replace-proposal    explicitly discard a pending review when proposing different notes
-    --date YYYY-MM-DD     meeting date for dated entries (default: a date: line, front matter or first heading in the notes, else today)
+    --date YYYY-MM-DD     meeting date for dated entries (default: a date: line, front matter or first heading in the notes, else the entry is marked undated)
   fde ingest stage …       stage raw pull into <engagement>/.inbox/ (not .fde/)
   fde ingest list          list staged inbox items
   fde ingest propose <id>  smart-propose a staged item → .debrief-propose (confirm before apply)
