@@ -23,6 +23,7 @@
 - Commands that the CLI prints after an `npx` start name the running version (`npx fdeops@<version> ...`), so a follow-up command cannot run an older global copy.
 - The handoff follows the latest dated signal about each person. Risk age moves only between lines with the same text.
 - A risk that starts with `HIGH:` counts as high. `receipts` and `recall` skip the copies that the pre-compaction snapshot keeps in `context.md`.
+- `@fde` finds an existing customer from the list of names only. It does not read other customers' status for that.
 - Skills no longer download the CLI without asking. They use an installed `fde` first; otherwise the agent shows the exact pinned command, `npx --yes fdeops@<version>`, and asks once per session. If you decline, it continues with drafts. The checks refuse an unpinned command or a stale version.
 - Task skills show their gates, artifact shapes and checkpoints whole. Generation stops if a required section does not fit, and a test catches text that points to a step or table the file does not hold.
 - `runbook` has five rules to operate an AI path after go-live: review sample, cost per correct case, change, failure and limits, each with an owner.

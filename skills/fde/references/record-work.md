@@ -27,7 +27,7 @@ The CLI uses local files and Git, without network calls. Install it on the FDE's
 | sponsor update / defend the number | `fde defend` |
 | successor / rotation / portable handoff | `fde handoff` (stdout; `--out new-file.md` only after export requested) |
 | a colleague takes over the record | log the change with `fde log decision`, then after confirmation `fde owner set <their email>` so later entries carry their name; they start with `audit.md` |
-| a stakeholder left | after confirmation, `fde log person "Who\|Role\|left\|Last evidence\|Notes"`; if they signed off, follow `who-decides.md` |
+| a stakeholder left | after confirmation, `fde log person "Who\|Role\|left\|Last evidence\|Notes"`; if an older CLI refuses `left`, tell the FDE that the departure is not saved as a signal and log it with `fde log contact`; if they signed off, follow `who-decides.md` |
 | they went quiet | Review evidence with `rescue.md`; confirm a signal change before `fde log contact "…" --signal amber\|green\|red` |
 | the customer accepted the number | after confirmation, `fde log accept "<slice>" "<who, YYYY-MM-DD>" [source: …]` (refuses a date before the measurement, and a bucket other than cost-save, risk-mitigation or revenue-uplift) |
 | add or update a stakeholder | after confirmation, `fde log person "Who\|Role\|Signal\|Last evidence\|Notes"` |

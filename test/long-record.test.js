@@ -191,3 +191,27 @@ test('a preserved copy ends after its open risks, and later notes stay searchabl
     assert.equal(out.split('\n').length, block(close).split('\n').length)
   }
 })
+
+test('a second departure after a return is recorded', t => {
+  const f = fixture(t)
+  f.ok(['log', 'person', `Dana Reed|VP Ops|left|call ${daysAgo(9)}|`])
+  f.ok(['log', 'contact', 'Dana Reed: back on the project', '--signal', 'green', '--date', daysAgo(5)])
+  f.ok(['log', 'person', `Dana Reed|VP Ops|left|call ${daysAgo(1)}|`])
+  assert.match(f.ok(['handoff']), /- Dana Reed: VP Ops \(left this work\)/)
+  assert.doesNotMatch(f.ok(['status']), /Dana Reed/)
+})
+
+test('numbers with different punctuation are different risks', () => {
+  const md = '# Risks\n\n- [2026-12-26] Alert after 0-5 seconds\n\n## Retired\n- [2026-10-20] (tidy dedupe) [2026-10-01] Alert after 0.5 seconds\n'
+  assert.equal(agingRisks(md, { today: '2026-12-26' }).length, 0)
+})
+
+test('an unbound resume lists customer names and nothing else about them', t => {
+  const f = fixture(t)
+  f.ok(['log', 'contact', 'Omar Reyes is unhappy', '--signal', 'red', '--date', daysAgo(1)])
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'fde-unbound-'))
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }))
+  const r = spawnSync(process.execPath, [path.resolve(__dirname, '../bin/fde.js'), 'resume'], { cwd: other, env: f.env, encoding: 'utf8' })
+  assert.match(r.stdout, /existing: acme/)
+  assert.doesNotMatch(r.stdout, /Omar|red|unhappy/)
+})

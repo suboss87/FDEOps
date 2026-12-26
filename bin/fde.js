@@ -2522,7 +2522,9 @@ function logPerson(eng, text, onDate = null) {
       lockedAppendFile(path.join(eng, SIGNAL_LEDGER), `${entry}\n`)
     }
     files.push(SIGNAL_LEDGER)
-  } else if (/^(green|amber|red|left)$/.test(want.signal) && (want.signal !== before || (signalDate && onRecord && !onRecord.date))) {
+  } else if (/^(green|amber|red|left)$/.test(want.signal) && (want.signal !== before || (onRecord && (onRecord.signal !== want.signal || (signalDate && !onRecord.date))))) {
+    // The table can be behind the history: a contact entry changes the current
+    // signal and not the table, so both are compared.
     // A dated entry for a person whose current signal is undated is written
     // even in the same colour: the date is the news.
     const change = want.signal === before ? `${want.signal} (fde log person; dated)` : `${before && before !== 'unknown' ? `${before} -> ` : ''}${want.signal} (fde log person)`

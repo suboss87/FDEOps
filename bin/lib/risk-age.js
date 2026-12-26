@@ -55,12 +55,13 @@ function riskFingerprint(text) {
     .join(' ')
 }
 
-// The whole risk text without tags, punctuation and case. Age moves between two
+// The whole risk text without tags, case and end punctuation. Punctuation inside
+// stays: "0.5 seconds" and "0-5 seconds" are different risks. Age moves between two
 // lines only when they say the same thing; the first words alone can match a
 // different risk and give it a false date.
 const riskKey = text => String(text || '').toLowerCase()
   .replace(/\[(?:\d{4}-\d{2}-\d{2}|undated|@[^\]]+|(?:reason|owner|source|signal)\s*:[^\]]*)\]/g, ' ')
-  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  .replace(/^[\s|*-]+|[\s|.;,]+$/g, '').replace(/\s+/g, ' ')
 
 // Dates of the lines tidy moved out as duplicates, by risk text. A risk that
 // was really retired after that starts again when somebody logs it anew. A
