@@ -48,6 +48,9 @@ const graphLib = require('./lib/graph')
 const HOME = os.homedir()
 // FDEOPS_ENGAGEMENTS_ROOT isolates init/status/dashboard (and the registry) for
 // dogfood/simulations. Default remains ~/fde-engagements.
+// How the person started this CLI. Through `npx fdeops` (bin/install.js) there
+// may be no `fde` on PATH, so the next command it prints must use that form.
+const FDE = require.main === module ? 'fde' : 'npx fdeops'
 const ENGAGEMENTS_ROOT = ((process.env.FDEOPS_ENGAGEMENTS_ROOT || '').trim().replace(/^~/, HOME))
   || path.join(HOME, 'fde-engagements')
 const REGISTRY = path.join(ENGAGEMENTS_ROOT, '.registry')
@@ -333,14 +336,14 @@ function resolveEngagement(opts = {}) {
     if (forWrite) {
       process.stderr.write(
         `no binding for this workspace - folder name matched "${slugGuess}" but writes require an explicit bind.\n` +
-        `run: fde resume --init ${slugGuess}\n` +
+        `run: ${FDE} resume --init ${slugGuess}\n` +
         ` or: export FDEOPS_ENGAGEMENT=${guess}\n`
       )
       return null
     }
     const ok = accept(guess)
     if (ok) {
-      process.stderr.write(`⚠ resolved engagement by directory name ("${slugGuess}"), not a saved binding (read-only). If this is the right client, run \`fde resume --init ${slugGuess}\` here to bind it before logging or debriefing.\n`)
+      process.stderr.write(`⚠ resolved engagement by directory name ("${slugGuess}"), not a saved binding (read-only). If this is the right client, run \`${FDE} resume --init ${slugGuess}\` here to bind it before logging or debriefing.\n`)
       return ok
     }
   }
@@ -1770,7 +1773,7 @@ function cmdResume(args) {
   const initIdx = args.indexOf('--init')
   if (initIdx !== -1) {
     const name = args[initIdx + 1]
-    if (!name) { console.error('usage: fde resume --init <engagement-name>'); process.exit(1) }
+    if (!name) { console.error(`usage: ${FDE} resume --init <engagement-name>`); process.exit(1) }
     const tpl = templatesDir()
     if (!tpl) { console.error('templates not found - run from the fdeops clone or reinstall'); process.exit(1) }
     const slug = slugify(name)
@@ -1853,9 +1856,10 @@ function cmdResume(args) {
       const head = memoryHead(fdeDir)
       console.log(`memory git: ${head || 'ready'}${owner ? `  owner: ${owner.email}` : ''}`)
     }
+    if (FDE !== 'fde') console.log(`where a hint says fde, type ${FDE} (or run once: npm i -g fdeops)`)
     if (!setupStore.read()) {
       if (process.stdin.isTTY && process.stdout.isTTY) return setup.command(setupStore, [])
-      console.log('Make FDEOps fit your day: run fde setup once for three short choices. Agents: ask these after binding; do not guess the answers.')
+      console.log(`Make FDEOps fit your day: run ${FDE} setup once for three short choices. Agents: ask these after binding; do not guess the answers.`)
     }
     return
   }
@@ -1866,7 +1870,7 @@ function cmdResume(args) {
     const eng = resolveEngagement()
     console.log(`workspace: ${cwd}`)
     console.log(`registry:  ${reg ? `${reg.slug} (${path.join(ENGAGEMENTS_ROOT, reg.slug, '.fde')})` : '(not bound)'}`)
-    console.log(`resolves:  ${eng || '(nothing - run: fde resume --init <client>)'}`)
+    console.log(`resolves:  ${eng || '(nothing - run: ${FDE} resume --init <client>)'}`)
     return
   }
   const eng = resolveEngagement()
@@ -1876,7 +1880,7 @@ function cmdResume(args) {
         .filter(d => !d.startsWith('.') && fs.existsSync(path.join(ENGAGEMENTS_ROOT, d, '.fde')))
         .join(', ') || '(none yet)'
       : '(none yet)'
-    console.log(`NO ENGAGEMENT for this workspace.\nexisting: ${list}\nAsk the human the client name (one question), then run: fde resume --init <client-name>\nDo not tell them to type that command.`)
+    console.log(`NO ENGAGEMENT for this workspace.\nexisting: ${list}\nAsk the human the client name (one question), then run: ${FDE} resume --init <client-name>\nDo not tell them to type that command.`)
     process.exit(2)
   }
   const intro = [resumeTriage(eng), firstActionLine(eng), pendingSummary(readClean(eng, 'context.md')), ...hygieneTriageLines(eng), ...recordDigest(eng)].join('\n')
@@ -1934,7 +1938,7 @@ function resumeView(md) {
 
 function cmdLogUndo({ skip = false } = {}) {
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const metaPath = path.join(eng, LAST_WRITE)
   let meta, rest = []
   try {
@@ -2085,7 +2089,7 @@ function cmdLog(args) {
     process.exit(1)
   }
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   if (type === 'accept' || type === 'person') {
     const hit = findSecretHit(args.slice(1).join(' '))
     if (hit && !force) { refuseSecret('log text', hit); process.exit(1) }
@@ -3324,6 +3328,11 @@ function recordStatementSet(eng, file) {
 // The mark is a comment, so only the raw file shows which lines carry it.
 // An "[undated]" entry is left out the same way: a dated copy dates it.
 const UNDATED_ENTRY_RE = /^\s*[-*+]\s*\[undated\]/
+// Decisions recorded without a meeting date, in file order. They are real
+// records with no place in date order, so readers list them apart, marked.
+function undatedDecisions(md) {
+  return String(md || '').split('\n').map((l, i) => ({ date: '', text: l.trim(), line: i + 1 })).filter(d => UNDATED_ENTRY_RE.test(d.text))
+}
 function recordLinesFor(eng, file, { dated = false } = {}) {
   const all = String(readClean(eng, file) || '').split('\n')
   if (!dated) return all
@@ -4020,7 +4029,7 @@ function routeDebriefInput(eng, input, { dry, force, sealed = [], allowReplay = 
 
 function cmdDebrief(args) {
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exitCode = 2; return }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exitCode = 2; return }
   const target = path.join(eng, DEBRIEF_PROPOSE)
   try {
     withFileLock(target, () => {
@@ -4090,7 +4099,7 @@ function runDebrief(args, eng) {
   let sealed = []
   if (apply && !smart && !args[0]) {
     try { input = stripControlChars(fs.readFileSync(path.join(eng, DEBRIEF_PROPOSE), 'utf8')) } catch (_) {
-      console.error('nothing to apply - run: fde debrief --smart <notes.md>   then   fde debrief --apply')
+      console.error(`nothing to apply - run: ${FDE} debrief --smart <notes.md>   then   ${FDE} debrief --apply`)
       return void (process.exitCode = 1)
     }
     input = masking.restore(input)
@@ -4130,7 +4139,7 @@ function runDebrief(args, eng) {
     }, { maxBytes: 8000 })
     if (!apply) {
       console.log(`\nproposal saved → ${proposePath}`)
-      console.log(`confirm:  fde debrief --apply${allowReplay ? ' --allow-replay' : ''}`)
+      console.log(`confirm:  ${FDE} debrief --apply${allowReplay ? ' --allow-replay' : ''}`)
       console.log('(edit the propose file if mis-routed; debrief --review shows the pending REVIEW)')
       return
     }
@@ -4247,7 +4256,7 @@ function cmdIngest(args) {
   }
 
   const eng = resolveEngagement({ forWrite: true })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
 
   if (sub === 'list') {
     const box = checkedInbox(eng)
@@ -4270,7 +4279,7 @@ function cmdIngest(args) {
       const when = meta.staged || ''
       console.log(`  ${f}${title ? `  ${title}` : ''}  via:${src}${when ? `  ${when}` : ''}`)
     }
-    console.log(`\npropose:  fde ingest propose <id>`)
+    console.log(`\npropose:  ${FDE} ingest propose <id>`)
     return
   }
 
@@ -4282,7 +4291,7 @@ function cmdIngest(args) {
     if (!id) { console.error('usage: fde ingest propose <id>'); process.exit(1) }
     const item = resolveInboxItem(eng, id)
     if (!item) {
-      console.error(`ingest propose: no staged item matching "${id}" - run: fde ingest list`)
+      console.error(`ingest propose: no staged item matching "${id}" - run: ${FDE} ingest list`)
       process.exit(1)
     }
     const raw = readInboxItem(eng, item)
@@ -4308,7 +4317,7 @@ function cmdIngest(args) {
     routeDebriefInput(eng, clean, { dry: true, force: false, sealed: blocks, allowReplay })
     })
     console.log(`\nproposal saved → ${proposePath}`)
-    console.log(`confirm:  fde ingest apply${allowReplay ? ' --allow-replay' : ''}`)
+    console.log(`confirm:  ${FDE} ingest apply${allowReplay ? ' --allow-replay' : ''}`)
     console.log('(agent: rewrite lines with decision:/risk:/contact:/next: prefixes before apply)')
     return
   }
@@ -4392,7 +4401,7 @@ function cmdIngest(args) {
   })
   console.log(`staged → ${dest}`)
   console.log(`id: ${id}`)
-  console.log('next:   fde ingest propose ' + id)
+  console.log(`next:   ${FDE} ingest propose ${id}`)
   console.log('(does not write .fde/ - confirm via propose → apply)')
 }
 
@@ -4406,14 +4415,14 @@ function cmdLint(args) {
     where = path.basename(file)
   } else {
     const eng = resolveEngagement()
-    if (!eng) { console.error('no engagement - bind a client first, or pass a draft file: fde lint <file>'); process.exit(2) }
+    if (!eng) { console.error(`no engagement - bind a client first, or pass a draft file: ${FDE} lint <file>`); process.exit(2) }
     doc = readClean(eng, 'delivery.md')
     where = 'delivery.md'
     console.log(`FDE LINT - ${engagementSlugFromPath(eng)}`)
   }
   const { headlines, fails } = lintHeadlines(doc)
   if (!headlines.length) {
-    console.log(`no headline found in the newest Status or Exec narrative block of ${where}. Add a **Headline:** or **Governing thought:** line.`)
+    console.log(`no headline found in the newest Status or Exec narrative block of ${where}. Add a **Headline:** or **Governing thought:** line under a "## Status - YYYY-MM-DD" or "## Exec narrative - YYYY-MM-DD" heading.`)
     return
   }
   for (const h of headlines) {
@@ -4429,7 +4438,7 @@ function cmdReceipts(args) {
   const term = args.join(' ').trim()
   if (!term) { console.error('usage: fde receipts <search term>'); process.exit(2) }
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - bind a client first'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - bind a client first: ${FDE} resume --init <name>`); process.exit(2) }
   const recordFiles = ['decisions.md', 'delivery.md', 'success.md', 'risks.md', 'stakeholders.md']
   const workingFiles = ['brief.md', 'assumptions.md', 'reality.md', 'context.md']
   const dirty = new Set(memoryDirtyManual(eng))
@@ -4512,7 +4521,7 @@ function cmdHandoff(args, label = 'Handoff') {
   const eng = resolveEngagement()
   if (!eng) {
     const skill = label === 'Handoff' ? 'handoff' : 'readout'
-    console.error(`This command exports an existing customer record; none is selected.\nFor a standalone draft, ask your agent to use the ${skill} skill with supplied notes; no record is required.\nTo keep an ongoing customer record, run: fde resume --init <name>`)
+    console.error(`This command exports an existing customer record; none is selected.\nFor a standalone draft, ask your agent to use the ${skill} skill with supplied notes; no record is required.\nTo keep an ongoing customer record, run: ${FDE} resume --init <name>`)
     process.exit(2)
   }
   const success = stripTemplateNoise(readClean(eng, 'success.md'))
@@ -4525,6 +4534,7 @@ function cmdHandoff(args, label = 'Handoff') {
     ? `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; withdrawn (decision ${r.withdrawnByDecision})`
     : `- ${r.slice || 'Unnamed slice'}: promised ${r.promised || '(missing)'}; measured ${r.measured || '(missing)'}; accepted by ${r.accepted || '(missing)'}; evidence ${r.evidence || '(missing)'}`
   const decisions = datedDecisions(readClean(eng, 'decisions.md'))
+  const undated = undatedDecisions(readClean(eng, 'decisions.md'))
   const selected = decisions.slice(-8)
   const records = selected.filter(d => hasSource(d.text))
   const claims = selected.filter(d => !hasSource(d.text))
@@ -4538,7 +4548,7 @@ function cmdHandoff(args, label = 'Handoff') {
     `## Next action - context.md\n${next || '(missing)'}\n\n## Open risks - risks.md\n${extractRisks(eng).map(r => '- ' + r.text).join('\n') || '(none recorded; not proof of no risk)'}`,
     label === 'Handoff' ? `## Operational handoff - handoff.md\n${stripTemplateNoise(readClean(eng, 'handoff.md')) || '(missing; record recovery steps and the operating owner before rotation)'}` : '',
     `## Accepted value - recorded assertion with source\nOnly structured value-ledger rows are summarized here; review other notes in delivery.md before presenting or handing over this record.\n${ledger.filter(r => r.state === 'accepted').map(rowText).join('\n') || '(none)'}\n\n## CLAIMS and unmeasured promises\n${ledger.filter(r => r.state !== 'accepted').map(r => rowText(r) + ' [' + r.state + ']' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n') || '(none)'}${superseded.length ? `\n\n## Superseded value rows - replaced by a later row for the same slice\n${superseded.map(r => rowText(r) + ' [superseded]' + (r.acceptanceIssue ? '; ' + r.acceptanceIssue : '')).join('\n')}` : ''}`,
-    `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.`,
+    `## ON RECORD decisions - source supplied, not automatic approval\n${records.map(decisionText).join('\n') || '(none)'}\n\n## CLAIM decisions - source missing\n${claims.map(decisionText).join('\n') || '(none)'}\nSelected ${selected.length} of ${decisions.length} dated decisions. Retrieve older or conflicting decisions with fde recall.${undated.length ? `\n\n## Undated decisions - no meeting date on record, not ranked with the dated ones\n${undated.slice(-8).map(d => decisionText(d) + (hasSource(d.text) ? '' : ' [source missing]')).join('\n')}\nSelected ${Math.min(undated.length, 8)} of ${undated.length} undated decisions.` : ''}`,
     `## Gaps before relying on this packet\n${gaps.map(g => '- ' + g).join('\n') || '(no deterministic lint gaps; human review still required)'}`,
   ], parsed.maxBytes)
   if (!out) { process.stdout.write(report); return }
@@ -4565,7 +4575,7 @@ function cmdRecall(args) {
     console.error('usage: fde recall <topic> [--max-bytes 4096..65536]'); process.exit(2)
   }
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - bind a client before recall'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - bind a client before recall: ${FDE} resume --init <name>`); process.exit(2) }
   const files = ['context.md', 'trust-profile.md', 'success.md', 'decisions.md', 'risks.md', 'delivery.md', 'stakeholders.md', 'brief.md', 'reality.md', 'assumptions.md', 'terrain.md', 'handoff.md', 'patterns.md']
   // Never follow a directory link into another customer's record.
   const retrospectiveDir = path.join(eng, 'retrospectives')
@@ -4653,7 +4663,7 @@ function cmdPreserve() {
 function cmdTriage() {
   const eng = resolveEngagement()
   if (!eng) {
-    console.error('no engagement - run: fde resume --init <name>')
+    console.error(`no engagement - run: ${FDE} resume --init <name>`)
     process.exit(2)
   }
   // Session-start hooks call this - hygiene is proactive here (silent when clean),
@@ -4669,7 +4679,7 @@ function cmdTriage() {
 
 function cmdOwner(args) {
   const eng = resolveEngagement({ forWrite: args[0] === 'set' })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   if (args[0] === 'set') {
     const email = args[1]
     if (!email || !email.includes('@')) {
@@ -6469,7 +6479,7 @@ function graphInputs(eng) {
     acceptanceName: require('./lib/value-ledger').acceptanceName,
     stakeholders: graphStakeholders(eng),
     success: { doneWhen: field('Done when'), signer: field('Stakeholder who signs off') },
-    decisions: datedDecisions(readClean(eng, 'decisions.md')),
+    decisions: [...datedDecisions(readClean(eng, 'decisions.md')), ...undatedDecisions(readClean(eng, 'decisions.md'))],
     decisionRights: decisionRightsRows(stripTemplateNoise(readClean(eng, 'stakeholders.md'))),
     valueRows: parseValueLedger(eng).rows,
     risks: extractRisks(eng),
@@ -6495,7 +6505,7 @@ function engagementGraph(eng, { mask = text => masking.mask(text) } = {}) {
 
 function cmdGraph(args = []) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const known = new Set(['--json', '--mermaid', '--gaps', '--about', '--hops'])
   const bad = args.find((a, i) => a.startsWith('-') && !known.has(a) && !['--about', '--hops'].includes(args[i - 1]))
   if (bad) { console.error(`unknown option ${bad}\nusage: fde graph [--json|--mermaid|--gaps] [--about <words> [--hops 1|2]]`); process.exit(2) }
@@ -6534,6 +6544,7 @@ function cmdGraph(args = []) {
   } else if (args.includes('--gaps')) {
     if (!graph.coverage.complete) console.log(`${graphLib.coverageNote(graph.coverage)} Gaps below cover only the rows checked.`)
     if (!graph.gaps.length) console.log(graph.coverage.complete ? 'No graph gaps found (judgment still yours).' : 'No graph gaps in the rows checked (judgment still yours).')
+    if (!graph.nodes.length && !args.includes('--about')) console.log(graphLib.EMPTY_NOTE)
     graph.gaps.forEach((g, i) => console.log(`${i + 1}. ${g.text}`))
     if (graph.truncated.length) console.log(`Not read: rows beyond ${graph.truncated.join(', ')}.`)
   } else {
@@ -6543,7 +6554,7 @@ function cmdGraph(args = []) {
 
 function cmdDoctor(args = []) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const all = collectDoctorIssues(eng, { readiness: args.includes('--ready') })
   // --ready: an overdue next action is a warning, not a structural issue.
   const overdue = i => /^next action is overdue|"Also raised as next" line\(s\) in context\.md overdue/.test(i)
@@ -6578,7 +6589,7 @@ function cmdRedact(args) {
     process.exit(1)
   }
   const eng = resolveEngagement({ forWrite: apply })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const needle = term.toLowerCase()
   const hits = []
   for (const file of REDACT_FILES) {
@@ -6642,7 +6653,7 @@ function cmdRedact(args) {
 
 function cmdPrep(args) {
   const eng = resolveEngagement()
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const label = args.join(' ').trim() || 'next meeting'
   // Grounded brief: only text already in .fde/. No invention (Rowboat meeting-prep rule).
   console.log(`MEETING PREP - ${label}`)
@@ -6686,7 +6697,7 @@ function cmdPrep(args) {
 function cmdGarden(args) {
   const apply = args.includes('--apply')
   const eng = resolveEngagement({ forWrite: apply })
-  if (!eng) { console.error('no engagement - run: fde resume --init <name>'); process.exit(2) }
+  if (!eng) { console.error(`no engagement - run: ${FDE} resume --init <name>`); process.exit(2) }
   const gitHealth = memoryGitHealthy(eng)
   // Gardener contract (from Rowboat note_curation): no new facts, no deleted substance,
   // reversible via git when healthy, confirm before apply. Mechanical only - no LLM rewrite.
@@ -6888,7 +6899,7 @@ function engagementSlugFromPath(eng) {
 
 function cmdStatus(args) {
   const all = portfolioView(args)
-  if (!fs.existsSync(ENGAGEMENTS_ROOT)) { console.log('no engagements yet - fde resume --init <name>'); return }
+  if (!fs.existsSync(ENGAGEMENTS_ROOT)) { console.log(`no engagements yet - ${FDE} resume --init <name>`); return }
   const rows = []
   if (all) {
     for (const d of fs.readdirSync(ENGAGEMENTS_ROOT)) {
@@ -6902,7 +6913,7 @@ function cmdStatus(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde status --all')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} status --all`)
       process.exit(2)
     }
     const s = computeSignals(eng)
@@ -6975,7 +6986,7 @@ function cmdDashboard(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde dashboard --all')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} dashboard --all`)
       process.exit(2)
     }
     engagements = gatherEngagements({ only: eng })
@@ -7175,7 +7186,7 @@ function cmdVault(args) {
   } else {
     const eng = resolveEngagement()
     if (!eng) {
-      console.error('no engagement bound to this workspace.\nrun: fde resume --init <name>   or   fde vault')
+      console.error(`no engagement bound to this workspace.\nrun: ${FDE} resume --init <name>   or   ${FDE} vault`)
       process.exit(2)
     }
     engagements = gatherEngagements({ only: eng })
@@ -7234,7 +7245,7 @@ function cmdVault(args) {
   console.log(`vault → ${out}${redacted ? '  (redacted)' : ''}`)
   console.log(`${engagements.length} engagement(s) · ${files.length} pages · derived, gitignored, rebuilt on every run`)
   console.log('open it:  Obsidian → Open folder as vault → this folder, then start at Portfolio')
-  if (!redacted) console.log('sharing a screen with the sponsor?  fde vault --redacted')
+  if (!redacted) console.log(`sharing a screen with the sponsor?  ${FDE} vault --redacted`)
 }
 
 // ---------- demo (see the value before touching a real client) ----------
@@ -7384,14 +7395,15 @@ ${fs.existsSync(html) ? `\n  Open the fieldbook:  ${html}` : ''}
 
   ${demoHead('Your turn')}  (inside your own client's workspace)
 
-    fde resume --init <client-name>
+    ${FDE} resume --init <client-name>
 
-  Delete this demo whenever you like:  fde demo --clean
+  Delete this demo whenever you like:  ${FDE} demo --clean
 `)
 }
 
 function printUsage() {
-  console.log(`fde - deterministic core of fdeops
+  console.log(`fde - deterministic core of fdeops${FDE === 'fde' ? '' : `
+  no fde command on your PATH? type ${FDE} in its place, or run once: npm i -g fdeops`}
   fde demo                 the whole loop on a fake client (fde demo --clean removes it)
   fde setup                three first-use choices (or --show for saved preferences)
   fde privacy              show masking capability and its boundaries

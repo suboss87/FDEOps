@@ -27,6 +27,8 @@ Install in the terminal where your AI coding agent runs, then select your agent:
 npx skills add suboss87/fdeops --skill fde
 ```
 
+The installer asks for your agents, the scope and the method. Choose **Global**: the default, **Project**, writes the skill files into the current folder, which can be the customer's repository. It then shows third-party security checks and asks you to confirm, with **No** preselected. Read the findings, then select **Yes** to install; Enter alone cancels. [Install without prompts](docs/install.md#install-without-prompts).
+
 Select `fde` in your agent, or use `@fde` where supported:
 
 ```text
@@ -91,6 +93,8 @@ For ongoing work, a local Markdown record at `~/fde-engagements/<customer>/.fde/
 - **Gaps first.** The map lists what the record cannot answer yet: a term with two systems of record, a conflict that nobody decides, a row with no evidence. `fde doctor` reports the same gaps.
 - **Select to trace.** Select an item to see each link, its status and the file it comes from. **Expand** shows the whole map in the window; arrow keys move between items.
 - **For your agent.** A read-only local MCP server, `fdeops-graph`, answers questions from the same graph. When nothing matches, it says `NOT IN THE RECORD`, so the agent does not guess.
+
+Run these in the workspace where you started the customer with `@fde`. No customer yet? `npx fdeops demo` builds a fictional record, and the fieldbook file it names at the end includes this map.
 
 ```bash
 npx fdeops graph --gaps

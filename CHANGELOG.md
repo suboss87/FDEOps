@@ -7,6 +7,12 @@
 - New `fde lint [file]` checks the headline of the newest Status and Exec narrative blocks in `delivery.md`, or a draft file: every number needs a source or an estimate basis, and a headline has at most 25 words. Dates, weeks, quarters and years are not counted as claims. `<private>` text is removed before the check and output is masked. Local only; exit code 1 when a headline fails.
 - `fde triage` flags open risks that stayed open 14 or more days. It names the oldest one and its owner from the risk table (or "owner not set"; the `[@handle]` on a logged line is who wrote it, not the owner), and says to escalate it or retire it with a reason. Only dated risk lines count; undated table rows have no known age. `<private>` risks never show.
 - `fde status --all` ranks clients inside each trust band: an overdue next action first, then a next action due within 7 days, then aging risks, then high open risks. A row shows "next action due in Nd" and the aging risk count.
+- `npx fdeops lint` reaches the CLI. It was refused as an unknown command.
+- Commands suggested in the output work for the way you started the CLI: `npx fdeops ...` when you ran it through `npx`, `fde ...` when you ran `fde`. This covers the setup, review and demo hints. The demo and the installer end with commands that need no global install.
+- An unknown `npx fdeops` command shows the running version and how to run the newest one, because `npx` uses an older global copy when there is one.
+- `fde defend` and `fde handoff` list decisions that have no meeting date in their own section. `fde graph` includes them, so `--about` no longer answers NOT IN THE RECORD for a decision that is recorded.
+- `fde graph` reads a signer with a `[source: ...]` tag by name. `fde graph --gaps` on an empty record says that nothing is recorded yet.
+- The install guide explains the skills installer prompts, the global scope and the install without prompts.
 
 ## 5.10.9 - 2026-12-18
 

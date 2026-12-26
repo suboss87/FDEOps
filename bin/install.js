@@ -375,7 +375,7 @@ function cmdInit(engagementName) {
   console.log('')
   console.log('  Next:')
   console.log('  1. cd into the workspace you will work in for this client')
-  console.log(`  2. Bind it once - no env var to remember afterwards:  fde resume --init ${slug}`)
+  console.log(`  2. Bind it once - no env var to remember afterwards:  npx fdeops resume --init ${slug}   (with fde on your PATH: fde resume --init ${slug})`)
   console.log('  3. In the AI chat, say what happened. The agent runs the CLI.')
   console.log('')
   // Creating the memory does not bind a workspace: the registry maps a workspace
@@ -395,18 +395,17 @@ function cmdInstall(opts = {}) {
   console.log('  Hooks → ~/.claude/hooks/fdeops-*')
   console.log('  CLI → ~/.claude/fdeops/fde.js  (try: node ~/.claude/fdeops/fde.js scan)')
   console.log('')
-  console.log('  Create an engagement (stays off customer infrastructure):')
-  console.log('    fdeops init <engagement-name>')
-  console.log('')
-  console.log('  Example:')
-  console.log('    fdeops init garvey-payments')
-  console.log('  (from a clone, without installing: node bin/install.js init <engagement-name>)')
+  console.log('  Create an engagement (stays off customer infrastructure). In your AI chat:')
+  console.log('    @fde this is client01')
+  console.log('  Or in a terminal, inside the workspace for that customer:')
+  console.log('    npx fdeops resume --init client01')
+  console.log('  (from a clone, without installing: node bin/install.js resume --init client01)')
   console.log('')
   console.log('  Use another AI tool (Cursor, Codex, Gemini CLI, Copilot)? Wire it up:')
-  console.log('    fdeops adapters <engagement-workspace>')
+  console.log('    npx fdeops adapters <engagement-workspace>')
   console.log('')
   console.log('  Then open your workspace and use @fde')
-  console.log('  Docs: docs/install.md')
+  console.log('  Docs: https://github.com/suboss87/fdeops/blob/Main/docs/install.md')
   console.log('')
   // A partly-installed skill set is not success - a script that ran this must be
   // able to tell, and the reason is already printed above.
@@ -416,7 +415,7 @@ function cmdInstall(opts = {}) {
 // `npx fdeops scan` must recon, not install - any fde subcommand passes straight
 // through to the CLI (fde.js reads process.argv itself, so require() is enough).
 const FDE_SUBCOMMANDS = [
-  'setup', 'privacy', 'demo', 'scan', 'resume', 'triage', 'log', 'debrief', 'ingest', 'prep', 'doctor', 'graph', 'redact',
+  'setup', 'privacy', 'demo', 'scan', 'resume', 'triage', 'log', 'debrief', 'ingest', 'prep', 'doctor', 'graph', 'redact', 'lint',
   'tidy', 'garden', 'owner', 'receipts', 'recall', 'handoff', 'defend', 'capture', 'preserve', 'status', 'dashboard', 'vault', 'help',
 ]
 
@@ -473,6 +472,7 @@ if (raw && !arg) {
   const guess = nearest(raw, known)
   console.error(`  fdeops: unknown command '${raw}'${guess ? ` - did you mean '${guess}'?` : ''}`)
   console.error('  Run `npx fdeops help` for the command list, or `npx fdeops` with no arguments to install.')
+  console.error(`  This is version ${require(path.join(__dirname, '..', 'package.json')).version}. npx runs a copy already installed on this machine first; for the newest: npx fdeops@latest ${raw}`)
   process.exit(1)
 }
 

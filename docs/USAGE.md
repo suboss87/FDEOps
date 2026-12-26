@@ -137,9 +137,10 @@ The highest-frequency moment in client work: you walk out of a meeting with raw 
 ```bash
 fde debrief meeting-notes.md            # or pipe on stdin: pbpaste | fde debrief
 fde debrief meeting-notes.md --dry-run  # preview the routing, write nothing
+fde debrief meeting-notes.md --date 2026-09-10   # the meeting date, when the notes do not state it
 ```
 
-Routing is deterministic: `decision:` lines → `decisions.md`, `risk:` → `risks.md`, `delivery:` → `delivery.md`, `contact:` → `stakeholders.md` - each dated. Markdown dressing is tolerated (`- decision:`, `* contact:`, `**Risk:**` all route). Every unprefixed line lands as a dated debrief block in `context.md`, so nothing is lost. Use `--dry-run` the first few times to watch where lines go before trusting it.
+Routing is deterministic: `decision:` lines → `decisions.md`, `risk:` → `risks.md`, `delivery:` → `delivery.md`, `contact:` → `stakeholders.md`. Entries carry the meeting date: from `--date`, a `date:` line or the first heading. With none of these they are marked `[undated]` and never rank as the latest. Markdown dressing is tolerated (`- decision:`, `* contact:`, `**Risk:**` all route). Every unprefixed line lands as a dated debrief block in `context.md`, so nothing is lost. Use `--dry-run` the first few times to watch where lines go before trusting it.
 
 Not sure which client a workspace writes to? `fde resume --bind` shows the binding and what actually resolves. Re-running `fde resume --init <other-client>` in a workspace **replaces** its binding (and says so) - a workspace writes to exactly one client, never two.
 

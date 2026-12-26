@@ -18,6 +18,21 @@ Install the routing skill in a host supported by the skills installer:
 npx skills add suboss87/fdeops --skill fde
 ```
 
+The installer asks for your agents, the scope and the method. Then it shows third-party security checks and asks you to confirm:
+
+- **Scope:** choose **Global**. The default, **Project**, writes the skill files and `skills-lock.json` into the current folder, which can be the customer's repository.
+- **Security checks:** the confirm step has **No** preselected when a check reports a finding. Read the findings and the skill, then select **Yes** to install. Enter alone cancels, and nothing is installed.
+
+### Install without prompts
+
+Name your agent. `-g` selects the global scope. `-y` accepts every prompt, the security confirmation included, so read the [skill](../skills/fde/SKILL.md) first:
+
+```bash
+npx skills add suboss87/fdeops --skill fde --agent claude-code -g -y
+```
+
+### Start a client
+
 Then one chat - name the client. That creates `~/fde-engagements/<client>/.fde/`. You never type the CLI:
 
 ```text
@@ -37,7 +52,7 @@ Terminal fallback (if the agent cannot bind), inside a workspace:
 npx fdeops resume --init <client-name>
 ```
 
-The plugin install alone does **not** put a bare `fde` command on your shell PATH. `npx fdeops <command>` can fetch the CLI when Node.js and network access are available; run `npm i -g fdeops` once if you want the short `fde` form used in the rest of these docs.
+The plugin install alone does **not** put a bare `fde` command on your shell PATH. `npx fdeops <command>` can fetch the CLI when Node.js and network access are available; run `npm i -g fdeops` once if you want the short `fde` form used in the rest of these docs. `npx fdeops` runs a global copy when you have one, even an old one. If a command in these docs is unknown, compare `npx fdeops --version` with npm, then run `npm i -g fdeops@latest` or use `npx fdeops@latest <command>`.
 
 `fde resume --init` creates `~/fde-engagements/<client-name>/.fde/` and **binds this workspace to it in the workspace registry**. Enabled Claude Code session hooks read that binding to load context and capture mechanical session state. Skill-only and adapter installs do not register these hooks; use `@fde` or the CLI on demand in those hosts.
 
@@ -165,7 +180,7 @@ Agent plugins need the `chat.plugins.enabled` setting.
 gemini skills install https://github.com/suboss87/fdeops.git --path skills/fde
 ```
 
-This installs the `fde` coordinator with its references as a user skill. Repeat with another `--path skills/<task>` for a separate task entry.
+Your Gemini CLI must have the `gemini skills` command; if it prints the general help instead, update Gemini CLI first. This installs the `fde` coordinator with its references as a user skill. Repeat with another `--path skills/<task>` for a separate task entry.
 
 **Updates.** Gemini CLI has no update command for an installed skill. Replace it:
 
