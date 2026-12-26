@@ -1,6 +1,6 @@
 # hold-scope - Hold scope
 
-**Context:** apply [task context and evidence](task-context.md) before using the named records below.
+**Context:** apply [task context and evidence](task-context.md) before you use the records this method names.
 
 **Enter when:** "also can you…" mid-build, a stakeholder adds requirements without adjusting timeline, the FDE feels scope creeping but can't name it, or `success.md` no longer matches what's being asked.
 
@@ -41,7 +41,7 @@ Show consequential judgments and uncertainties for confirmation before saving un
 
 Decline a request clearly when it conflicts with policy or the applicable authority rejects it. No wording can substitute for a real scope decision.
 
-**4. The accumulation conversation.** When the scope receipts show a pattern - a material cumulative impact on delivery, cost, risk, or acceptance - the FDE needs a conversation with the sponsor:
+**4. The accumulation conversation.** Agree the position with your own account owner first. When the scope receipts show a pattern - a material cumulative impact on delivery, cost, risk, or acceptance - prepare a conversation with the sponsor:
 
 Frame it as **protection, not complaint:**
 > "We've absorbed five changes since the original agreement. Each one made sense individually. Together, they've added roughly two weeks. I want to make sure the timeline expectation still matches - should we adjust the delivery date, or reprioritise to keep the original date?"

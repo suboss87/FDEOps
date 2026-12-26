@@ -9,7 +9,7 @@
 Before forming any opinion:
 
 1. **Inherit the paper.** Start with `fde resume` and inventory the available docs, ADRs, ticket exports and operational handoff. Do not recursively load `.fde/` or raw transcripts. List the claims and unknowns, then use `fde recall <specific topic>` to retrieve bounded evidence for each consequential claim. Review the relevant source when an excerpt is insufficient; keep unrelated history on disk. Previous decisions are evidence, not verdicts.
-2. **Run the discover scans** (see `discover.md` part 1: churn, test gaps, "temporary" grep, AI components). On a takeover, add:
+2. **Run the discover scans** with `fde scan` or the repository's own tools: churn, test gaps, "temporary" code, AI components. On a takeover, add:
 ```bash
 git log --format="%an" | sort | uniq -c | sort -rn | head   # recorded commit authors, not proof of current ownership
 git log --since="60 days ago" --format="%ad %s" --date=short | head -20  # what was happening when they left
@@ -53,7 +53,7 @@ That's the load-bearing wall. Also establish: the single highest risk right now 
 
 **`context.md`** - updated so anyone walking in is operational in five minutes.
 
-All four files. Every later phase reads from these - an audit that doesn't populate them leaves the next phase blind.
+In a bound engagement, propose updates to the files that this audit changed. In standalone work, return the audit only.
 
 ## Checkpoint - route explicitly, never straight to build
 
@@ -68,4 +68,4 @@ Build without a plan in an inherited system is the fastest path to the second in
 - Inventory the record; verify consequential claims through targeted, bounded retrieval before forming an opinion.
 - "It should work" is not "it works." Verify.
 - The most dangerous systems are the ones everyone assumes someone else understands.
-- Don't build until `audit.md`, `terrain.md`, `reality.md` are written.
+- Do not build on an inherited claim until you have verified that claim. Unrelated, authorized fixes can continue.

@@ -12,7 +12,7 @@
 
 **Qualify the evidence before drafting.** For each result, identify baseline source, measurement environment, observation window/sample, and the scope of acceptance. Report an informal baseline as reported and a staging sample as staging; neither establishes realized savings. “Looks good” without what was accepted is not outcome acceptance. Attribute an engineer's note as such; do not turn it into a direct customer receipt. If evidence conflicts, include the conflict and the next verification action rather than choosing the flattering version.
 
-**Headline first, then the evidence.** Before you write the body, draft one headline of at most 25 words that tells the sponsor what the result means for their decision. A list of measurements is not a headline: "Detection is 12 minutes" reports; "Failures now reach the right person before customers notice, but a one-name rota puts that at risk" tells the sponsor what to think and do. Write `?` for any number you do not have yet. Show the headline to the FDE and gather evidence after the FDE confirms the direction. If the evidence then disagrees, change the headline, never the evidence.
+**Headline first, then the evidence.** Before you write the body, draft one headline of at most 25 words that tells the sponsor what the result means for their decision. A list of measurements is not a headline: "Detection is 12 minutes" reports; "Failures now reach the right person before customers notice, but a one-name rota puts that at risk" tells the sponsor what to think and do. Write `?` for any number you do not have yet. Return the headline with the draft; do not stop for approval of the headline alone. If the evidence then disagrees, change the headline, never the evidence.
 
 **Grade every number the sponsor will repeat.** The grade describes the source, not the delivery state; promised → measured → accepted stays as it is.
 - **A** - measured where it counts and confirmed by a second independent source or by the named acceptance owner.
@@ -33,7 +33,7 @@ Write the grade with the citation, for example `12 min (B, delivery.md)`. A head
 
 Write the sponsor page in the sponsor's words. Record labels such as value ledger, kill list or file names stay in the FDE's notes, not on the page. When the ask is a renewal or expansion, propose the criteria that would justify it; do not leave the sponsor to invent them.
 
-Then add, still on the same page:
+Then add items 1 and 2 to the sponsor page, and keep items 3 to 5 in a separate block headed `FDE notes - do not send`:
 1. **Value this week** - from the value ledger: promised → measured (or "pending") → **accepted by whom**, with evidence citation. An unaccepted measurement stays labeled as measured but unaccepted; do not present it as realized or accepted value. Preserve the actual decision needed: it may be funding a bounded test to resolve uncertainty, rather than asking for sign-off on evidence that does not yet exist.
 2. **Are they using it?** - Situation must say whether the workaround is still open: spreadsheet still running, shadow paste still happening, named operator completed Tuesday's job on the new path without you at the keyboard. If the old path remains live, report its role and remaining effort. Parallel operation may be a deliberate control; do not demand its removal without evidence and authority. Frame the next ask around the actual blocker or uncertainty.
 3. **Kill / defer reminder** - one line from the plan kill list so scope fights stay visible.
@@ -58,6 +58,7 @@ Append the draft to `delivery.md` under `## Status - <date>` using the SCQA head
 **Value ledger:** promised … / measured … / accepted by … (evidence) - or `claimed, unaccepted`
 **Needs sponsor action:** <the one decision or access only the sponsor can give, and the date it starts to cost>
 **30-day horizon:** <what the sponsor sees in a month if nothing changes>
+### FDE notes - do not send
 **Kill list reminder:** …
 **Hostile Qs:** 1) … 2) … 3) …
 ```

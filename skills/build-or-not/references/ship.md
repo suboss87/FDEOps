@@ -21,7 +21,7 @@ A customer delivery checkpoint must let the agreed decision-maker replay and rej
 
 ## Release gate
 
-Before deployment, establish these facts from existing evidence or a necessary check. Missing material evidence blocks the dependent release step; continue independent preparation. Do not ask again for approval already provided within the same scope.
+Before deployment, prove each of these from existing evidence or a check: the exact candidate with its required checks passing; the target, access and deploy identity; the acceptance check and who decides it; data, policy and change-window approvals; tested recovery; a named release owner with stop thresholds; and, for AI, a current SHIP eval verdict with zero critical failures. Missing material evidence blocks the dependent release step; continue independent preparation. Do not ask again for approval already provided within the same scope.
 
 | Dimension | Required evidence |
 |-----------|-------------------|

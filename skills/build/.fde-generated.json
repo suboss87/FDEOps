@@ -2,17 +2,17 @@
   "generator": "bin/generate-skills.js",
   "version": 1,
   "files": {
-    "SKILL.md": "343847987a70348b3e20da215a7b1a87f764f0bb882e874369c5594d0b6b1792",
+    "SKILL.md": "00e5a9a28c41f4528c9f31fa367ce7810f8d9b8110e1b1e81ffc446315dfa5b6",
     "agents/openai.yaml": "abd0a33ab4efa25ea038932d37eae2faa2527baa96ebae8732ea90f1ebc3865e",
-    "references/build.md": "4f5aa67d0997b5874f112cdf9df1f62259f91f28691c190df3311670ac9c5b02",
+    "references/build.md": "6a03440abf62dba832458684b41ad1021dba4474d6739aa182b0f67a8dd80f7d",
     "references/debug.md": "8b1c2ed334f1d661f0b28707202fe6cb67416a8b07d32ac1117c4c7e460bb990",
     "references/domain-map.md": "31f43f860119c0cd0b02e7e492d8d4530a82280468d17907915e3084128b6e33",
-    "references/eval-pack.md": "28feb7a3c3c04aeba325903063e2505bd3eb504da08dd1b356d0e525806e3501",
-    "references/integrate.md": "7b6c62cd64c95fa00856cca5ac29ba6adb6ffb96cd0d28a09c7bfddbd66fad8c",
+    "references/eval-pack.md": "77e730b88b95a6f83ae51608997029c894fb6a7550ed9026653922b80eafd4a4",
+    "references/integrate.md": "fdfdb295c7857d60457aa73d5d18484b689d16a55beec50f4b730691671c6907",
     "references/qa.md": "41de4d70827c83291efa217e97d777f62ec2849827687fbba7e4b1d17484b87e",
     "references/review.md": "36b77ed44989a125a36e9948ce19c2ced57d529bee06643e32dda96f896d9d5b",
-    "references/ship.md": "4fe38b79309f4b0ca5fd1f5d96eb0a64a6abf7d1e862ef5b0586153ee0a0d067",
-    "references/task-context.md": "7f983144fcc89f9643d5be5273472937419050f9ec33db372e487d8db313c4fd",
+    "references/ship.md": "706b5bed6250f76733ad28c76e98a402b34b35160cd96ca69c1243a0bde95131",
+    "references/task-context.md": "1742153441bdac38c802873d4c780dd94987c54b973e42c0f0de798753c91e32",
     "references/verification.md": "8ee2502112a37eedfdacf929041e7b91e9e6fabb007408a1ee2e2992e3af6ff6"
   }
 }

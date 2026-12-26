@@ -24,7 +24,7 @@ Give each reviewer one written package: the systems and data touched, where data
 
 **3. Navigate "we don't trust AI-generated code":**
 
-This is increasingly common. The right response is respect, not persuasion:
+The right response is respect, not persuasion:
 
 - **Ask the policy, don't assume.** "Does your organisation have a position on AI-assisted code in production?"
 - **If prohibited:** do not load or work on their code with the model. Engagement notes and planning may also contain restricted data; use FDEOps on them only when that use is permitted. Continue with generic or explicitly permitted material, and identify what must be handled outside the AI workflow.
@@ -34,7 +34,7 @@ This is increasingly common. The right response is respect, not persuasion:
 
 **4. Trust recovery - when you've made a mistake:**
 
-Mistakes happen. What matters is speed and honesty:
+What matters is speed and honesty:
 
 - **Report promptly under the incident process.** State the known impact and your confirmed contribution. Do not assign yourself or another person a cause before evidence supports it.
 - **Show the fix AND the prevention.** "Here's what happened, here's the fix, here's the test that prevents it next time."

@@ -2,13 +2,11 @@
 
 **Enter when:** about to make a change on a system you don't fully understand, touching a high-churn module from `terrain.md`, modifying shared infrastructure (auth, database, messaging), or the FDE asks "what could go wrong?"
 
-**Read first:** `terrain.md`, `decisions.md`, `trust-profile.md` (for sacred systems), `context.md`.
-
-On your own codebase, you know what breaks. On someone else's, you discover it in production. Blast-radius analysis is the discipline of mapping the damage before making the change - not after.
+**Read first:** `terrain.md`, `decisions.md`, `context.md`, and the client policy that `fde resume` prints (for sacred systems).
 
 ## Method (you do this work)
 
-**1. Trace the dependency chain.** For the file/module/system you're about to change, answer:
+**1. Trace the dependency chain.** For the file, module or system you are about to change, find who calls it, what it calls, what data flows through it, and what breaks if it returns something different, is slow or is down:
 
 | Question | How to find it |
 |----------|---------------|
@@ -19,7 +17,7 @@ On your own codebase, you know what breaks. On someone else's, you discover it i
 | What breaks if this is slow? | Timeouts, queues, user-facing latency |
 | What breaks if this is down? | Circuit breakers? Fallbacks? Or cascade failure? |
 
-**2. Classify the blast radius:**
+**2. Classify the blast radius.** Use CONTAINED (only this module), ADJACENT (a few callers or one downstream system), SYSTEMIC (several systems, shared infrastructure or data integrity) or IRREVERSIBLE (no recovery without data loss or manual work).
 
 ```
 CONTAINED  → Only the module you're changing is affected
@@ -50,14 +48,14 @@ Monitoring: error rate on /api/payments endpoint, billing dashboard load time
 Time to detect: <5 minutes via error rate alert
 ```
 
-**4. Match the change to the blast radius:**
+**4. Match the checks to the blast radius.** Before merge, CONTAINED needs unit tests and a self-review; ADJACENT adds integration tests, a team review and monitoring; SYSTEMIC adds a staged rollout and an incident playbook; IRREVERSIBLE adds approval from the data or system owner, a tested restore or forward fix, and a go/no-go checkpoint.
 
 | Blast radius | Required before merge |
 |-------------|----------------------|
 | CONTAINED | Unit tests + self-review |
 | ADJACENT | Unit + integration tests + team review + monitoring plan |
 | SYSTEMIC | Full test suite + team review + staged rollout + incident playbook |
-| IRREVERSIBLE | All of the above + sponsor approval + tested rollback of the rollback + go/no-go checkpoint |
+| IRREVERSIBLE | All of the above + approval from the data or system owner + tested restore or forward fix + go/no-go checkpoint |
 
 When you assess from supplied notes alone, mark the classification as your reading. Offer the checks in this table as your proposal; they are not facts about the customer's process.
 
@@ -66,7 +64,7 @@ When you assess from supplied notes alone, mark the classification as your readi
 - A webhook endpoint that an external system calls - not in your repo's imports
 - A cron job that reads the table you're modifying - runs at midnight, fails silently
 - A reporting pipeline that depends on the exact column format
-- An monitoring alert that triggers on a metric your change affects
+- A monitoring alert that triggers on a metric your change affects
 
 **Ask the team:** "Is anything outside this repo reading from or writing to <the thing you're changing>?" The answer is almost always "yes, and here's one we forgot about."
 

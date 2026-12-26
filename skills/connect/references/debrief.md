@@ -2,7 +2,7 @@
 
 **Enter when:** the FDE just left a meeting/call and dumps raw notes, a transcript, or "they said…". Highest-frequency moment in FDE life. Capture within the hour.
 
-**Standalone review:** apply [task context](task-context.md). If the user supplies notes and wants a summary or review, interpret them using **Prepare one update** below and return a draft. Keep requests, confirmed decisions, reported results and unknowns distinct. No CLI or customer record is needed; do not claim anything was saved. Use the bound-record path below only when updating an existing record or when the user asks to start one.
+**Standalone review:** if the user supplies notes and wants a summary or review, apply [task context](task-context.md), interpret them with **Prepare one update** and return a draft; no CLI or customer record is needed, and nothing is saved. Keep requests, confirmed decisions, reported results and unknowns distinct. Use the bound-record path (**Preferred path**) only when updating an existing record or when the user asks to start one.
 
 **Large transcripts or emails** sitting in Granola/Gmail/Notion → prefer **`fde ingest stage`** first (via source MCPs the FDE configured), then the same propose → confirm → **`fde ingest apply`** path. See `references/ingest.md`. Pasted short notes stay on this debrief verb.
 
@@ -32,8 +32,8 @@ When new evidence materially changes a constraint or assumption, retrieve only t
 
 ### Preferred path - smart debrief (messy notes)
 
-1. Save the FDE's notes to a temp `.md` file in the workspace (or pipe stdin).
-2. Run `fde debrief --smart <notes.md>` (or `npx fdeops debrief --smart …`).
+1. Pipe the FDE's notes to the command on standard input. If you need a file, put it in a temporary folder outside every repository.
+2. Run `fde debrief --smart` on that input (without `fde` on PATH, follow CLI availability in [task context](task-context.md)).
 3. Run `fde debrief --review` before opening an existing proposal so legacy identifiers are masked. Open the proposal only after review succeeds. Never open a proposal containing manually inserted raw private blocks. Prepare the pending proposal using **Prepare one update** below. Read only the sanitized `.debrief-propose`, never the sealed private sidecars or raw private source. Preserve privacy markers, source metadata, and complete identifier aliases such as `[[email:...]]`. The CLI restores known aliases locally on apply. Never read `.privacy/` or try to recover an identity with file tools. If an alias is truncated, retrieve a narrower excerpt; never guess or edit the token.
 4. Run `fde debrief --review` after editing. Treat the CLI REVIEW and routing output as your validation, not a second presentation to the user. Resolve errors and replay warnings before asking for confirmation.
 5. Show **one** concise review in chat: name the client, then the consequential changes in plain English. Label each item **on record**, **proposed**, or **customer accepted**. Include decisions, requests still unagreed, actions, reported delivery, signer or contact changes, and unresolved conflicts when present. Show the previous value only where it changes the meaning. Omit empty categories and CLI routing details; do not impose a fixed four-row card that hides other changes. If the proposal is too large to show faithfully, split the review into explicit batches; never approve hidden changes.
@@ -56,7 +56,7 @@ Do this work yourself before the human review:
 
 Before showing the review, check that every consequential fact in the sanitized source is represented, already recorded, or explicitly unresolved. Check classified lines as carefully as unclassified ones. Nothing is saved simply because this preparation is complete.
 
-### Fallback - you structure, then route
+## Fallback - you structure, then route
 
 If `--smart` is unavailable or you already have clean prefixes:
 
@@ -80,7 +80,7 @@ Ask at most one focused question at a time when ambiguity would change the recor
 
 ## Checkpoint
 
-Use the single pre-save review above. After saving, report verification and the next action briefly; do not ask for a second approval or repeat the review.
+Show one review before the save, as **Save this update?** in the method describes. After saving, report verification and the next action briefly; do not ask for a second approval or repeat the review.
 
 ## Principles
 

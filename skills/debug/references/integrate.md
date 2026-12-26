@@ -20,7 +20,7 @@ Inspect credentials by presence and scope without printing values; use existing 
 
 Use native repository patterns. Validate external inputs and model outputs, bound timeouts and retries, and handle cancellation. Preserve error codes and the failure phase without leaking payloads. Keep explicit authentication or permission rejection distinguishable from transport uncertainty.
 
-For writes, establish idempotency or duplicate detection before retries and apply the uncertain-write rules below. For events, address ordering, replay, and poison messages where relevant.
+For writes, establish idempotency or duplicate detection before retries and apply **Resolve uncertain writes safely**. For events, address ordering, replay, and poison messages where relevant.
 
 ## Resolve uncertain writes safely
 
