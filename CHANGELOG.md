@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Claude plugin has an icon.
+- The repository no longer holds the film file, so a clone is 9 MB smaller in the working folder. The README plays it from fdeops.io.
+
 ## 5.11.0 - 2026-12-26
 
 - Sponsor updates and exec narratives start with a headline: at most 25 words that say what the result means for the decision, not a list of figures. The headline comes back with the draft, and board memos agree the storyline with the sponsor before anyone more senior sees them.
