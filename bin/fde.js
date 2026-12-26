@@ -1870,7 +1870,7 @@ function cmdResume(args) {
     const eng = resolveEngagement()
     console.log(`workspace: ${cwd}`)
     console.log(`registry:  ${reg ? `${reg.slug} (${path.join(ENGAGEMENTS_ROOT, reg.slug, '.fde')})` : '(not bound)'}`)
-    console.log(`resolves:  ${eng || '(nothing - run: ${FDE} resume --init <client>)'}`)
+    console.log(`resolves:  ${eng || `(nothing - run: ${FDE} resume --init <client>)`}`)
     return
   }
   const eng = resolveEngagement()

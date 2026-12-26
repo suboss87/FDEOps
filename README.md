@@ -39,6 +39,10 @@ Help me prepare for the first meeting. Here is the brief: ...
 
 The coordinator selects the relevant method as the work changes. Customer context guides the plan, code changes and verification; the record carries it between sessions. You do not need to learn CLI commands.
 
+**No customer yet?** `npx fdeops demo` turns fictional meeting notes into a review and a fieldbook, a browser view of the customer record. No AI model is called. The demo uses Node.js 18+ and Git; `npx` may download the package. It creates or resets its separate `.demo` workspace. [Five-minute walkthrough](docs/USAGE.md#new-here-5-minutes).
+
+**In Claude Code**, one command installs every skill as a plugin: `claude plugin install fdeops --marketplace suboss87/fdeops`. The full pack uses more context in each session than `fde` alone.
+
 **In ChatGPT:** FDEOps is listed in the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d). Add it there to use the task skills in a chat, for example before a customer meeting. The local customer record and the `fde` CLI need an AI coding agent on your own machine. [Install for each agent](docs/install.md#install-by-agent).
 
 <a name="three-things-it-helps-with"></a>
@@ -92,7 +96,7 @@ For ongoing work, a local Markdown record at `~/fde-engagements/<customer>/.fde/
 
 - **Gaps first.** The map lists what the record cannot answer yet: a term with two systems of record, a conflict that nobody decides, a row with no evidence. `fde doctor` reports the same gaps.
 - **Select to trace.** Select an item to see each link, its status and the file it comes from. **Expand** shows the whole map in the window; arrow keys move between items.
-- **For your agent.** A read-only local MCP server, `fdeops-graph`, answers questions from the same graph. When nothing matches, it says `NOT IN THE RECORD`, so the agent does not guess.
+- **For your agent.** A read-only local MCP server, `fdeops-graph`, answers questions from the same graph. When nothing matches, it says `NOT IN THE RECORD`, so the agent does not guess. [Set it up](mcp/fdeops-graph/README.md).
 
 Run these in the workspace where you started the customer with `@fde`. No customer yet? `npx fdeops demo` builds a fictional record, and the fieldbook file it names at the end includes this map.
 
@@ -129,8 +133,6 @@ Use only the methods the work needs, whether the engagement lasts three days, th
 These installation commands use Node.js and Git; the optional record CLI requires Node.js 18+. See [installation and upgrades](docs/install.md) for host-specific invocation, the full pack and alternatives. Installing `fde` includes all underlying instructions, but does not add the separate task names to your agent's menu.
 
 </details>
-
-**See it in action:** `npx fdeops demo` turns fictional meeting notes into a review and a fieldbook, a browser view of the customer record. No AI model is called. The demo uses Node.js 18+ and Git; `npx` may download the package. It creates or resets its separate `.demo` workspace. [Five-minute walkthrough](docs/USAGE.md#new-here-5-minutes).
 
 ## Choose a skill
 

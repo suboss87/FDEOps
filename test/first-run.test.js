@@ -103,3 +103,10 @@ test('a sourced signer keeps the plain name in the graph', t => {
   assert.ok(nodes.some(n => n.type === 'person' && n.label === 'Priya Shah'), JSON.stringify(nodes))
   assert.ok(!nodes.some(n => /\[source/.test(n.label)))
 })
+
+test('no printed hint shows an unfilled command placeholder', t => {
+  const { fde } = sandbox(t)
+  const { stdout, stderr } = fde('resume', '--bind')
+  assert.match(stdout, /nothing - run: (?:npx fdeops|fde) resume --init/)
+  assert.doesNotMatch(stdout + stderr, /\$\{/)
+})
