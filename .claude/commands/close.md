@@ -4,7 +4,7 @@ description: They operate it without you.
 
 Load `@fde` (`skills/fde/SKILL.md`) and follow its **Entry (every session)** once. Stage: **close**.
 
-If `fde resume` shows NO ENGAGEMENT: ask "What should we call this client?" once, then **you** run `fde resume --init`. Never tell the human to type the CLI.
+If `fde resume` shows NO ENGAGEMENT: follow the **Ongoing engagement** rule in that Entry: check for an existing record under a similar name before **you** create one. Never tell the human to type the CLI.
 
 Read `references/close.md` and follow it. Handoff, receipts that survive you, what they operate.
 

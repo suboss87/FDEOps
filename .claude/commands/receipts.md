@@ -4,11 +4,11 @@ description: Find the receipt. A dated line, or it did not happen.
 
 Load `@fde` (`skills/fde/SKILL.md`) and follow its **Entry (every session)** once. Situation: **when did we agree?**
 
-If `fde resume` shows NO ENGAGEMENT: ask "What should we call this client?" once, then **you** run `fde resume --init`. Never tell the human to type the CLI.
+If `fde resume` shows NO ENGAGEMENT: follow the **Ongoing engagement** rule in that Entry: check for an existing record under a similar name before **you** create one. Never tell the human to type the CLI.
 
 Do not argue from chat memory. Search the record.
 
-Run `fde receipts <term>` (fallback: `npx --yes fdeops receipts <term>`). Use the term the human named - topic, person, deliverable, or date window.
+Run `fde receipts <term>` (if `fde` is missing, follow CLI availability in `skills/fde/references/task-context.md`). Use the term the human named - topic, person, deliverable, or date window.
 
 Answer with dated receipts: who said it, when, and where it lives in `.fde/`. No reference file needed unless the hit spans multiple files.
 

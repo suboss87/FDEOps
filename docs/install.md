@@ -195,7 +195,7 @@ npx skills update
 
 </details>
 
-A plugin or skill install does not put `fde` on your shell PATH; the agent runs `npx --yes fdeops` when it needs the CLI. Session hooks run automatically in Claude Code only.
+A plugin or skill install does not put `fde` on your shell PATH; when the agent needs the CLI and finds no installed copy, it shows you the exact pinned command, `npx --yes fdeops@<version>`, and asks once per session before the first download. Session hooks run automatically in Claude Code only.
 
 ---
 
