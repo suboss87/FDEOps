@@ -62,7 +62,7 @@ For confirmed follow-ups, maintain `## Commitments` and `## Open questions` in t
 
 Do this while the current holder can still answer.
 
-1. Run `fde handoff`. Fill each line under **Missing for the next person** with the current holder: access in `## Access` of `handoff.md` (system, grant, who approves it for the next person), build state in `## Implementation checkpoint` and promises in `## Commitments` of `context.md`. Access does not transfer with the record; each grant needs its own approval.
+1. Run `fde handoff`. Fill each line under **Missing for the next person** with the current holder: access in `## Next person` of `handoff.md` (system, grant, who approves it; `## Access` stays the list of grants to revoke), build state in `## Implementation checkpoint` and promises in `## Commitments` of `context.md`. Access does not transfer with the record; each grant needs its own approval.
 2. Let the colleague, or a fresh agent session, read only the packet and answer five questions: Who approves a release, and who accepts the result? What is half built, where, and what passes? Which access do I need, and who grants it? What did we promise, to whom, by when? What must I not do?
 3. Each answer that is missing or wrong is a gap in the record. Correct the record, not only the conversation. Put what nobody can answer in `## Open questions` with the person to ask.
 4. The colleague then starts with [audit](audit.md) and checks the claims that affect their first change.

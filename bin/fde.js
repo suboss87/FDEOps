@@ -4543,14 +4543,18 @@ function handoffOpenWork(eng) {
   const checkpoint = stripTemplateNoise(context.implementationCheckpoint(ctx).checkpoint).trim()
   const items = pendingItems(ctx)
   const shown = items.slice(0, 20)
-  const access = ['handoff.md', 'trust-profile.md'].some(f => stripTemplateNoise(sectionBody(readClean(eng, f), 'Access')).trim())
+  // "## Access" lists the grants to revoke at close. What the next person needs
+  // is a different list; a header row alone names nothing.
+  const next = stripTemplateNoise(sectionBody(readClean(eng, 'handoff.md'), 'Next person')).trim()
+  const rows = next.split('\n').filter(l => /^\s*\|/.test(l) && !isTableSep(l.trim()))
+  const access = rows.length > 1 || /^\s*[-*]\s+\S/m.test(next)
   const missing = [
-    !access && 'access: no access list. Name each system, the grant, and who approves it for the next person.',
+    !access && 'access: no list under "Next person" in handoff.md. Name each system, the grant, and who approves it for the next person.',
     !checkpoint && 'build state: no implementation checkpoint. Name the repository, branch and revision, the environment, what passes, what is half done and the next step.',
     !items.length && 'commitments: no open commitment or question. Confirm that nothing is owed.',
   ].filter(Boolean)
-  return `## Open work - context.md\n### Build checkpoint (saved state; check the working tree before you act)\n${checkpoint || '(none recorded)'}\n\n### Commitments and questions (${shown.length} of ${items.length})\n${shown.map(i => '- ' + i).join('\n') || '(none recorded)'}`
-    + (missing.length ? `\n\n### Missing for the next person\n${missing.map(m => '- ' + m).join('\n')}` : '')
+  // The missing list comes first: a small packet cuts the end of a section.
+  return `## Open work - context.md\n${missing.length ? `### Missing for the next person\n${missing.map(m => '- ' + m).join('\n')}\n\n` : ''}### Build checkpoint (saved state; check the working tree before you act)\n${checkpoint || '(none recorded)'}\n\n### Commitments and questions (${items.length} open on record${items.length > shown.length ? `; first ${shown.length} listed` : ''})\n${shown.map(i => '- ' + i).join('\n') || '(none recorded)'}`
 }
 
 function cmdHandoff(args, label = 'Handoff') {
