@@ -18,7 +18,7 @@ Use this contract for standalone methods and methods routed through `@fde`.
 
 Only locate the CLI when the selected task needs it. Check `fde` on PATH and its `fde privacy` capability before reading records. If unavailable, use `node ~/.claude/fdeops/fde.js` when the disk installer placed it there.
 
-If neither exists, `npx` would download the package. Show the FDE the exact command, `npx --yes fdeops@5.10.9 <command>`, and ask once per session before the first download. Keep the version: an unpinned command runs whatever was published last. If the FDE declines or the network policy forbids the download, continue without the CLI and return drafts.
+If neither exists, `npx` would download the package. Show the FDE the exact command, `npx --yes fdeops@5.11.0 <command>`, and ask once per session before the first download. Keep the version: an unpinned command runs whatever was published last. If the FDE declines or the network policy forbids the download, continue without the CLI and return drafts.
 
 Run commands for the user; do not turn a missing bare `fde` command into unnecessary manual setup.
 

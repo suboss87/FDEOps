@@ -19,7 +19,7 @@ Read `references/task-context.md` for authority, data boundaries, CLI availabili
 
 Confirm consequential record changes under task-context rules. A saved claim is not customer acceptance.
 
-**Human surface vs agent plumbing.** The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Use `fde` on PATH or the disk-installed copy first. If neither exists, show the FDE the exact command `npx --yes fdeops@5.10.9` and ask once per session before the first download. If they decline or the network policy forbids it, continue without the CLI and return drafts.
+**Human surface vs agent plumbing.** The human asks in ordinary language or invokes a task skill. You run the required CLI commands. Never tell the FDE to type commands; never ask them to run the CLI. Use `fde` on PATH or the disk-installed copy first. If neither exists, show the FDE the exact command `npx --yes fdeops@5.11.0` and ask once per session before the first download. If they decline or the network policy forbids it, continue without the CLI and return drafts.
 
 ## Engineering and delivery
 
