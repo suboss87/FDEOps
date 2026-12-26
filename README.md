@@ -67,7 +67,7 @@ Each skill answers a failure I have seen on customer work. An AI coding agent ma
 
 **The problem.** It ran on your laptop, so the status report says done. Nobody tested it in the customer’s environment, at their volume, against the agreed baseline.
 
-**The fix.** [ship](skills/ship/SKILL.md), [qa](skills/qa/SKILL.md) and [readout](skills/readout/SKILL.md) report what passed, on which revision and environment, and what is still unproven. A passing local test does not establish deployment or customer acceptance. [Verification and its limits](docs/verification.md).
+**The fix.** [ship](skills/ship/SKILL.md), [qa](skills/qa/SKILL.md) and [readout](skills/readout/SKILL.md) report what passed, on which revision and environment, and what is still unproven. A passing local test does not establish deployment or customer acceptance.
 
 ### 4. Your words are not the customer’s words
 
@@ -178,7 +178,7 @@ Copy an action into your agent to continue. Regenerate the view after record upd
 >
 > Customer records stay in local files. The FDEOps CLI makes no network calls; your AI coding agent’s settings determine what it sends to a model provider. Use data approved for that setup.
 >
-> [Setup guidance](SECURITY.md#before-customer-work) · [Privacy and masking](PRIVACY.md) · [Terms](TERMS.md) · [Local-model results](docs/verification.md#local-model-results)
+> [Setup guidance](SECURITY.md#before-customer-work) · [Privacy and masking](PRIVACY.md) · [Terms](TERMS.md)
 
 > [!IMPORTANT]
 > **Install FDEOps only from its official channels:** this repository [github.com/suboss87/fdeops](https://github.com/suboss87/fdeops), the npm package [`fdeops`](https://www.npmjs.com/package/fdeops), the Claude Code marketplace `suboss87/fdeops`, the [ChatGPT plugin directory listing](https://chatgpt.com/plugins/plugins_6ac4838a709881919801a69dca04553d) and [fdeops.io](https://www.fdeops.io). Copies from other places are not reviewed and can contain harmful code.
@@ -189,7 +189,7 @@ Forward deployed engineers, consultants and delivery teams working across custom
 
 ## Go deeper
 
-[Install or upgrade](docs/install.md) · [Daily use](docs/USAGE.md) · [Worked examples](examples/) · [Skill catalog](docs/skills-reference.md) · [Source connections](mcp/recipes/) · [Repository layout](docs/REPO_LAYOUT.md) · [Verification](docs/verification.md) · [Contribute](CONTRIBUTING.md)
+[Install or upgrade](docs/install.md) · [Daily use](docs/USAGE.md) · [Worked examples](examples/) · [Skill catalog](docs/skills-reference.md) · [Source connections](mcp/recipes/) · [Repository layout](docs/REPO_LAYOUT.md) · [Contribute](CONTRIBUTING.md)
 
 Built and maintained by [Subash Natarajan](https://www.linkedin.com/in/subashn/). [Issues](https://github.com/suboss87/fdeops/issues) · [Discussions](https://github.com/suboss87/fdeops/discussions).
 
