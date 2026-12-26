@@ -674,7 +674,8 @@ function findSkillMd(dir, acc = []) {
   }
   return acc
 }
-const skillFiles = findSkillMd(root)
+// The directory edition is generated; its own check above compares every file.
+const skillFiles = findSkillMd(root).filter(file => !file.startsWith(path.join(require('./generate-directory').OUT, path.sep)))
 const allowedSkills = expectedSkills.map(name => path.join('skills', name, 'SKILL.md')).sort()
 if (JSON.stringify(skillFiles.sort()) !== JSON.stringify(allowedSkills)) fail('Unexpected SKILL.md outside public catalog')
 else ok('all skill entry points accounted for')
