@@ -34,6 +34,8 @@ This file is an outline. Open [the full method](references/what-breaks.md) befor
 
 **3. The what-breaks declaration.** Before writing any code, state it explicitly in `decisions.md` (see the full method).
 
+**3b. Prove the fact the change depends on.** Most changes are called safe because of one fact, such as "nothing else reads this column".
+
 **4. Match the checks to the blast radius.** Before merge, CONTAINED needs unit tests and a self-review; ADJACENT adds integration tests, a team review and monitoring; SYSTEMIC adds a staged rollout and an incident playbook; IRREVERSIBLE adds approval from the data or system owner, a tested restore or forward fix, and a go/no-go checkpoint.
 
 When you assess from supplied notes alone, mark the classification as your reading.
