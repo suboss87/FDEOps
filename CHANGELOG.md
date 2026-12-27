@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `debug` names and tests the assumption that failed repairs share before a third repair. `what-breaks` records the one fact that makes a change safe, with its proof or `unproven`.
 - The Claude plugin has an icon.
 - The repository no longer holds the film file, so a clone is 9 MB smaller in the working folder. The README plays it from fdeops.io.
 

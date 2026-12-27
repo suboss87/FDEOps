@@ -43,10 +43,13 @@ IRREVERSIBLE → Cannot be rolled back without data loss or manual intervention
 Classification: ADJACENT
 Affected: payment-service, billing-dashboard, reconciliation-job
 Data impact: none (read-only change to response format)
+Safe because: no consumer parses the old date format - unproven, billing team to confirm
 Rollback: revert PR; frontend falls back to previous format handler
 Monitoring: error rate on /api/payments endpoint, billing dashboard load time
 Time to detect: <5 minutes via error rate alert
 ```
+
+**3b. Prove the fact the change depends on.** Most changes are called safe because of one fact, such as "nothing else reads this column". Write that fact in the declaration as `Safe because: <fact> - <proof>`. Prove it with the cheapest permitted check: run the real code path, query the actual consumers, or ask the owner of the other system. Record what you ran or who confirmed it. If you only read the code or reasoned about it, write `unproven` and carry it into `risks.md`.
 
 **4. Match the checks to the blast radius.** Before merge, CONTAINED needs unit tests and a self-review; ADJACENT adds integration tests, a team review and monitoring; SYSTEMIC adds a staged rollout and an incident playbook; IRREVERSIBLE adds approval from the data or system owner, a tested restore or forward fix, and a go/no-go checkpoint.
 

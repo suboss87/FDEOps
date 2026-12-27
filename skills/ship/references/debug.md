@@ -16,7 +16,7 @@ Inspect the affected path, callers, relevant changes, and existing tests. Reprod
 
 Keep a short hypothesis list with a predicted observation and a discriminating check for each. Trace values and control flow across the actual boundary. Change one relevant variable at a time so the result tells you something.
 
-After two unsuccessful repair cycles, reassess the evidence and approach. That is a signal to reconsider, not proof that a hypothesis is false. Continue useful investigation and identify any missing decision or access.
+After two unsuccessful repair cycles, reassess the evidence and approach. Before a third repair, write the one assumption that the failed repairs share, and make an observation that would come out differently if it were false. That is a signal to reconsider, not proof that a hypothesis is false. Continue useful investigation and identify any missing decision or access.
 
 ## Repair and verify the affected path
 
