@@ -662,6 +662,8 @@ const expectedSkills = ['fde', ...catalog.map(s => s.name)].sort()
 if (JSON.stringify(skillDirs.sort()) !== JSON.stringify(expectedSkills)) fail('Skill directories differ from catalog')
 try { require('./generate-skills').generate(true); ok('generated standalone reference closure and freshness') }
 catch (error) { fail(error.message) }
+try { require('./generate-directory').generate(true); ok('skills-only directory edition is current') }
+catch (e) { fail(`skills-only directory edition: ${e.message}`) }
 
 function findSkillMd(dir, acc = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -672,7 +674,8 @@ function findSkillMd(dir, acc = []) {
   }
   return acc
 }
-const skillFiles = findSkillMd(root)
+// The directory edition is generated; its own check above compares every file.
+const skillFiles = findSkillMd(root).filter(file => !file.startsWith(path.join(require('./generate-directory').OUT, path.sep)))
 const allowedSkills = expectedSkills.map(name => path.join('skills', name, 'SKILL.md')).sort()
 if (JSON.stringify(skillFiles.sort()) !== JSON.stringify(allowedSkills)) fail('Unexpected SKILL.md outside public catalog')
 else ok('all skill entry points accounted for')
