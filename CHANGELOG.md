@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.11.1 - 2026-12-28
 
 - `debug` names and tests the assumption that failed repairs share before a third repair. `what-breaks` records the one fact that makes a change safe, with its proof or `unproven`.
 - The Claude plugin has an icon.
